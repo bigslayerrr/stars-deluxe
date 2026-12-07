@@ -6,7 +6,7 @@ an unofficial fan project and contains no game files: you need your own copy of 
 ## What you need
 
 - An Android phone or handheld (Android 10 or newer), an Apple-silicon Mac, or a 64-bit
-  Windows 10/11 PC (community build, testers only: see below). On a phone the on-screen buttons
+  Windows 10/11 PC (community build, played through the launcher: see below). On a phone the on-screen buttons
   stand in for a controller (see step 6 of the Android install); on a Mac or PC use a controller or the
   keyboard. Built and tested on the AYN Thor and on M-series Macs; other devices may work but
   haven't been tested as much.
@@ -73,18 +73,35 @@ About This Mac. If those are fine and the app closes on its own, the Console app
 (the newest "azahar" entry) and `azahar_log.txt` from `~/Library/Application Support/Stars
 Deluxe/log/` tell us why: attach both to your report.
 
-## Install on Windows (community build, testers only)
+## Install on Windows (community build)
 
-> **Community build.** The Windows version is a community port by Waysel (Waysel07), shared
-> with testers only for now: it isn't on the release page, and it has had less testing than
-> the Android and Mac builds. If something looks wrong, report it in #bug-reports with "Windows"
-> in the title and attach `azahar_log.txt` (see below).
+> **Community build.** The Windows version is a community port by Waysel (Waysel07), and it
+> has had less testing than the Android and Mac builds. If something looks wrong, report it in
+> #bug-reports with "Windows" in the title and attach `azahar_log.txt` (see below).
 
 Needs 64-bit Windows 10 or 11 and a GPU with OpenGL 4.3 or Vulkan.
 
-1. Unzip `StarsDeluxe-<version>-windows.zip` anywhere (for example `C:\Games`) and start
-   `Stars Deluxe.exe`. It isn't signed, so SmartScreen may say "Windows protected your PC":
-   click **More info > Run anyway**. Only needed once.
+**With the launcher (recommended).** The launcher downloads the game, keeps it up to date and
+sets it up for your screen.
+
+1. Download `StarsDeluxeLauncher.zip` from the newest release on the
+   [releases page](https://github.com/bigslayerrr/stars-deluxe/releases) and unzip it somewhere
+   you keep games (for example `C:\Games`). You get a `Stars Deluxe` folder.
+2. Start `Stars Deluxe Launcher.exe` in it. It isn't signed, so SmartScreen may say "Windows
+   protected your PC": click **More info > Run anyway**. Only needed once.
+3. The launcher downloads the newest Stars Deluxe into a `game` folder beside it (each download
+   is checked against the release's checksums), while setup asks for your Ultra Sun dump
+   (`.cci`/`.3ds`) and the v1.2 update `.cia`, installs the update and picks settings for your
+   monitor. Then press **Play**.
+
+Updates install by themselves when you start the launcher (Settings > Launcher turns this off).
+Your save is copied to `Documents\Stars Deluxe Backups` before every update. On an ultrawide
+monitor, the 21:9 switch on the home screen changes the picture while you play.
+
+**Without the launcher.**
+
+1. Unzip `StarsDeluxe-<version>-windows.zip` from the release anywhere and start
+   `Stars Deluxe.exe` (SmartScreen as above).
 2. Install the v1.2 update: **File > Install Game Update...** and pick the update's `.cia`
    (or drag the `.cia` onto the window). Then add your game and start it. The plugin is put in
    place automatically.
@@ -92,7 +109,7 @@ Needs 64-bit Windows 10 or 11 and a GPU with OpenGL 4.3 or Vulkan.
    have. To keep everything beside the exe instead (a portable install), make a folder named
    `user` next to `Stars Deluxe.exe` before the first start.
 
-**Updating (Windows):** close Stars Deluxe, unzip the new version over the old folder (or into a
+To update by hand: close Stars Deluxe, unzip the new version over the old folder (or into a
 new one), and start it. Your saves and settings stay; the new plugin is put in place on the
 first start. If it closes on its own, attach `azahar_log.txt` from
 `%APPDATA%\Stars Deluxe\log\` to your report.

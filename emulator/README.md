@@ -138,8 +138,11 @@ screenshots show only the emulated screen.
 
 ## Desktop (Windows) build (community)
 
-A community port by Waysel07, for testers only: Windows zips are not attached to releases, and
-the team has no Windows machine to build or test them on. Rebuild from each release's patches.
+A community port by Waysel07. The team has no Windows machine, so `.github/workflows/windows.yml`
+builds it: for a release tag it attaches `StarsDeluxe-<version>-windows.zip`, the launcher
+(`StarsDeluxeLauncher.zip`, see `launcher/README.md`) and `SHA256SUMS-windows.txt` to the release.
+Players use the launcher, which installs and updates the game from those releases. The steps
+below build it by hand.
 
 The overlay code is plain Qt, so Windows needs the same patches plus
 `stars-deluxe-windows.patch` (data in `%APPDATA%\Stars Deluxe` instead of Azahar's folder, and

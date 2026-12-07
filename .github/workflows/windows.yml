@@ -1,6 +1,11 @@
-# Windows build of Stars Deluxe (community build for testers; see emulator/README.md, "Desktop
-# (Windows) build"). Runs only by hand (Actions > Windows build > Run workflow) or for a release tag.
-# Free on this public repository's standard runners. The zip comes out as a workflow artifact.
+# Windows build of Stars Deluxe and its launcher (see emulator/README.md, "Desktop (Windows) build",
+# and launcher/README.md). Runs by hand (Actions > Windows build > Run workflow: workflow artifacts
+# only) or for a release tag, which also attaches the files to that tag's release. The launcher
+# installs and updates the game from there, so every release needs them:
+#   StarsDeluxe-<version>-windows.zip   the game (the launcher downloads this)
+#   StarsDeluxeLauncher.zip             the launcher, what players download
+#   SHA256SUMS-windows.txt              checksums; the launcher refuses a zip that doesn't match
+# Free on this public repository's standard runners.
 name: Windows build
 
 on:
@@ -79,3 +84,43 @@ jobs:
           path: |
             dist/*.zip
             dist/SHA256SUMS-windows.txt
+
+  launcher:
+    if: github.repository == 'bigslayerrr/stars-deluxe'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build the launcher (self-contained, no .NET needed on the player's PC)
+        shell: pwsh
+        run: ./tools/package-launcher.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StarsDeluxeLauncher
+          path: dist/StarsDeluxeLauncher.zip
+
+  release:
+    # Only for a release tag: puts the game zip, the launcher and the checksums on the tag's
+    # release (made as a pre-release if it doesn't exist yet). Re-running replaces them.
+    if: github.repository == 'bigslayerrr/stars-deluxe' && startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, launcher]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Checksums for the game and the launcher
+        working-directory: out
+        run: sha256sum StarsDeluxe-*-windows.zip StarsDeluxeLauncher.zip | tee SHA256SUMS-windows.txt
+      - name: Attach to the release
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1             || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --verify-tag --title "Stars Deluxe ${TAG#v}" --notes "See CHANGELOG.md."
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber             out/StarsDeluxe-*-windows.zip out/StarsDeluxeLauncher.zip out/SHA256SUMS-windows.txt
