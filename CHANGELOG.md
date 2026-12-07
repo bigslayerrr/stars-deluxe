@@ -6,6 +6,13 @@ All notable changes to Stars Deluxe, one section per release
 
 ## [Unreleased]
 
+### Fixed
+- After a catch where one of your Pokémon evolved from the battle's experience, the catch's
+  questions (nickname, and with a full party where to send it) and the "Caught!" card didn't show:
+  the game runs the evolution first and only then the catch's Pokédex page, and the HD questions
+  only looked for the Pokédex straight after a battle. They now also follow an evolution (one or
+  more), once the question shows; an evolution's own Pokédex page is left alone. (HXW / Waysel07)
+
 ## [0.1.0-beta.9]
 
 Fixes from testers: Z-Moves and Mega Evolution in HD battles in every game language, full speed

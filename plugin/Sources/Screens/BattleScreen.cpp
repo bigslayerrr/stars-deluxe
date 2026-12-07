@@ -4,6 +4,7 @@
 #include "Panel.hpp"
 #include "UI/Record.hpp"
 #include "Cursor.hpp"
+#include "CatchScenes.hpp"
 #include "UI/IconService.hpp"
 #include "Screens/BattleScreen.hpp"
 #include "Screens/Keyboard.hpp"
@@ -1797,21 +1798,12 @@ namespace OneScreen
             s_layoutLog = false;
         }
         // A catch ends in the Pokédex scene (Zukan) with the nickname
-        // question; the helper stays up there until the next scene.
-        static std::string lastScene;
-        static bool afterCatch = false;
-        // "See X's summary" / "Check summary of your party" leave the Pokédex scene for the
-        // summary and come back to the same questions: still after the catch (tester, alpha.9:
-        // the HD questions were gone after a look at the summary).
-        static bool catchTrip = false;
-        if (!scene.empty() && scene != lastScene)
-        {
-            const bool wasTrip = catchTrip;
-            const bool away = scene != SceneDex && scene != SceneField && scene != SceneBattle;
-            catchTrip = away && (catchTrip || (lastScene == SceneDex && afterCatch));
-            afterCatch = scene == SceneDex && (lastScene == SceneBattle || wasTrip);
-            lastScene = scene;
-        }
+        // question; the helper stays up there until the next scene. After an evolution the
+        // catch's Pokédex comes later (CatchScenes.hpp) and counts once its question shows.
+        static CatchScenes catchScenes;
+        catchScenes.Enter(scene);
+        bool afterCatch = catchScenes.afterCatch;
+        const bool afterEvolution = catchScenes.afterEvolution;
         // A gift Pokémon (Type: Null, an egg...) registers the same way, straight from the field.
         if (scene == SceneDex && AutoPanelDexRegistration())
             afterCatch = true;
@@ -1836,7 +1828,8 @@ namespace OneScreen
             int cursor = -1;
             // Latched from the first question until the after-catch scene ends, so the messages
             // that follow ("... has been sent to a Box!") stay in HD too.
-            s_catchQuestion = s_snap.afterCatch && UI::Record::HostActive()
+            s_catchQuestion = (s_snap.afterCatch || (s_enabled && afterEvolution && scene == SceneDex))
+                              && UI::Record::HostActive()
                               && (s_catchQuestion || (FieldDialogueLines(l1, l2, who) && ButtonChoices(labels, cursor)));
             if (s_catchQuestion)
                 s_snap.afterCatch = false;
