@@ -40,27 +40,27 @@
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_dragonite.off": {
-    "text": "Dragonite chromatique garde son vert d'origine\n(à partir du prochain rencontré).",
+    "text": "Dracolosse chromatique garde le vert du jeu\n(à partir du prochain rencontré).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_dragonite.on": {
-    "text": "Dragonite chromatique en bleu layette\n(à partir du prochain rencontré).",
+    "text": "Dracolosse chromatique en bleu layette\n(à partir du prochain rencontré).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_garchomp.off": {
-    "text": "Garchomp chromatique garde ses couleurs\nd'origine (à partir du prochain rencontré).",
+    "text": "Carchacrok chromatique garde ses couleurs\nd'origine (à partir du prochain rencontré).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_garchomp.on": {
-    "text": "Garchomp chromatique violet, ailerons magenta,\nselon hex (à partir du prochain rencontré).",
+    "text": "Carchacrok chromatique violet, ailerons\nmagenta, selon hex (dès le prochain croisé).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_gengar.off": {
-    "text": "Gengar chromatique garde ses couleurs\nd'origine (à partir du prochain rencontré).",
+    "text": "Ectoplasma chromatique garde ses couleurs\nd'origine (à partir du prochain rencontré).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_gengar.on": {
-    "text": "Gengar chromatique en blanc, selon hex\n(à partir du prochain rencontré).",
+    "text": "Ectoplasma chromatique en blanc, selon hex\n(à partir du prochain rencontré).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_onix.off": {
@@ -72,11 +72,11 @@
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_slowpoke.off": {
-    "text": "Slowpoke chromatique garde son rose d'origine\n(à partir du prochain rencontré).",
+    "text": "Ramoloss chromatique garde son rose d'origine\n(à partir du prochain rencontré).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_slowpoke.on": {
-    "text": "Slowpoke chromatique en lavande, selon hex\n(à partir du prochain rencontré).",
+    "text": "Ramoloss chromatique en lavande, selon hex\n(à partir du prochain rencontré).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.menu_size.medium": {
@@ -92,15 +92,15 @@
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.rotom.game_art": {
-    "text": "Rotom à côté du texte quand il parle :\nl'illustration du Pokédex de votre jeu.",
+    "text": "Motisma à côté du texte quand il parle :\nl'illustration du Pokédex de votre jeu.",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.rotom.pixel": {
-    "text": "Rotom à côté du texte quand il parle :\nun sprite pixel, comme les jeux classiques.",
+    "text": "Motisma à côté du texte quand il parle :\nun sprite pixel, comme les jeux classiques.",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.rotom.vector": {
-    "text": "Rotom à côté du texte quand il parle :\nune illustration HD lisse.",
+    "text": "Motisma à côté du texte quand il parle :\nune illustration HD lisse.",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.screen_shape.16_9": {
@@ -132,15 +132,15 @@
     "note": "Options row (the game's own option; use the game's word). Max 16"
   },
   "options.row.look_dragonite": {
-    "text": "Dragonite bleu",
+    "text": "Dracolosse bleu",
     "note": "Options row: shiny Dragonite recolour. Max 22"
   },
   "options.row.look_garchomp": {
-    "text": "Garchomp violet",
+    "text": "Carchacrok violet",
     "note": "Options row: shiny Garchomp recolour. Max 22"
   },
   "options.row.look_gengar": {
-    "text": "Gengar blanc",
+    "text": "Ectoplasma blanc",
     "note": "Options row: shiny Gengar recolour. Max 22"
   },
   "options.row.look_onix": {
@@ -148,7 +148,7 @@
     "note": "Options row: shiny Onix/Steelix recolour. Max 22"
   },
   "options.row.look_slowpoke": {
-    "text": "Slowpoke lavande",
+    "text": "Ramoloss lavande",
     "note": "Options row: shiny Slowpoke recolour. Max 22"
   },
   "options.row.menu_size": {
@@ -160,7 +160,7 @@
     "note": "Options row: where caught Pokemon go (the game's own option; use the game's word). Max 16"
   },
   "options.row.rotom": {
-    "text": "Rotom",
+    "text": "Motisma",
     "note": "Options row: how Rotom looks beside the text box. Max 22"
   },
   "options.row.screen_shape": {
@@ -336,7 +336,7 @@
     "note": "Stars menu entry; {value} is off/small panel/full view. Max 34"
   },
   "stars.bottom.note": {
-    "text": "Affiche l'écran du bas du jeu sur l'écran du haut : non, un mini-panneau ou plein écran (L + R fait pareil partout). Pour la carte du Pokédex, ou quand le jeu demande de toucher Rotom.",
+    "text": "Affiche l'écran du bas du jeu sur l'écran du haut : non, un mini-panneau ou plein écran (L + R fait pareil partout). Pour la carte du Pokédex, ou quand le jeu demande de toucher Motisma.",
     "note": "Stars menu description. Max 200"
   },
   "stars.bottom.panel": {
@@ -432,7 +432,7 @@
     "note": "Stars menu entry; {value} is like 1/4096. Max 30"
   },
   "stars.shiny.note": {
-    "text": "Chance de chromatique par tirage : 1/8192, 1/4096 (celle du jeu), 1/2048, 1/1365 (avec Shiny Charm), 1/1024, 1/512. Le Shiny Charm et les chaînes SOS ajoutent leurs tirages.",
+    "text": "Chance de chromatique par tirage : 1/8192, 1/4096 (celle du jeu), 1/2048, 1/1365 (avec le Charme Chroma), 1/1024, 1/512. Le Charme Chroma et les chaînes SOS ajoutent leurs tirages.",
     "note": "Stars menu description. Max 200"
   },
   "stars.value.off": {
