@@ -432,7 +432,7 @@
     "note": "Stars menu entry; {value} is like 1/4096. Max 30"
   },
   "stars.shiny.note": {
-    "text": "Probabilità di cromatico per tiro: 1/8192, 1/4096 (quella del gioco), 1/2048, 1/1365 (con Shiny Charm), 1/1024, 1/512. Shiny Charm e catene di rinforzi aggiungono i loro tiri.",
+    "text": "Probabilità di cromatico per tiro: 1/8192, 1/4096 (quella del gioco), 1/2048, 1/1365 (con il Cromamuleto), 1/1024, 1/512. Il Cromamuleto e le catene di rinforzi aggiungono i loro tiri.",
     "note": "Stars menu description. Max 200"
   },
   "stars.value.off": {
