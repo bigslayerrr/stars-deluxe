@@ -432,7 +432,7 @@
     "note": "Stars menu entry; {value} is like 1/4096. Max 30"
   },
   "stars.shiny.note": {
-    "text": "Probabilidad variocolor por intento: 1/8192, 1/4096 (la del juego), 1/2048, 1/1365 (con Shiny Charm), 1/1024, 1/512. El Shiny Charm y las cadenas de refuerzos suman sus intentos.",
+    "text": "Probabilidad variocolor por intento: 1/8192, 1/4096 (la del juego), 1/2048, 1/1365 (con Amuleto Iris), 1/1024, 1/512. El Amuleto Iris y las cadenas de refuerzos suman sus intentos.",
     "note": "Stars menu description. Max 200"
   },
   "stars.value.off": {
