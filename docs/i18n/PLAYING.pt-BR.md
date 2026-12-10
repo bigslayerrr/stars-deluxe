@@ -295,7 +295,7 @@ Nunca anexe nem coloque links para arquivos do jogo, saves do jogo de outra pess
   Graphics > Graphics API: OpenGL ES** (Configurações > Gráficos > API gráfica: OpenGL ES) (com Vulkan ele fecha ao iniciar). O app de Android roda lá
   por meio de tradução ARM, então espere que fique mais lento do que em um celular ou portátil. Botões: mapeie-os
   em Settings > Controls (Configurações > Controles) (aperte cada botão quando for pedido; um teclado ou os controles do Deck,
-  do jeito que o Waydroid os apresenta, devem funcionar da mesma forma). Uma build nativa para Linux está planejada.
+  do jeito que o Waydroid os apresenta, devem funcionar da mesma forma).
 
 ## Desempenho (AYN Thor, resolução 4x)
 

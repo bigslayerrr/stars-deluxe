@@ -324,7 +324,7 @@ d'autre, ni de clés.
   qu'elle soit plus lente que sur un téléphone ou une console portable. Boutons : configurez-les dans
   Settings > Controls (Paramètres > Commandes) (appuyez sur chaque bouton quand c'est demandé ; un
   clavier ou les commandes du Deck, tels que Waydroid les présente, devraient fonctionner de la même
-  façon). Une build Linux native est prévue.
+  façon).
 
 ## Performances (AYN Thor, résolution 4x)
 

@@ -331,7 +331,7 @@ verlinke sie niemals.
   dass sie langsamer ist als auf einem Smartphone oder Handheld. Tasten: Belege sie unter Settings >
   Controls (Einstellungen > Steuerung) (drück jede Taste, wenn du dazu aufgefordert wirst; eine
   Tastatur oder die Steuerung des Deck, so wie Waydroid sie bereitstellt, sollte genauso
-  funktionieren). Ein nativer Linux-Build ist geplant.
+  funktionieren).
 
 ## Leistung (AYN Thor, 4x-Auflösung)
 

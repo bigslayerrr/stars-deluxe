@@ -314,7 +314,7 @@ Nunca adjuntes ni enlaces archivos del juego, partidas guardadas del juego de ot
   arrancar). La app de Android funciona ahí mediante traducción ARM, así que espera que vaya más lenta que
   en un móvil o una consola portátil. Botones: asígnalos en Settings > Controls (Ajustes > Controles)
   (pulsa cada botón cuando te lo pida; un teclado o los controles de la Deck, tal como los presenta
-  Waydroid, deberían funcionar igual). Está prevista una versión nativa para Linux.
+  Waydroid, deberían funcionar igual).
 
 ## Rendimiento (AYN Thor, resolución 4x)
 
