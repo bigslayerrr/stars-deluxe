@@ -40,19 +40,19 @@
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_dragonite.off": {
-    "text": "Schillerndes Dragonite behält die grünen\nSpielfarben (ab dem nächsten, das du triffst).",
+    "text": "Schillerndes Dragoran behält die grünen\nSpielfarben (ab dem nächsten, das du triffst).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_dragonite.on": {
-    "text": "Schillerndes Dragonite in Babyblau\n(ab dem nächsten, das du triffst).",
+    "text": "Schillerndes Dragoran in Babyblau\n(ab dem nächsten, das du triffst).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_garchomp.off": {
-    "text": "Schillerndes Garchomp behält die Spielfarben\n(ab dem nächsten, das du triffst).",
+    "text": "Schillerndes Knakrack behält die Spielfarben\n(ab dem nächsten, das du triffst).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_garchomp.on": {
-    "text": "Schillerndes Garchomp lila, Flossen magenta,\nnach hex (ab dem nächsten, das du triffst).",
+    "text": "Schillerndes Knakrack lila, Flossen magenta,\nnach hex (ab dem nächsten, das du triffst).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_gengar.off": {
@@ -64,19 +64,19 @@
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_onix.off": {
-    "text": "Schillerndes Onix und Steelix behalten die\nSpielfarben (ab dem nächsten, das du triffst).",
+    "text": "Schillerndes Onix und Stahlos behalten die\nSpielfarben (ab dem nächsten, das du triffst).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_onix.on": {
-    "text": "Schillerndes Onix und Steelix in eisblauem\nKristall (ab dem nächsten, das du triffst).",
+    "text": "Schillerndes Onix und Stahlos in eisblauem\nKristall (ab dem nächsten, das du triffst).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_slowpoke.off": {
-    "text": "Schillerndes Slowpoke behält das rosa Original\n(ab dem nächsten, das du triffst).",
+    "text": "Schillerndes Flegmon behält das rosa Original\n(ab dem nächsten, das du triffst).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_slowpoke.on": {
-    "text": "Schillerndes Slowpoke in Lavendel, nach hex\n(ab dem nächsten, das du triffst).",
+    "text": "Schillerndes Flegmon in Lavendel, nach hex\n(ab dem nächsten, das du triffst).",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.menu_size.medium": {
@@ -132,11 +132,11 @@
     "note": "Options row (the game's own option; use the game's word). Max 16"
   },
   "options.row.look_dragonite": {
-    "text": "Blaues Dragonite",
+    "text": "Blaues Dragoran",
     "note": "Options row: shiny Dragonite recolour. Max 22"
   },
   "options.row.look_garchomp": {
-    "text": "Lila Garchomp",
+    "text": "Lila Knakrack",
     "note": "Options row: shiny Garchomp recolour. Max 22"
   },
   "options.row.look_gengar": {
@@ -144,11 +144,11 @@
     "note": "Options row: shiny Gengar recolour. Max 22"
   },
   "options.row.look_onix": {
-    "text": "Kristall-Onix/Steelix",
+    "text": "Kristall-Onix/Stahlos",
     "note": "Options row: shiny Onix/Steelix recolour. Max 22"
   },
   "options.row.look_slowpoke": {
-    "text": "Lavendel-Slowpoke",
+    "text": "Lavendel-Flegmon",
     "note": "Options row: shiny Slowpoke recolour. Max 22"
   },
   "options.row.menu_size": {
@@ -432,7 +432,7 @@
     "note": "Stars menu entry; {value} is like 1/4096. Max 30"
   },
   "stars.shiny.note": {
-    "text": "Chance auf Schillernde pro Wurf: 1/8192, 1/4096 (die des Spiels), 1/2048, 1/1365 (mit Shiny Charm), 1/1024, 1/512. Shiny Charm und Quereinsteiger-Ketten würfeln weiter mit.",
+    "text": "Chance auf Schillernde pro Wurf: 1/8192, 1/4096 (die des Spiels), 1/2048, 1/1365 (mit Schillerpin), 1/1024, 1/512. Schillerpin und Quereinsteiger-Ketten würfeln weiter mit.",
     "note": "Stars menu description. Max 200"
   },
   "stars.value.off": {
