@@ -54,7 +54,8 @@ ausschließlich von der Release-Seite des Projekts herunter:
 - Android: `StarsDeluxe-<version>.apk` (die APK ist alles, was du brauchst)
 - Mac: `StarsDeluxe-<version>-macos-arm64.zip`
 - Windows: `StarsDeluxe-<version>-windows.zip`
-- iPhone / iPad: `StarsDeluxe-<version>-ios.ipa`, oder `StarsDeluxe-<version>.starsmod` für die TestFlight-App
+- iPhone / iPad: `StarsDeluxe-0.1.0-beta.26-ios.ipa` (nur bei beta.26; spätere Releases kommen über
+  **Check for update** in der App), oder `StarsDeluxe-<version>.starsmod` für die TestFlight-App
 
 Die Datei `SHA256SUMS` auf der Release-Seite ist eine Liste von Prüfsummen, mit denen du deinen
 Download prüfen kannst; zum Spielen brauchst du sie nicht.
@@ -209,7 +210,11 @@ wahrscheinlich die Menüs kaputt machen oder Stars Deluxe gar nicht erst einscha
 
 **Kann ich in einer anderen Sprache spielen?**
 Du kannst die Sprache des Spiels wählen, wenn du ein neues Spiel beginnst, und der Text des Spiels
-selbst (Namen, Dialoge, Beschreibungen) folgt ihr.
+selbst (Namen, Dialoge, Beschreibungen) folgt ihr. Die HD-Menüs sind ins Spanische, Französische,
+Deutsche, Italienische und brasilianische Portugiesisch übersetzt und folgen ebenfalls der Sprache
+des Spiels; einige der neuesten Texte erscheinen noch auf Englisch. Das Spiel hat kein
+Portugiesisch, setz also für Menüs auf Portugiesisch `language = pt-BR` in `usum-onescreen.ini`.
+Wenn du das Spiel auf Japanisch, Koreanisch oder Chinesisch spielst, sind die HD-Menüs auf Englisch.
 
 ## 6. Steuerung und Controller
 
@@ -233,14 +238,16 @@ Ausgangsplatz zurück. **On-screen controls over menus** (Bildschirmtasten über
 den Overlay-Optionen, legt fest, ob die Tasten über den HD-Menüs liegen bleiben (standardmäßig an).
 
 **Die eingebauten Tasten meines Handhelds (AYN Thor, Retroid und andere) funktionieren nicht.**
-Belege sie unter **Settings > Controls** (Einstellungen > Steuerung) (drück jede Taste, wenn du dazu
+Belege sie unter **Settings > Gamepad** (Einstellungen > Gamepad) (drück jede Taste, wenn du dazu
 aufgefordert wirst). Prüf außerdem, ob dein Stars-Deluxe-Benutzerordner ein eigener Ordner
 `StarsDeluxe` ist und nicht Azahars Ordner `3ds`: Teilen sich die beiden Apps einen Ordner, teilen
 sie sich auch die Einstellungen, die Steuerung eingeschlossen.
 
 **Kann ich auf dem Mac oder unter Windows einen Controller benutzen?**
-Ja, Xbox-Controller und andere funktionieren. Richte deinen unter **Emulation > Configure... >
-Controls** (Emulation > Konfigurieren... > Steuerung) ein. Du kannst auch mit der Tastatur spielen.
+Ja, Xbox-Controller und andere funktionieren. Richte deinen in den Einstellungen unter **Controls >
+Input** (Steuerung > Eingabe) ein: unter Windows **Emulation > Configure...** (Emulation >
+Konfigurieren...), auf dem Mac **Stars Deluxe > Settings...** (Stars Deluxe > Einstellungen...)
+(Cmd+,). Du kannst auch mit der Tastatur spielen.
 
 **Was macht welche Taste?**
 Die vollständige Tabelle steht unter [Steuerung](PLAYING.de.md#steuerung). Die, nach denen Spieler
@@ -268,8 +275,9 @@ deshalb kann sich ein Mittelklasse-Smartphone langsam anfühlen.
 **Es läuft langsam. Was hilft am meisten?**
 Probier diese Schritte der Reihe nach und starte das Spiel dann neu:
 
-1. Senk die Auflösung: **Settings > Graphics > Internal resolution** (Einstellungen > Grafik >
-   Interne Auflösung) auf 1x oder 2x.
+1. Senk die Auflösung: **Settings > Graphics > Internal Resolution** (Einstellungen > Grafik >
+   Interne Auflösung) auf 1x oder 2x (Mac und Windows: **Graphics > Enhancements** in den
+   Einstellungen).
 2. Schalte den Texturfilter aus (auch Anime4K).
 3. Setz `fps60 = off` in `usum-onescreen.ini`, für die originalen 30 fps des Spiels überall. Die
    Datei liegt im Ordner `sdmc` deines Stars-Deluxe-Benutzerordners (Android:
@@ -286,8 +294,9 @@ Nimm das, was auf deinem Gerät besser läuft.
 
 - **Android:** **Settings > Graphics > Graphics API** (Einstellungen > Grafik > Grafik-API). Vulkan
   passt meistens zu Smartphones und Handhelds mit Snapdragon (Adreno). Auf Smartphones mit Mali
-  (viele MediaTek-Chips) probier beides aus und behalte das schnellere. Schließt sich das Spiel beim
-  Starten mit Vulkan, wechselt die App von selbst zu OpenGL ES und sagt dir das; in derselben
+  (viele MediaTek-Chips) probier beides aus und behalte das schnellere. Schließt sich die App
+  **während das Spiel läuft** mit Vulkan, wechselt sie von selbst zu OpenGL ES und sagt dir das
+  (Android 11 und neuer); schließt du sie früh selbst, passiert das nicht mehr. In derselben
   Einstellung kannst du zurückwechseln.
 - **Windows:** **Emulation > Configure... > Graphics** (Emulation > Konfigurieren... > Grafik).
   Vulkan ist meistens am schnellsten. Auf älteren Grafikchips kann OpenGL das sein, was
@@ -303,12 +312,13 @@ erhalten. Siehe [Recommended specs](../PLAYING.md#recommended-specs) in der engl
 
 **Die 3D-Welt sieht klotzig aus, nicht nach HD.**
 HD sind die Menüs und die Kampfbildschirme. Die 3D-Welt folgt der Auflösung des Emulators: Erhöhe
-**Internal resolution** (versuch 2x oder 3x) und schalte einen Texturfilter ein, wenn dein Gerät
+**Internal Resolution** (versuch 2x oder 3x) und schalte einen Texturfilter ein, wenn dein Gerät
 mithält.
 
 **Gesichter und Kleidung haben schwarze Flecken oder Blöcke.**
 Schalte **Settings > Graphics > Accurate Multiplication** (Einstellungen > Grafik > Genaue
-Multiplikation) ein und starte das Spiel neu. Auf manchen Smartphones kann das Spiel dadurch etwas
+Multiplikation; Mac und Windows: **Graphics > Advanced > Accurate multiplication** in den
+Einstellungen) ein und starte das Spiel neu. Auf manchen Smartphones kann das Spiel dadurch etwas
 langsamer werden.
 
 **Es ruckelt, wenn ich zum ersten Mal irgendwo Neues hinkomme.**
@@ -332,7 +342,7 @@ Er ist eine einzige Datei namens `main`, im Ordner der App unter
 `sdmc/Nintendo 3DS/<zeros>/<zeros>/title/00040000/001b5000/data/00000001/`. So öffnest du den
 Ordner:
 
-- **Android:** Öffne in der App das Menü des Spiels und wähl **Open Save Data Folder**
+- **Android:** Halte das Spiel gedrückt und wähl **Open Save Data Folder**
   (Spielstand-Ordner öffnen).
 - **Mac und Windows:** Klick in der Spieleliste mit der rechten Maustaste auf Ultra Sun und wähl
   **Open > Save Data Location** (Öffnen > Speicherort der Spielstände).
@@ -430,8 +440,9 @@ installieren:
 
 - **TestFlight, ohne Computer:** Installiere die App Stars Emulator über TestFlight und importiere dann
   die `StarsDeluxe-<version>.starsmod` aus dem Release.
-- **Sideload:** Installiere `StarsDeluxe-<version>-ios.ipa` (die App Stars Deluxe) von der Release-Seite
-  mit deinem eigenen Sideloading-Tool. Der Mod ist eingebaut, und die App aktualisiert sich selbst.
+- **Sideload:** Installiere `StarsDeluxe-0.1.0-beta.26-ios.ipa` (die App Stars Deluxe) von der
+  Release-Seite von beta.26 mit deinem eigenen Sideloading-Tool. Der Mod ist eingebaut, und spätere
+  Releases kommen über **Check for update** (Nach Update suchen) in der App.
 
 Den TestFlight-Link und die vollständige Schritt-für-Schritt-Anleitung findest du in
 #ios-installation-guide im Discord.
@@ -448,13 +459,19 @@ sie Apples Developer Disk Image herunter (etwa 20 MB). Unter älteren iOS-Versio
 ## 10. Mystery Gift: Die Server sind offline
 
 **Kann ich Mystery Gift benutzen?**
-Nicht über das Internet: Die Server, mit denen sich Mystery Gift verbindet, sind offline, deshalb
-kann es keine Geschenke empfangen. Online-Spiel gibt es in Stars Deluxe auch nicht (Battle und Trade
-der Festival Plaza, Quick Link): siehe [Bekannte
+Nicht über das Internet: Nintendo hat die Online-Server des 3DS im April 2024 abgeschaltet, deshalb
+kann sich Mystery Gift über das Internet nicht verbinden, und es gibt nichts abzuholen. Online-Spiel
+gibt es in Stars Deluxe auch nicht (Battle und Trade der Festival Plaza, Quick Link): siehe [Bekannte
 Einschränkungen](PLAYING.de.md#bekannte-einschränkungen).
 
 **Könnt ihr Event-Pokémon oder Geschenke teilen?**
 Nein. Stars Deluxe enthält und teilt keine Spieldateien, und dazu gehören auch Geschenke.
+
+**Kann ich den QR Scanner benutzen?**
+Nicht unter Android: Die App unterstützt keine Kamera. Auf dem Mac und unter Windows sollte es
+funktionieren, ist aber ungetestet: Speichere den QR-Code als Bild, stell dann in den Einstellungen
+unter **System > Camera** (System > Kamera) **Camera Image Source** (Bildquelle der Kamera) auf
+**Still Image** (Standbild) und wähl die Datei aus. Der Button QR Scanner bleibt im X-Menü.
 
 ## 11. So schickst du ein Log
 

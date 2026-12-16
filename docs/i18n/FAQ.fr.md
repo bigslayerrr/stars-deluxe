@@ -56,7 +56,9 @@ votre appareil uniquement depuis la page des releases du projet :
 - Android : `StarsDeluxe-<version>.apk` (l'APK suffit)
 - Mac : `StarsDeluxe-<version>-macos-arm64.zip`
 - Windows : `StarsDeluxe-<version>-windows.zip`
-- iPhone / iPad : `StarsDeluxe-<version>-ios.ipa`, ou `StarsDeluxe-<version>.starsmod` pour l'appli TestFlight
+- iPhone / iPad : `StarsDeluxe-0.1.0-beta.26-ios.ipa` (uniquement sur la beta.26 ; les releases
+  suivantes arrivent via **Check for update** dans l'appli), ou `StarsDeluxe-<version>.starsmod`
+  pour l'appli TestFlight
 
 Le fichier `SHA256SUMS` de la page des releases est une liste de sommes de contrôle pour vérifier votre
 téléchargement ; vous n'en avez pas besoin pour jouer.
@@ -210,7 +212,11 @@ probablement les menus ou n'activerait pas du tout Stars Deluxe.
 
 **Est-ce que je peux jouer dans une autre langue ?**
 Vous pouvez choisir la langue du jeu en commençant une nouvelle partie, et le texte propre au jeu
-(noms, dialogues, descriptions) la suit.
+(noms, dialogues, descriptions) la suit. Les menus HD sont traduits en espagnol, français, allemand,
+italien et portugais brésilien et suivent aussi la langue du jeu ; quelques-uns des textes les plus
+récents s'affichent encore en anglais. Le jeu n'a pas de portugais : pour avoir les menus en
+portugais, mettez `language = pt-BR` dans `usum-onescreen.ini`. Si vous jouez au jeu en japonais,
+coréen ou chinois, les menus HD sont en anglais.
 
 ## 6. Commandes et manettes
 
@@ -234,14 +240,16 @@ départ. **On-screen controls over menus** (Commandes à l'écran par-dessus les
 options de superposition, détermine si les boutons restent au-dessus des menus HD (activé par défaut).
 
 **Les boutons intégrés de ma console portable (AYN Thor, Retroid et autres) ne fonctionnent pas.**
-Configurez-les dans **Settings > Controls** (Paramètres > Commandes) (appuyez sur chaque bouton quand
+Configurez-les dans **Settings > Gamepad** (Paramètres > Manette) (appuyez sur chaque bouton quand
 c'est demandé). Vérifiez aussi que votre dossier utilisateur Stars Deluxe est bien son propre dossier
 `StarsDeluxe`, et pas le dossier `3ds` d'Azahar : si les deux applis partagent un dossier, elles
 partagent les paramètres, commandes comprises.
 
 **Est-ce que je peux utiliser une manette sur Mac ou Windows ?**
-Oui, les manettes Xbox et d'autres fonctionnent. Configurez la vôtre dans **Emulation > Configure... >
-Controls** (Émulation > Configurer... > Commandes). Vous pouvez aussi jouer au clavier.
+Oui, les manettes Xbox et d'autres fonctionnent. Configurez la vôtre dans **Controls > Input**
+(Commandes > Entrée) des paramètres : sur Windows **Emulation > Configure...** (Émulation >
+Configurer...), sur Mac **Stars Deluxe > Settings...** (Stars Deluxe > Paramètres...) (Cmd+,).
+Vous pouvez aussi jouer au clavier.
 
 **Que fait chaque bouton ?**
 Le tableau complet se trouve dans [Commandes](PLAYING.fr.md#commandes). Ceux sur lesquels les joueurs
@@ -268,8 +276,8 @@ qui explique qu'un téléphone milieu de gamme puisse sembler lent.
 **Ça rame. Qu'est-ce qui aide le plus ?**
 Essayez ceci dans l'ordre, puis relancez le jeu :
 
-1. Baissez la résolution : **Settings > Graphics > Internal resolution** (Paramètres > Graphismes >
-   Résolution interne) à 1x ou 2x.
+1. Baissez la résolution : **Settings > Graphics > Internal Resolution** (Paramètres > Graphismes >
+   Résolution interne) à 1x ou 2x (Mac et Windows : **Graphics > Enhancements** dans les paramètres).
 2. Désactivez le filtre de textures (Anime4K aussi).
 3. Mettez `fps60 = off` dans `usum-onescreen.ini` pour avoir les 30 fps d'origine du jeu partout. Le
    fichier se trouve dans le dossier `sdmc` de votre dossier utilisateur Stars Deluxe (Android :
@@ -285,9 +293,10 @@ Utilisez celui qui tourne le mieux sur votre appareil.
 
 - **Android :** **Settings > Graphics > Graphics API** (Paramètres > Graphismes > API graphique).
   Vulkan convient en général aux téléphones et consoles portables Snapdragon (Adreno). Sur les
-  téléphones Mali (de nombreuses puces MediaTek), essayez les deux et gardez le plus rapide. Si le jeu
-  se ferme au démarrage sous Vulkan, l'appli passe d'elle-même à OpenGL ES et vous le signale ; vous
-  pouvez revenir en arrière dans le même réglage.
+  téléphones Mali (de nombreuses puces MediaTek), essayez les deux et gardez le plus rapide. Si
+  l'appli se ferme **pendant que le jeu tourne** sous Vulkan, elle passe d'elle-même à OpenGL ES et
+  vous le signale (Android 11 et plus récent) ; si vous la fermez vous-même tôt, ce n'est plus le
+  cas. Vous pouvez revenir en arrière dans le même réglage.
 - **Windows :** **Emulation > Configure... > Graphics** (Émulation > Configurer... > Graphismes).
   Vulkan est en général le plus rapide. Sur les puces graphiques plus anciennes, c'est parfois OpenGL
   qui fonctionne ; si un démarrage sous Vulkan ferme l'appli, le démarrage suivant utilise OpenGL et
@@ -303,12 +312,13 @@ anglais).
 
 **Le monde en 3D est pixelisé, pas en HD.**
 La partie HD, ce sont les menus et les écrans de combat. Le monde en 3D suit la résolution de
-l'émulateur : augmentez **Internal resolution** (essayez 2x ou 3x) et activez un filtre de textures si
+l'émulateur : augmentez **Internal Resolution** (essayez 2x ou 3x) et activez un filtre de textures si
 votre appareil suit.
 
 **Les visages et les vêtements ont des taches noires ou des blocs.**
 Activez **Settings > Graphics > Accurate Multiplication** (Paramètres > Graphismes > Multiplication
-précise) et relancez le jeu. Cela peut rendre le jeu un peu plus lent sur certains téléphones.
+précise ; Mac et Windows : **Graphics > Advanced > Accurate multiplication** dans les paramètres) et
+relancez le jeu. Cela peut rendre le jeu un peu plus lent sur certains téléphones.
 
 **Ça saccade la première fois que je vais dans un nouvel endroit.**
 L'émulateur construit les shaders la première fois qu'il rencontre un effet. Ça devient plus fluide à
@@ -330,7 +340,7 @@ dans `usum-onescreen.ini` supprime le flou des bords du jeu (expérimental).
 C'est un seul fichier nommé `main`, dans le dossier de l'appli, sous
 `sdmc/Nintendo 3DS/<zeros>/<zeros>/title/00040000/001b5000/data/00000001/`. Pour ouvrir le dossier :
 
-- **Android :** dans l'appli, ouvrez le menu du jeu et choisissez **Open Save Data Folder** (Ouvrir le
+- **Android :** appuyez longuement sur le jeu et choisissez **Open Save Data Folder** (Ouvrir le
   dossier des données de sauvegarde).
 - **Mac et Windows :** dans la liste des jeux, faites un clic droit sur Ultra Sun et choisissez
   **Open > Save Data Location** (Ouvrir > Emplacement des données de sauvegarde).
@@ -429,8 +439,9 @@ de l'installer :
 
 - **TestFlight, sans ordinateur :** installez l'appli Stars Emulator via TestFlight, puis importez-y le
   `StarsDeluxe-<version>.starsmod` de la release.
-- **Sideload :** installez `StarsDeluxe-<version>-ios.ipa` (l'appli Stars Deluxe) depuis la page des
-  releases avec votre propre outil de sideload. Le mod est intégré et l'appli se met à jour toute seule.
+- **Sideload :** installez `StarsDeluxe-0.1.0-beta.26-ios.ipa` (l'appli Stars Deluxe) depuis la page
+  de la release beta.26 avec votre propre outil de sideload. Le mod est intégré, et les releases
+  suivantes arrivent via **Check for update** (Rechercher une mise à jour) dans l'appli.
 
 Le lien TestFlight et le guide complet, étape par étape, sont dans #ios-installation-guide sur le Discord.
 
@@ -446,12 +457,19 @@ l'image disque développeur d'Apple (environ 20 MB). Sur les iOS plus anciens, u
 ## 10. Mystery Gift (Cadeau Mystère) : les serveurs sont hors ligne
 
 **Est-ce que je peux utiliser Mystery Gift ?**
-Pas par Internet : les serveurs auxquels Mystery Gift se connecte sont hors ligne, donc il ne peut pas
-recevoir de cadeaux. Stars Deluxe n'a pas non plus de jeu en ligne (Combat et Échange de la Festi
-Plaza, Quick Link) : voir [Limites connues](PLAYING.fr.md#limites-connues).
+Pas par Internet : Nintendo a fermé les serveurs en ligne de la 3DS en avril 2024, donc Mystery Gift
+par Internet ne peut pas se connecter et il n'y a rien à récupérer. Stars Deluxe n'a pas non plus de
+jeu en ligne (Combat et Échange de la Festi Plaza, Quick Link) : voir
+[Limites connues](PLAYING.fr.md#limites-connues).
 
 **Pouvez-vous partager des Pokémon d'événement ou des cadeaux ?**
 Non. Stars Deluxe n'inclut et ne partage aucun fichier de jeu, cadeaux compris.
+
+**Est-ce que je peux utiliser le QR Scanner ?**
+Pas sur Android : l'appli ne prend pas en charge la caméra. Sur Mac et Windows, ça devrait marcher,
+mais ce n'est pas testé : enregistrez le QR code sous forme d'image, puis dans **System > Camera**
+(Système > Caméra) des paramètres, réglez **Camera Image Source** (Source d'image de la caméra) sur
+**Still Image** (Image fixe) et choisissez le fichier. Le bouton QR Scanner reste dans le menu X.
 
 ## 11. Comment envoyer un journal
 

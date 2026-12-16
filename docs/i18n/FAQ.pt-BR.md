@@ -56,7 +56,9 @@ somente pela página de releases do projeto:
 - Android: `StarsDeluxe-<version>.apk` (o APK é tudo de que você precisa)
 - Mac: `StarsDeluxe-<version>-macos-arm64.zip`
 - Windows: `StarsDeluxe-<version>-windows.zip`
-- iPhone / iPad: `StarsDeluxe-<version>-ios.ipa`, ou `StarsDeluxe-<version>.starsmod` para o app do TestFlight
+- iPhone / iPad: `StarsDeluxe-0.1.0-beta.26-ios.ipa` (só na beta.26; as releases seguintes chegam
+  pelo **Check for update** (Verificar atualização) do app), ou `StarsDeluxe-<version>.starsmod` para
+  o app do TestFlight
 
 O arquivo `SHA256SUMS` da página de releases é uma lista de checksums para conferir o seu download;
 você não precisa dele para jogar.
@@ -205,7 +207,11 @@ provavelmente quebraria os menus ou nem ativaria o Stars Deluxe.
 
 **Posso jogar em outro idioma?**
 Você pode escolher o idioma do jogo quando começa um jogo novo, e o texto do próprio jogo (nomes,
-diálogos, descrições) segue esse idioma.
+diálogos, descrições) segue esse idioma. Os menus HD estão traduzidos para espanhol, francês, alemão,
+italiano e português do Brasil e também seguem o idioma do jogo; alguns dos textos mais novos ainda
+aparecem em inglês. O jogo não tem português, então, para ter os menus em português, coloque
+`language = pt-BR` em `usum-onescreen.ini`. Se você joga em japonês, coreano ou chinês, os menus HD
+ficam em inglês.
 
 ## 6. Botões e controles
 
@@ -229,14 +235,16 @@ estavam no começo. **On-screen controls over menus** (Controles na tela sobre o
 opções da sobreposição, define se os botões ficam por cima dos menus HD (ligado por padrão).
 
 **Os botões embutidos do meu portátil (AYN Thor, Retroid e outros) não funcionam.**
-Mapeie-os em **Settings > Controls** (Configurações > Controles) (aperte cada botão quando for
+Mapeie-os em **Settings > Gamepad** (Configurações > Gamepad) (aperte cada botão quando for
 pedido). Confira também se a sua pasta de usuário do Stars Deluxe é a própria pasta `StarsDeluxe`, e
 não a pasta `3ds` do Azahar: se os dois apps compartilham uma pasta, eles compartilham as
 configurações, inclusive os controles.
 
 **Posso usar um controle no Mac ou no Windows?**
-Sim, controles de Xbox e outros funcionam. Configure o seu em **Emulation > Configure... >
-Controls** (Emulação > Configurar... > Controles). Você também pode jogar com o teclado.
+Sim, controles de Xbox e outros funcionam. Configure o seu em **Controls > Input** (Controles >
+Entrada) das configurações: no Windows **Emulation > Configure...** (Emulação > Configurar...), no
+Mac **Stars Deluxe > Settings...** (Stars Deluxe > Configurações...) (Cmd+,).
+Você também pode jogar com o teclado.
 
 **O que cada botão faz?**
 A tabela completa está em [Controles](PLAYING.pt-BR.md#controles). Os que os jogadores mais
@@ -263,8 +271,9 @@ intermediário pode parecer lento.
 **Está com lag. O que ajuda mais?**
 Tente nesta ordem e depois reinicie o jogo:
 
-1. Diminua a resolução: **Settings > Graphics > Internal resolution** (Configurações > Gráficos >
-   Resolução interna) para 1x ou 2x.
+1. Diminua a resolução: **Settings > Graphics > Internal Resolution** (Configurações > Gráficos >
+   Resolução interna) para 1x ou 2x (Mac e Windows: **Graphics > Enhancements** (Gráficos >
+   Melhorias) nas configurações).
 2. Desligue o filtro de textura (o Anime4K também).
 3. Coloque `fps60 = off` em `usum-onescreen.ini` para ter os 30 fps originais do jogo em tudo. O
    arquivo fica na pasta `sdmc` da sua pasta de usuário do Stars Deluxe (Android:
@@ -280,8 +289,10 @@ Use o que rodar melhor no seu aparelho.
 
 - **Android:** **Settings > Graphics > Graphics API** (Configurações > Gráficos > API gráfica). O
   Vulkan costuma ir bem em celulares e portáteis com Snapdragon (Adreno). Em celulares com Mali
-  (muitos chips MediaTek), teste os dois e fique com o mais rápido. Se o jogo fechar ao iniciar no
-  Vulkan, o app troca para o OpenGL ES sozinho e avisa; você pode voltar na mesma configuração.
+  (muitos chips MediaTek), teste os dois e fique com o mais rápido. Se o app fechar **enquanto o jogo
+  estiver rodando** no Vulkan, ele troca para o OpenGL ES sozinho e avisa (Android 11 ou mais
+  recente); fechar o app você mesmo antes da hora não faz mais isso. Você pode voltar na mesma
+  configuração.
 - **Windows:** **Emulation > Configure... > Graphics** (Emulação > Configurar... > Gráficos). O
   Vulkan costuma ser o mais rápido. Em chips gráficos mais antigos, o OpenGL pode ser o que
   funciona; se uma inicialização no Vulkan fechar o app, a próxima usa o OpenGL e avisa.
@@ -295,11 +306,13 @@ com o overworld aos 30 fps do próprio jogo. Um valor que você mesmo definir co
 
 **O mundo 3D fica pixelado, não em HD.**
 A parte em HD são os menus e as telas de batalha. O mundo 3D segue a resolução do emulador: aumente
-a **Internal resolution** (tente 2x ou 3x) e ligue um filtro de textura se o seu aparelho aguentar.
+a **Internal Resolution** (tente 2x ou 3x) e ligue um filtro de textura se o seu aparelho aguentar.
 
 **Rostos e roupas têm manchas pretas ou blocos.**
 Ative **Settings > Graphics > Accurate Multiplication** (Configurações > Gráficos > Multiplicação
-precisa) e reinicie o jogo. Isso pode deixar o jogo um pouco mais lento em alguns celulares.
+precisa) (Mac e Windows: **Graphics > Advanced > Accurate multiplication** (Gráficos > Avançado >
+Multiplicação precisa) nas configurações) e reinicie o jogo. Isso pode deixar o jogo um pouco mais
+lento em alguns celulares.
 
 **Dá umas travadas na primeira vez que vou a um lugar novo.**
 O emulador está montando shaders na primeira vez que vê um efeito. Fica mais suave conforme você
@@ -321,7 +334,7 @@ resoluções altas. Se você vir uma borda fantasma ao longo das bordas da tela,
 É um único arquivo chamado `main`, na pasta do app, em
 `sdmc/Nintendo 3DS/<zeros>/<zeros>/title/00040000/001b5000/data/00000001/`. Para abrir a pasta:
 
-- **Android:** no app, abra o menu do jogo e escolha **Open Save Data Folder** (Abrir pasta de dados
+- **Android:** toque e segure no jogo e escolha **Open Save Data Folder** (Abrir pasta de dados
   salvos).
 - **Mac e Windows:** na lista de jogos, clique com o botão direito no Ultra Sun e escolha **Open >
   Save Data Location** (Abrir > Local dos dados salvos).
@@ -413,8 +426,9 @@ de instalar:
 
 - **TestFlight, sem computador:** instale o app Stars Emulator pelo TestFlight e depois importe nele o
   `StarsDeluxe-<version>.starsmod` da release.
-- **Sideload:** instale o `StarsDeluxe-<version>-ios.ipa` (o app Stars Deluxe) da página de releases
-  com a sua própria ferramenta de sideload. O mod já vem incluído e o app se atualiza sozinho.
+- **Sideload:** instale o `StarsDeluxe-0.1.0-beta.26-ios.ipa` (o app Stars Deluxe) da página da
+  release beta.26 com a sua própria ferramenta de sideload. O mod já vem incluído, e as releases
+  seguintes chegam pelo **Check for update** (Verificar atualização) do app.
 
 O link do TestFlight e o guia completo, passo a passo, estão no canal #ios-installation-guide do Discord.
 
@@ -430,12 +444,19 @@ desenvolvedor da Apple (cerca de 20 MB). Em iOS mais antigos, use o StikDebug.
 ## 10. Mystery Gift: os servidores estão offline
 
 **Posso usar o Mystery Gift?**
-Não pela internet: os servidores aos quais o Mystery Gift se conecta estão offline, então ele não
-consegue receber presentes. O Stars Deluxe também não tem jogo online (Battle e Trade da Festival
-Plaza, Quick Link): veja [Limitações conhecidas](PLAYING.pt-BR.md#limitações-conhecidas).
+Não pela internet: a Nintendo desligou os servidores online do 3DS em abril de 2024, então o Mystery
+Gift pela internet não consegue se conectar e não há nada para resgatar. O Stars Deluxe também não
+tem jogo online (Battle e Trade da Festival Plaza, Quick Link): veja
+[Limitações conhecidas](PLAYING.pt-BR.md#limitações-conhecidas).
 
 **Vocês podem compartilhar Pokémon de evento ou presentes?**
 Não. O Stars Deluxe não inclui nem compartilha nenhum arquivo do jogo, e isso inclui presentes.
+
+**Posso usar o QR Scanner?**
+No Android, não: o app não tem suporte a câmera. No Mac e no Windows deve funcionar, mas não foi
+testado: salve o código QR como imagem e depois, em **System > Camera** (Sistema > Câmera) nas
+configurações, defina **Camera Image Source** (Fonte de imagem da câmera) como **Still Image**
+(Imagem estática) e escolha o arquivo. O botão QR Scanner continua no menu X.
 
 ## 11. Como enviar um log
 

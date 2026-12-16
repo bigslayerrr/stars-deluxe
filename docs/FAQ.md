@@ -48,7 +48,8 @@ from the project's release page only:
 - Android: `StarsDeluxe-<version>.apk` (the APK is all you need)
 - Mac: `StarsDeluxe-<version>-macos-arm64.zip`
 - Windows: `StarsDeluxe-<version>-windows.zip`
-- iPhone / iPad: `StarsDeluxe-<version>-ios.ipa`, or `StarsDeluxe-<version>.starsmod` for the TestFlight app
+- iPhone / iPad: `StarsDeluxe-0.1.0-beta.26-ios.ipa` (only on beta.26; later releases come through the
+  app's **Check for update**), or `StarsDeluxe-<version>.starsmod` for the TestFlight app
 
 The `SHA256SUMS` file on the release page is a list of checksums to check your download; you
 don't need it to play.
@@ -189,7 +190,11 @@ break the menus or not switch Stars Deluxe on at all.
 
 **Can I play in another language?**
 You can pick the game's language when you start a new game, and the game's own text (names,
-dialogue, descriptions) follows it.
+dialogue, descriptions) follows it. The HD menus are translated into Spanish, French, German,
+Italian and Brazilian Portuguese and follow the game's language too; a few of the newest texts
+still show in English. The game has no Portuguese, so for Portuguese menus set `language = pt-BR`
+in `usum-onescreen.ini`. If you play the game in Japanese, Korean or Chinese, the HD menus are in
+English.
 
 ## 6. Controls and controllers
 
@@ -210,12 +215,13 @@ In the same side menu, **Overlay Options** lets you move, resize and fade the on
 overlay options, decides whether the buttons stay on top of the HD menus (on by default).
 
 **The built-in buttons of my handheld (AYN Thor, Retroid and others) don't work.**
-Map them in **Settings > Controls** (press each button when asked). Also check that your Stars
+Map them in **Settings > Gamepad** (press each button when asked). Also check that your Stars
 Deluxe user folder is its own `StarsDeluxe` folder, not Azahar's `3ds` folder: if the two apps
 share a folder, they share settings, controls included.
 
 **Can I use a controller on Mac or Windows?**
-Yes, Xbox controllers and others work. Set yours up in **Emulation > Configure... > Controls**.
+Yes, Xbox controllers and others work. Set yours up in **Controls > Input** of the settings: on
+Windows **Emulation > Configure...**, on Mac **Stars Deluxe > Settings...** (Cmd+,).
 You can also play with the keyboard.
 
 **What does each button do?**
@@ -242,7 +248,8 @@ phone can feel slow.
 **It lags. What helps most?**
 Try these in order, then restart the game:
 
-1. Lower the resolution: **Settings > Graphics > Internal resolution** to 1x or 2x.
+1. Lower the resolution: **Settings > Graphics > Internal Resolution** to 1x or 2x (Mac and Windows:
+   **Graphics > Enhancements** in the settings).
 2. Turn the texture filter off (Anime4K too).
 3. Set `fps60 = off` in `usum-onescreen.ini` for the game's original 30 fps everywhere. The file is
    in the `sdmc` folder of your Stars Deluxe user folder (Android:
@@ -258,8 +265,9 @@ Use whichever runs better on your device.
 
 - **Android:** **Settings > Graphics > Graphics API**. Vulkan usually suits Snapdragon (Adreno)
   phones and handhelds. On Mali phones (many MediaTek chips) try both and keep the faster one. If
-  the game closes while starting on Vulkan, the app switches to OpenGL ES by itself and says so;
-  you can switch back in the same setting.
+  the app closes **while the game is running** on Vulkan, it switches to OpenGL ES by itself and
+  says so (Android 11 and newer); closing it yourself early no longer does that. You can switch
+  back in the same setting.
 - **Windows:** **Emulation > Configure... > Graphics**. Vulkan is usually fastest. On older graphics
   chips OpenGL can be the one that works; if a start on Vulkan closes the app, the next start uses
   OpenGL and says so.
@@ -272,11 +280,12 @@ yourself stays. See [Recommended specs](PLAYING.md#recommended-specs).
 
 **The 3D world looks blocky, not HD.**
 The HD part is the menus and the battle screens. The 3D world follows the emulator's resolution:
-raise **Internal resolution** (try 2x or 3x) and turn on a texture filter if your device keeps up.
+raise **Internal Resolution** (try 2x or 3x) and turn on a texture filter if your device keeps up.
 
 **Faces and clothes have black patches or blocks.**
-Turn on **Settings > Graphics > Accurate Multiplication** and restart the game. It can make the game
-a little slower on some phones.
+Turn on **Settings > Graphics > Accurate Multiplication** (Mac and Windows: **Graphics > Advanced >
+Accurate multiplication** in the settings) and restart the game. It can make the game a little
+slower on some phones.
 
 **It stutters the first time I go somewhere new.**
 The emulator is building shaders the first time it sees an effect. It gets smoother as you play,
@@ -298,7 +307,7 @@ the game's edge blur (experimental).
 It's one file named `main`, in the app's folder under
 `sdmc/Nintendo 3DS/<zeros>/<zeros>/title/00040000/001b5000/data/00000001/`. To open the folder:
 
-- **Android:** in the app, open the game's menu and choose **Open Save Data Folder**.
+- **Android:** touch and hold the game and choose **Open Save Data Folder**.
 - **Mac and Windows:** in the game list, right-click Ultra Sun and choose **Open > Save Data
   Location**.
 
@@ -384,8 +393,9 @@ Yes, with the community app by goldn3. It needs iOS 16 or newer. There are two w
 
 - **TestFlight, no computer needed:** install the Stars Emulator app through TestFlight, then import
   the release's `StarsDeluxe-<version>.starsmod` into it.
-- **Sideload:** install `StarsDeluxe-<version>-ios.ipa` (the Stars Deluxe app) from the release page
-  with your own sideloading tool. The mod is built in and the app updates itself.
+- **Sideload:** install `StarsDeluxe-0.1.0-beta.26-ios.ipa` (the Stars Deluxe app) from the beta.26
+  release page with your own sideloading tool. The mod is built in, and later releases come through
+  the app's **Check for update**.
 
 The TestFlight link and the full step-by-step guide are in #ios-installation-guide on the Discord.
 
@@ -401,12 +411,17 @@ shows, and turn on LocalDevVPN; the first time, it downloads Apple's developer d
 ## 10. Mystery Gift: servers are offline
 
 **Can I use Mystery Gift?**
-Not over the Internet: the servers Mystery Gift connects to are offline, so it can't receive
-gifts. Stars Deluxe has no online play either (Festival Plaza's Battle and Trade, Quick Link): see
+Not over the Internet: Nintendo shut down the 3DS online servers in April 2024, so Mystery Gift
+via Internet can't connect and there's nothing to claim. Stars Deluxe has no online play either (Festival Plaza's Battle and Trade, Quick Link): see
 [Known limits](PLAYING.md#known-limits).
 
 **Can you share event Pokémon or gifts?**
 No. Stars Deluxe doesn't include or share any game files, and that includes gifts.
+
+**Can I use the QR Scanner?**
+Not on Android: the app has no camera support. On Mac and Windows it should work, but it's
+untested: save the QR code as an image, then in the settings' **System > Camera** set **Camera Image
+Source** to **Still Image** and pick the file. The QR Scanner button stays in the X menu.
 
 ## 11. How to send a log
 
