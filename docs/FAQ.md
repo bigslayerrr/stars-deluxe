@@ -3,7 +3,7 @@
 Stars Deluxe is a free, unofficial fan project: a modified 3DS emulator, based on Azahar, that
 plays your own copy of Pokémon Ultra Sun on one 16:9 screen with the menus redrawn in HD. It
 runs on Android, Apple-silicon Macs, Windows (community build by HXW) and iPhone / iPad
-(community build by goldn). These are the questions players ask most in the Discord help
+(community build by goldn3). These are the questions players ask most in the Discord help
 channels, with short answers. The full setup steps are in [PLAYING.md](PLAYING.md); when this
 page and PLAYING.md disagree, PLAYING.md is right.
 
@@ -48,7 +48,7 @@ from the project's release page only:
 - Android: `StarsDeluxe-<version>.apk` (the APK is all you need)
 - Mac: `StarsDeluxe-<version>-macos-arm64.zip`
 - Windows: `StarsDeluxe-<version>-windows.zip`
-- iPhone / iPad: `StarsDeluxe-<version>-ios.ipa`
+- iPhone / iPad: `StarsDeluxe-<version>-ios.ipa`, or `StarsDeluxe-<version>.starsmod` for the TestFlight app
 
 The `SHA256SUMS` file on the release page is a list of checksums to check your download; you
 don't need it to play.
@@ -380,8 +380,18 @@ app in Waydroid with **Graphics API: OpenGL ES**, slower than on a phone. See
 [Unsupported but reported working](PLAYING.md#unsupported-but-reported-working).
 
 **Can I play on iPhone or iPad?**
-Yes, with the community build by goldn: `StarsDeluxe-<version>-ios.ipa` on the release page. It
-needs iOS 16 or newer. It isn't signed by Apple: install it with your own sideloading tool.
+Yes, with the community app by goldn3. It needs iOS 16 or newer. There are two ways to install it:
+
+- **TestFlight, no computer needed:** install the Stars Emulator app through TestFlight, then import
+  the release's `StarsDeluxe-<version>.starsmod` into it.
+- **Sideload:** install `StarsDeluxe-<version>-ios.ipa` (the Stars Deluxe app) from the release page
+  with your own sideloading tool. The mod is built in and the app updates itself.
+
+The TestFlight link and the full step-by-step guide are in #ios-installation-guide on the Discord.
+
+**How do I bring my save to iPhone or iPad?**
+Open the game once, then quit it. Touch and hold the game and choose **Import Save**, or
+**Import from Browser** to send the save from a computer on the same Wi-Fi.
 
 **Does the iPhone / iPad build need JIT?**
 It runs far better with JIT on. On iOS 27 the app can turn it on itself: pair once with the code it

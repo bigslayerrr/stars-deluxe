@@ -5,7 +5,7 @@ Translated from FAQ.md at commit 0e568bb380aa548b475a5309a880b070626c4f3e
 Stars Deluxe es un proyecto de fans gratuito y no oficial: un emulador de 3DS modificado, basado en
 Azahar, que ejecuta tu propia copia de Pokémon Ultra Sun en una sola pantalla 16:9, con los menús
 redibujados en HD. Funciona en Android, en Mac con Apple silicon, en Windows (versión de la comunidad
-hecha por HXW) y en iPhone / iPad (versión de la comunidad hecha por goldn). Estas son las preguntas
+hecha por HXW) y en iPhone / iPad (versión de la comunidad hecha por goldn3). Estas son las preguntas
 que más hacen los jugadores en los canales de ayuda del Discord, con respuestas breves. Los pasos
 completos de instalación están en [PLAYING.es.md](PLAYING.es.md); si esta página y PLAYING.md no
 coinciden, lo correcto es lo que dice PLAYING.md.
@@ -55,7 +55,7 @@ dispositivo solo desde la página de versiones (releases) del proyecto:
 - Android: `StarsDeluxe-<version>.apk` (el APK es lo único que necesitas)
 - Mac: `StarsDeluxe-<version>-macos-arm64.zip`
 - Windows: `StarsDeluxe-<version>-windows.zip`
-- iPhone / iPad: `StarsDeluxe-<version>-ios.ipa`
+- iPhone / iPad: `StarsDeluxe-<version>-ios.ipa`, o `StarsDeluxe-<version>.starsmod` para la app de TestFlight
 
 El archivo `SHA256SUMS` de la página de versiones es una lista de sumas de verificación para comprobar
 tu descarga; no lo necesitas para jugar.
@@ -410,9 +410,19 @@ Mira
 [Sin soporte, pero se ha informado de que funciona](PLAYING.es.md#sin-soporte-pero-se-ha-informado-de-que-funciona).
 
 **¿Puedo jugar en iPhone o iPad?**
-Sí, con la versión de la comunidad hecha por goldn: `StarsDeluxe-<version>-ios.ipa` en la página de
-versiones. Necesita iOS 16 o posterior. No está firmada por Apple: instálala con tu propia herramienta
-de sideloading.
+Sí, con la app de la comunidad hecha por goldn3. Necesita iOS 16 o posterior. Hay dos formas de
+instalarla:
+
+- **TestFlight, sin ordenador:** instala la app Stars Emulator desde TestFlight y luego importa en ella
+  el `StarsDeluxe-<version>.starsmod` de la versión.
+- **Sideload:** instala `StarsDeluxe-<version>-ios.ipa` (la app Stars Deluxe) desde la página de
+  versiones con tu propia herramienta de sideload. El mod viene incluido y la app se actualiza sola.
+
+El enlace de TestFlight y la guía completa paso a paso están en #ios-installation-guide en el Discord.
+
+**¿Cómo paso mi partida guardada al iPhone o iPad?**
+Abre el juego una vez y ciérralo. Mantén pulsado el juego y elige **Import Save**, o
+**Import from Browser** para enviar la partida desde un ordenador conectado a la misma red Wi-Fi.
 
 **¿La versión para iPhone / iPad necesita JIT?**
 Va mucho mejor con JIT activado. En iOS 27, la app puede activarlo por sí sola: vincúlala una vez con

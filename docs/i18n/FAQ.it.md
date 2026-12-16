@@ -5,7 +5,7 @@ Translated from FAQ.md at commit 0e568bb380aa548b475a5309a880b070626c4f3e
 Stars Deluxe è un progetto amatoriale gratuito e non ufficiale: un emulatore 3DS modificato, basato
 su Azahar, che fa girare la tua copia di Pokémon Ultra Sun su un unico schermo 16:9, con i menu
 ridisegnati in HD. Funziona su Android, sui Mac con Apple silicon, su Windows (build della community
-di HXW) e su iPhone / iPad (build della community di goldn). Queste sono le domande che i giocatori
+di HXW) e su iPhone / iPad (build della community di goldn3). Queste sono le domande che i giocatori
 fanno più spesso nei canali di aiuto del Discord, con risposte brevi. I passaggi completi per
 l'installazione sono in [PLAYING.it.md](PLAYING.it.md); quando questa pagina e PLAYING.it.md non
 concordano, ha ragione PLAYING.it.md.
@@ -54,7 +54,7 @@ solo dalla pagina delle release del progetto:
 - Android: `StarsDeluxe-<version>.apk` (l'APK è tutto ciò che ti serve)
 - Mac: `StarsDeluxe-<version>-macos-arm64.zip`
 - Windows: `StarsDeluxe-<version>-windows.zip`
-- iPhone / iPad: `StarsDeluxe-<version>-ios.ipa`
+- iPhone / iPad: `StarsDeluxe-<version>-ios.ipa`, oppure `StarsDeluxe-<version>.starsmod` per l'app TestFlight
 
 Il file `SHA256SUMS` nella pagina delle release è un elenco di checksum per controllare il tuo
 download; non ti serve per giocare.
@@ -418,9 +418,19 @@ Vedi
 [Non supportato, ma segnalato funzionante](PLAYING.it.md#non-supportato-ma-segnalato-funzionante).
 
 **Posso giocare su iPhone o iPad?**
-Sì, con la build della community di goldn: `StarsDeluxe-<version>-ios.ipa` nella pagina delle
-release. Richiede iOS 16 o successivo. Non è firmata da Apple: installala con il tuo strumento di
-sideloading.
+Sì, con l'app della community di goldn3. Richiede iOS 16 o successivo. Ci sono due modi per
+installarla:
+
+- **TestFlight, senza computer:** installa l'app Stars Emulator da TestFlight, poi importaci il
+  `StarsDeluxe-<version>.starsmod` della release.
+- **Sideload:** installa `StarsDeluxe-<version>-ios.ipa` (l'app Stars Deluxe) dalla pagina delle release
+  con il tuo strumento di sideload. Il mod è già incluso e l'app si aggiorna da sola.
+
+Il link di TestFlight e la guida completa passo passo sono in #ios-installation-guide sul Discord.
+
+**Come porto il mio salvataggio su iPhone o iPad?**
+Apri il gioco una volta, poi chiudilo. Tieni premuto sul gioco e scegli **Import Save**, oppure
+**Import from Browser** per inviare il salvataggio da un computer sulla stessa rete Wi-Fi.
 
 **La build per iPhone / iPad ha bisogno del JIT?**
 Funziona molto meglio con il JIT attivo. Su iOS 27 l'app può attivarlo da sola: esegui
