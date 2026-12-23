@@ -488,8 +488,31 @@ static void TestUnread(void)
     CHECK(late.Page() == LearnPage::Confirm);
 }
 
+// The robot's B08: the check's Yes row lies where move 4 was, so a double tap there forgot it unseen.
+static void TestDoubleTap(void)
+{
+    MoveLearnMenu menu;
+    const LearnSnapshot snap = AskSnap();
+    Idle(menu, snap, MoveLearnMenu::ShowFrames + 2);
+    CHECK(menu.Page() == LearnPage::Choose && snap.moveCount == 4);
+    int overlap = 0;
+    for (s32 y = 0; y < 240; y += 2)
+        for (s32 x = 200; x < 400; x += 10)
+        {
+            MoveLearnMenu m = menu;
+            if (m.Tap(x, y, snap) != LearnKeys::A || m.Cursor() == LearnSkipRow) continue;
+            m.Update(snap, LearnKeys::A);
+            CHECK(m.Page() == LearnPage::Confirm);
+            CHECK(m.Tap(x, y, snap) != LearnKeys::A);           // the second tap of a double tap
+            Idle(m, snap, 40);
+            overlap += m.Tap(x, y, snap) == LearnKeys::A;       // read, then tapped: it counts
+        }
+    CHECK(overlap > 0);
+}
+
 int main(int argc, char **argv)
 {
+    TestDoubleTap();
     TestMovePack();
     TestRealMoveData(argc > 2 ? argv[2] : nullptr);
     TestPages();

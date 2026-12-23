@@ -26,6 +26,7 @@
 #include "Settings.hpp"
 #include "Screens/BattleMenu.hpp"
 #include "Screens/Bag.hpp"
+#include "Screens/PromptTaps.hpp"
 #include "Screens/LevelUpWho.hpp"
 #include "Screens/MoveLearn.hpp"
 #include "Screens/ZMoveText.hpp"
@@ -428,13 +429,22 @@ namespace OneScreen
         s_battleTakesTaps = diamond || party || bag || target || level || question;
         CursorHideTouch(2, flag && inBattle);
         u32 keys = 0;
-        if (s_pendingA > 0 && --s_pendingA == 0 && diamond)
+        // The game has already gone on (the menu turns its page in this same frame): an A for the commands would answer in the Bag.
+        const bool gone = snap.menu == Screens::GameMenu::Bag || snap.menu == Screens::GameMenu::Pokemon || snap.menu == Screens::GameMenu::PokemonPage
+                          || snap.menu == Screens::GameMenu::Question || snap.menu == Screens::GameMenu::Target;
+        if (s_pendingA > 0 && --s_pendingA == 0 && diamond && !gone)
             keys |= Screens::BattleKeys::A;
         u32 tx = 0, ty = 0;
         const bool touching = CaptureRealTouch(tx, ty);
         const bool began = touching && !s_was;
         s_was = touching;
-        if (!(diamond || party || bag || target || level || question) || !began || s_pendingA > 0)
+        // The second tap of a double tap is not for what the first one opened: BAG, twice, was the Bag and then the ball under the
+        // finger. The command and move pages have their own rule, and nobody has to wait there.
+        static TapGuard s_guard;
+        if (!flag || !inBattle) s_guard.Forget();
+        const bool settled = s_guard.Settled((u32)page | (snap.bagPick ? 256u : 0u) | (menu.PopupOpen() ? 512u : 0u), (u32)osGetTime());
+        const bool late = page == Screens::BattlePage::Command || page == Screens::BattlePage::Moves ? gone : !settled;
+        if (!(diamond || party || bag || target || level || question) || !began || late || s_pendingA > 0)
             return keys;
         if (level && !(diamond || party || bag || target || question))
         {
@@ -1822,10 +1832,13 @@ namespace OneScreen
         snap.otherVtable = state.menu == BattleMenu::Other || state.menu == BattleMenu::Question
                            || state.menu == BattleMenu::Target ? state.menuVtable : 0;
         snap.question = state.question;
-        // "Use next Pokemon?" can come without its number (0: right after a switch, Thor, 22 Dec). A question
-        // with two answers while ours has fainted in a wild battle is that one.
-        if (state.menu == BattleMenu::Question && snap.question == 0 && state.kind == BattleKind::Wild
-            && state.player.address != 0 && state.player.hp == 0)
+        // "Use next Pokemon?" often comes with the number of a message before it (0 right after a switch, 22 Dec; 0x50
+        // after "But it failed!", 23 Dec). A question with two answers while ours has fainted in a wild battle and a foe
+        // stands is that one; learning a move has its own number.
+        if (state.menu == BattleMenu::Question && snap.question != Screens::QuestionForgetMove && state.kind == BattleKind::Wild
+            && state.player.address != 0 && state.player.hp == 0 && state.opponent.address != 0
+            && (state.opponent.hp != 0 || snap.question == 0
+                || (state.clients[1][1].address != 0 && state.clients[1][1].hp != 0)))   // called for help
             snap.question = Screens::QuestionNextPokemon;
         snap.gameCursor = state.cursor;
         snap.listCount = state.listCount;

@@ -490,7 +490,10 @@ namespace OneScreen
             std::string l1, l2, who;
             if (FieldDialogueLines(l1, l2, who) && who.find("Rotom") == std::string::npos
                 && (!l1.empty() || !l2.empty()))
+            {
+                s_replyUntil = 0;       // Rotom's reply is over then: it came back over the shop's list
                 return view;
+            }
         }
 
         if (r.entry >= 0 && r.answers == 2)

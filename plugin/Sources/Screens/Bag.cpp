@@ -1,6 +1,7 @@
 #include "TaskStack.hpp"
 #include "Screens/Bag.hpp"
 #include "Screens/PartyMenu.hpp"
+#include "Screens/PromptTaps.hpp"
 #include "Cursor.hpp"
 
 #include <atomic>
@@ -881,7 +882,15 @@ namespace OneScreen
         const bool touching = CaptureRealTouch(tx, ty);
         const bool began = touching && !s_was;
         s_was = touching;
-        if (!began || !s_takesTaps)
+        // The second tap of a double tap is not for what the first one opened: Use, twice, was Use and then the Pokémon that came up
+        // under the finger, and the Potion was gone.
+        static TapGuard s_guard;
+        u32 asked = (u32)s_game.mode + 1;
+        if (s_game.mode == BagMode::Menu)
+            for (u8 c : s_game.commands) asked = asked * 31 + c + 1;
+        if (!s_takesTaps) s_guard.Forget();
+        const bool settled = s_guard.Settled(asked, (u32)osGetTime());
+        if (!began || !settled || !s_takesTaps)
             return BagHit();
         float fx, fy;
         TouchToLayer(tx, ty, fx, fy);

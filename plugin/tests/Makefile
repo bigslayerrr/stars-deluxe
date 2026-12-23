@@ -110,6 +110,19 @@ $(OUT)/settings_test: settings_test.cpp $(SETTINGS_SRCS) $(SETTINGS_HDRS) ../Inc
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) settings_test.cpp $(SETTINGS_SRCS) -o $@
 
+TESTS += $(OUT)/settings_safe_test
+run: settings_safe_run
+settings_safe_run: $(OUT)/settings_safe_test
+	./$(OUT)/settings_safe_test
+$(OUT)/settings_safe.inc: ../Sources/main.cpp
+	@mkdir -p $(OUT)
+	grep '^#include "SafeFile.hpp"' $< > $(OUT)/settings_safe_head.inc || true
+	awk '/^    static void LoadSettings/ { a = 1 } a && /^        std::vector<std::string> warnings;/ { print "        s_loaded = text;"; print "    }"; exit } a { print }' $< > $@
+	awk '/^    static bool SaveSetting/ { a = 1 } a { print } a && /^    }/ { exit }' $< >> $@
+$(OUT)/settings_safe_test: settings_safe_test.cpp $(OUT)/settings_safe.inc $(wildcard ../Includes/SafeFile.hpp) $(SETTINGS_SRCS) $(SETTINGS_HDRS)
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) -I safe_stub settings_safe_test.cpp $(SETTINGS_SRCS) -o $@
+
 $(OUT)/settings_file_test: settings_file_test.cpp $(SETTINGS_SRCS) $(SETTINGS_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) settings_file_test.cpp $(SETTINGS_SRCS) -o $@
@@ -345,9 +358,25 @@ battle_taps_run: $(OUT)/battle_taps_test
 $(OUT)/battle_taps55.inc: cut.py ../Sources/Screens/BattleScreen.cpp
 	@mkdir -p $(OUT)
 	$(PYTHON) -I cut.py ../Sources/Screens/BattleScreen.cpp "^    static constexpr float SmallBattleScale" "^    static constexpr u16 HpTag" > $@.tmp && mv $@.tmp $@
-$(OUT)/battle_taps_test: battle_taps_test.cpp $(OUT)/battle_taps55.inc stubs/CTRPluginFramework.hpp $(BATTLE_SRCS) ../Includes/Screens/BattleMenu.hpp $(UI_SRCS) $(UI_HDRS)
+$(OUT)/battle_taps_test: battle_taps_test.cpp $(OUT)/battle_taps55.inc stubs/CTRPluginFramework.hpp ../Includes/Screens/PromptTaps.hpp $(BATTLE_SRCS) ../Includes/Screens/BattleMenu.hpp $(UI_SRCS) $(UI_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -I stubs battle_taps_test.cpp $(BATTLE_SRCS) $(UI_SRCS) -o $@
+
+# A double tap in the Bag, the Party and the battle.
+TESTS += $(OUT)/items_double_tap_test
+run: items_double_tap_run
+items_double_tap_run: $(OUT)/items_double_tap_test
+	./$(OUT)/items_double_tap_test
+$(OUT)/bag_taps.inc: cut.py ../Sources/Screens/Bag.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Screens/Bag.cpp "^    static u32 RepeatDir" "^    // Follow what the game shows" > $@.tmp && mv $@.tmp $@
+$(OUT)/party_taps.inc: cut.py ../Sources/Screens/PartyScreen.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Screens/PartyScreen.cpp "^    static u32 s_promptKey" "^        if .s_menu.Cursor.. != s_lastCursorLogged" > $@.tmp && mv $@.tmp $@
+DOUBLE_SRCS := $(sort $(BATTLE_SRCS) ../Sources/Screens/BagList.cpp $(UI_SRCS))
+$(OUT)/items_double_tap_test: items_double_tap_test.cpp $(OUT)/bag_taps.inc $(OUT)/party_taps.inc $(OUT)/battle_taps55.inc stubs/3ds.h stubs/CTRPluginFramework.hpp ../Includes/Screens/PromptTaps.hpp ../Includes/Screens/BagList.hpp $(DOUBLE_SRCS) $(UI_HDRS)
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) -I stubs items_double_tap_test.cpp $(DOUBLE_SRCS) -o $@
 
 TESTS += $(OUT)/button_mode_test
 run: button_mode_run

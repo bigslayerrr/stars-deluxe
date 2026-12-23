@@ -740,6 +740,7 @@ namespace OneScreen
         m_signature = 0;
         m_sent = false;
         m_commands = 0;
+        m_left = false;
         m_startSignature = 0;
         m_failure.clear();
     }
@@ -799,6 +800,11 @@ namespace OneScreen
     {
         if (m_goal == BagGoal::None)
             return BagCmd();
+        // Our tap was taken as soon as the game leaves the question. If it comes back to the same one ("on which Pokemon?" for the next
+        // Potion, a second Yes / No), that one is the player's: another tap would use, give or say yes a second time.
+        if (m_commands > 0 && ((m_goal == BagGoal::Pick && g.mode != BagMode::Pick) || (m_goal == BagGoal::Choose && g.mode != BagMode::Menu)
+                               || (m_goal == BagGoal::Answer && !g.YesNo())))
+            m_left = true;
         // While an action runs (ours or not) the screen is changing anyway.
         if (actionRunning)
         {
@@ -912,7 +918,7 @@ namespace OneScreen
                 m_startSignature = sig;
                 return Send(BagStep::TapMenu, (int)g.commands.size() - m_arg);
             }
-            if (g.mode != BagMode::Menu || sig != m_startSignature)
+            if (g.mode != BagMode::Menu || sig != m_startSignature || m_left)
             {
                 Done(log);
                 return BagCmd();
@@ -925,7 +931,7 @@ namespace OneScreen
             return Send(BagStep::TapMenu, (int)g.commands.size() - m_arg);
 
         case BagGoal::Pick:
-            if (g.mode != BagMode::Pick)
+            if (g.mode != BagMode::Pick || m_left)
             {
                 if (m_commands == 0)
                     break;
@@ -942,7 +948,7 @@ namespace OneScreen
             return Send(BagStep::TapParty, m_arg);
 
         case BagGoal::Answer:
-            if (!g.YesNo())
+            if (!g.YesNo() || m_left)
             {
                 if (m_commands == 0)
                     break;

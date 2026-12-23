@@ -6,6 +6,25 @@ All notable changes to Stars Deluxe, one section per release
 
 ## [Unreleased]
 
+## [0.1.0-beta.38]
+
+A small fixes-only release for all platforms.
+
+### Fixed
+
+- Settings: if the app closed or the battery ran out just as a setting was being saved, the settings file could be left
+  empty or cut off, and every choice went back to its default. The old file now stays until the new one is complete.
+- Bag, Party and battles, by touch or mouse: the second tap of a quick double tap could use, give or toss the item
+  under it, or use an item twice. It now does nothing; a tap of its own a moment later still counts.
+- Bag: when the game asked again after an item ("on which Pokémon?", or Yes / No), the Bag could answer it by itself.
+  That answer is now yours.
+- Party: a Leppa Berry from "Use item" did nothing. It now asks which move, as the other PP items do.
+- Learning a move: a quick double tap on the fourth move could forget it before you saw the question.
+- Ride Pager: pressing A while the cursor was still moving to a tapped ride called the one it was passing.
+- Shops: Rotom's reply could come back over the shop's list.
+- Battle: "Use next Pokémon?" sometimes came up as the game's own small window instead of ours.
+- The app's empty edge no longer flashes on the right when the town map or another centred screen closes.
+
 ## [0.1.0-beta.37]
 
 A small fixes-only release for all platforms.

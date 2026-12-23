@@ -9,8 +9,10 @@
 #include <string>
 
 // libctru's clock (ms), which the real CTRPluginFramework.hpp brings in: OnlineTrade.cpp's 09
-// handshake bar (Job 26) times its phases with it. Host builds see a clock that stands still.
-inline u64 osGetTime(void) { return 0; }
+// handshake bar (Job 26) times its phases with it. Host builds see a clock that stands still unless a test moves s_stubMs
+// (the double-tap guards, Screens/PromptTaps.hpp, wait for a page to stand 0.4 s).
+inline u64 s_stubMs = 0;
+inline u64 osGetTime(void) { return s_stubMs; }
 
 namespace CTRPluginFramework
 {

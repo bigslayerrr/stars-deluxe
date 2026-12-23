@@ -18,6 +18,7 @@
 #include "Scene.hpp"
 #include "Screens/Bag.hpp"
 #include "Screens/PartyMenu.hpp"
+#include "Screens/PromptTaps.hpp"
 #include "UI/Theme.hpp"
 #include "UI/Device.hpp"
 #include "UI/Assets.hpp"
@@ -579,8 +580,18 @@ namespace OneScreen
         const bool touching = CaptureRealTouch(tx, ty);
         const bool began = touching && !s_was;
         s_was = touching;
+        // The second tap of a double tap is not for what the first one opened: "Use item", twice, was the item under it too.
+        static TapGuard s_guard;
+        static u32 s_guardMs = 0;
+        const u32 now = (u32)osGetTime();
+        if (!s_takesTaps || now - s_guardMs > 250) s_guard.Forget();        // away in between
+        s_guardMs = now;
+        const bool settled = s_guard.Settled(TapGuard::Of(s_menu.Page() == PartyPage::Ask ? s_ask.title : std::string(), (u32)s_menu.Page()), now);
+        static bool s_down = false, s_inTime = false;      // when the finger landed, not when it is lifted
+        if (touching && !s_down) s_inTime = settled;
+        s_down = touching;
         s_tappedRow = -1;
-        if (!began || !s_takesTaps)
+        if (!began || !s_inTime || !s_takesTaps)
             return -1;
         float fx, fy;
         TouchToLayer(tx, ty, fx, fy);
@@ -882,10 +893,10 @@ namespace OneScreen
 
     // --- Following the game after Use / Give ---
 
-    // The PP items that ask which move (Ether, Max Ether, PP Up, PP Max).
+    // The PP items that ask which move (Ether, Max Ether, PP Up, PP Max, Leppa Berry).
     static bool AsksForMove(u16 item)
     {
-        return item == 38 || item == 39 || item == 51 || item == 53;
+        return item == 38 || item == 39 || item == 51 || item == 53 || item == 154;
     }
 
     static PartyGame ReadGame(u32 sceneManager, const std::string &scene, u32 &signature, BagGame &bag,

@@ -268,6 +268,7 @@ namespace OneScreen
         u32 m_signature = 0;
         bool m_sent = false;        // a command was sent and the action layer hasn't finished it
         u32 m_commands = 0;         // commands sent for this goal
+        bool m_left = false;        // Choose / Pick / Answer: the game has left that question since our tap
         u32 m_startSignature = 0;   // Choose / Answer: the menu when the goal began
         std::string m_failure;
         u32 m_finished = 0;

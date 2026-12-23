@@ -52,6 +52,7 @@
 #include "Screens/ThemeScreen.hpp"
 #include "UI/Assets.hpp"
 #include "UI/ScreenBuffer.hpp"
+#include "SafeFile.hpp"
 #include "Settings.hpp"
 #include "ShinyOdds.hpp"
 #include "LinkCable.hpp"
@@ -220,7 +221,8 @@ namespace CTRPluginFramework
     static void LoadSettings(void)
     {
         std::string text;
-        if (File::Exists(SettingsPath) != 1)
+        const OneScreen::SafeFile::Got got = OneScreen::SafeFile::Read(SettingsPath, text);
+        if (got == OneScreen::SafeFile::Got::Missing)
         {
             text = OneScreen::DefaultSettingsText();
             // A lighter phone (the app leaves /stars-light-device on the SD card for a GPU below the
@@ -238,51 +240,28 @@ namespace CTRPluginFramework
                 if (File::Open(mark, "/stars-light-fps30", File::WRITE | File::CREATE | File::TRUNCATE) == File::SUCCESS)
                     mark.Close();
             }
-            File file;
-            if (File::Open(file, SettingsPath, File::WRITE | File::CREATE | File::TRUNCATE | File::SYNC) == File::SUCCESS)
-            {
-                file.Write(text.data(), text.size());
-                file.Close();
+            if (OneScreen::SafeFile::Write(SettingsPath, text))
                 WriteLog(Utils::Format("settings: wrote defaults to %s", SettingsPath), false);
-            }
             else
                 WriteLog(Utils::Format("settings: can't write %s, using defaults", SettingsPath), false);
         }
+        else if (got == OneScreen::SafeFile::Got::Failed)
+            WriteLog(Utils::Format("settings: can't read %s, using defaults", SettingsPath), false);
         else
         {
-            File file;
-            if (File::Open(file, SettingsPath, File::READ) == File::SUCCESS)
-            {
-                text.resize(file.GetSize());
-                if (!text.empty())
-                    file.Read(&text[0], text.size());
-                file.Close();
-            }
-            else
-                WriteLog(Utils::Format("settings: can't open %s, using defaults", SettingsPath), false);
             // A file from beta.4-6 still holding their default Rotom (vector): the game's art,
             // beta.7's default, as a fresh file has (tester, beta.9 on PC). Once; Options keeps a
             // later choice.
             if (OneScreen::MigrateOldRotomDefault(text))
             {
-                File out;
-                if (File::Open(out, SettingsPath, File::WRITE | File::CREATE | File::TRUNCATE | File::SYNC) == File::SUCCESS)
-                {
-                    out.Write(text.data(), text.size());
-                    out.Close();
-                }
+                OneScreen::SafeFile::Write(SettingsPath, text);
                 WriteLog("settings: the old default Rotom (vector) is now the game's art (rotom_style = game)", false);
             }
             // A file from beta.28 or older: medium was the default battle size; small is now
             // (owner, 17 Dec: the HUD covered too much of the battle). Once; Options keeps a later choice.
             if (OneScreen::MigrateOldBattleSizeDefault(text))
             {
-                File out;
-                if (File::Open(out, SettingsPath, File::WRITE | File::CREATE | File::TRUNCATE | File::SYNC) == File::SUCCESS)
-                {
-                    out.Write(text.data(), text.size());
-                    out.Close();
-                }
+                OneScreen::SafeFile::Write(SettingsPath, text);
                 WriteLog("settings: the old default battle size (medium) is now small", false);
             }
             // The 30 fps fix for lighter phones installed over an older build (owner, 5 Dec): their
@@ -295,12 +274,7 @@ namespace CTRPluginFramework
                 if (OneScreen::ParseSettings(text, probe).fps60)
                 {
                     text = OneScreen::SetIniValue(text, "display", "fps60", "off");
-                    File out;
-                    if (File::Open(out, SettingsPath, File::WRITE | File::CREATE | File::TRUNCATE | File::SYNC) == File::SUCCESS)
-                    {
-                        out.Write(text.data(), text.size());
-                        out.Close();
-                    }
+                    OneScreen::SafeFile::Write(SettingsPath, text);
                     WriteLog("settings: lighter device, fps60 switched off once (30 fps overworld)", false);
                 }
                 File mark;
@@ -348,42 +322,20 @@ namespace CTRPluginFramework
     {
         const std::string what = "[" + section + "] " + key + " = " + value;
         text.clear();
-        if (File::Exists(SettingsPath) == 1)
+        const OneScreen::SafeFile::Got got = OneScreen::SafeFile::Read(SettingsPath, text);
+        if (got == OneScreen::SafeFile::Got::Failed)
         {
-            File file;
-            if (File::Open(file, SettingsPath, File::READ) != File::SUCCESS)
-            {
-                WriteLog(Utils::Format("settings: can't open %s, %s not saved", SettingsPath, what.c_str()), false);
-                return false;
-            }
-            text.resize(file.GetSize());
-            const int read = text.empty() ? (int)File::SUCCESS : file.Read(&text[0], text.size());
-            file.Close();
-            if (read != File::SUCCESS)
-            {
-                WriteLog(Utils::Format("settings: can't read %s (%d), %s not saved", SettingsPath, read, what.c_str()),
-                         false);
-                return false;
-            }
+            WriteLog(Utils::Format("settings: can't read %s, %s not saved", SettingsPath, what.c_str()), false);
+            return false;
         }
-        else
+        if (got == OneScreen::SafeFile::Got::Missing)
             text = OneScreen::DefaultSettingsText();
 
         text = OneScreen::SetIniValue(text, section, key, value);
 
-        File file;
-        if (File::Open(file, SettingsPath, File::WRITE | File::CREATE | File::TRUNCATE | File::SYNC) != File::SUCCESS)
+        if (!OneScreen::SafeFile::Write(SettingsPath, text))
         {
             WriteLog(Utils::Format("settings: can't write %s, %s not saved", SettingsPath, what.c_str()), false);
-            return false;
-        }
-        const int written = file.Write(text.data(), text.size());
-        file.Close();
-        if (written != File::SUCCESS)
-        {
-            WriteLog(Utils::Format("settings: write to %s failed (%d), %s may not be saved", SettingsPath, written,
-                                   what.c_str()),
-                     false);
             return false;
         }
         WriteLog("settings: saved " + what, false);

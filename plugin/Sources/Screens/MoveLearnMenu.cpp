@@ -256,8 +256,9 @@ namespace Screens
             const Rect inner = Inset(ConfirmArea, Theme::WindowPad + 2, 6, Theme::WindowPad + 2, 6);
             const s32 yy = inner.Bottom() - Theme::OptionHeight;
             const s32 back = Theme::PromptWidth(Theme::Button::B, "Back");
+            // This row lies where move 4 was: a double tap there forgot it without the question being seen.
             if (in(Rect{ inner.x, yy, inner.w - back - 8, Theme::OptionHeight }))
-                return LearnKeys::A;
+                return m_frames < 30 ? 0 : LearnKeys::A;
             if (in(Rect{ inner.Right() - back - 4, yy - 2, back + 8, Theme::OptionHeight + 4 }))
                 return LearnKeys::B;
         }

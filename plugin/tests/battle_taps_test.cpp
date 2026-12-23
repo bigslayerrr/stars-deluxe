@@ -8,6 +8,7 @@
 #include "Settings.hpp"
 #include "UI/Record.hpp"
 #include "UI/Theme.hpp"
+#include "Screens/PromptTaps.hpp"
 #if __has_include("Screens/GameHelperStyled.hpp")
 #define STYLED 1
 #include "Screens/BattleHud.hpp"
@@ -123,7 +124,7 @@ struct Game
         s_touch = down;
         Frame(BattleTapKeys(true, menu.Page(), menu.Layout() == BattleLayout::Bar, menu.DescriptionOpen(), menu.Area(), menu, snap));
     }
-    void Tap(float x, float y) { s_fx = x; s_fy = y; Step(false); Step(true); Step(true); Step(false); }
+    void Tap(float x, float y) { s_fx = x; s_fy = y; Step(false); s_stubMs += 500; Step(false); Step(true); Step(true); Step(false); }     // not in a hurry: a page has to stand 400 ms
     void Tap(const Op &o) { Tap(o.x + o.w / 2.f, o.y + o.h / 2.f); }
 };
 static const BattleSize Sizes[3] = { BattleSize::Medium, BattleSize::Small, BattleSize::ExtraSmall };

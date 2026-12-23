@@ -780,6 +780,19 @@ namespace OneScreen
             // edge like the large pages that sit beside the game's own picture (owner, 29 Nov).
             if (shown == (u8)PanelMode::Full && s_centerLarge)
                 shown = 3;
+            // A centred screen is over, and the panel's mode follows a moment later: until then the app put its empty
+            // rim at the right edge for a few frames (the town map, back to the field).
+            static bool s_centredMode = false;
+            static int s_centredOver = 0;
+            if (s_mode != PanelMode::Full)
+                s_centredMode = false;
+            else if (s_centerLarge)
+            {
+                s_centredMode = true;
+                s_centredOver = 0;
+            }
+            else if (s_centredMode && ++s_centredOver <= 20)
+                shown = (u8)PanelMode::Off;
             if (s_menuHold)
             {
                 if (Process::IsPaused())

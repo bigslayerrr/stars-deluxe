@@ -116,6 +116,22 @@ int main(int argc, char **argv)
     screen.Begin(log); s.current = 0; screen.SetState(s); Feed(screen, p);
     Sequence(screen.Key(1u << 11, log), 0); // Y/current ride uses the same selection
     assert(!screen.Key(ScreenKey::A, log)); // no second tap while busy
+    // A tap on another row: the cursor walks there. A pressed on the way isn't for the row it is passing.
+    {
+        screen.Begin(log); screen.SetState(State(0)); Feed(screen, p);
+        const UI::Rect at = screen.Area();
+        assert(screen.Tap(at.x + 40, at.y + 22 + 26 * 6 + 10, log) == 0);
+        for (unsigned r = 0; r < 6; ++r)
+        {
+            assert(!screen.Key(ScreenKey::A, log));
+            assert(screen.PendingKey() == ScreenKey::Down && screen.Key(ScreenKey::Down, log));
+            screen.ActionDone(log); screen.SetState(State(r + 1)); Feed(screen, p); Feed(screen, p);
+        }
+        assert(screen.PendingKey() == ScreenKey::A);
+        Sequence(screen.Key(ScreenKey::A, log), 6);
+        screen.Begin(log); s = State(); s.current = 0; screen.SetState(s); Feed(screen, p);
+        screen.Key(ScreenKey::A, log);
+    }
     // After a ride (or Back) it closes at once; after a cursor move it stays up.
     screen.ActionDone(log); assert(!screen.Ready()); Feed(screen, p);
     Sequence(screen.Key(ScreenKey::B, log), 0, true);

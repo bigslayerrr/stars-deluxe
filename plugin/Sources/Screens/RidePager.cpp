@@ -256,6 +256,9 @@ namespace OneScreen
             def = &ScreenPressAction(key == ScreenKey::Up ? "ride-pager-up" : "ride-pager-down", SceneField, key, 24);
         else if (key == ScreenKey::A || key == (1u << 11))
         {
+            // A tapped row the cursor is still walking to: its own A comes when it's there. Pressed on the way, A
+            // called the Pokemon it was just passing (Machamp for a tap on Charizard).
+            if (m_tapTarget >= 0) return nullptr;
             if (!Available(m_state.cursor))
             {
                 log.push_back("ride-pager: unavailable row, no input sent");

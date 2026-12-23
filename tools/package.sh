@@ -55,7 +55,19 @@ The app is Azahar (https://github.com/azahar-emu/azahar, GPLv2 or later), tag 21
 stars-deluxe.patch applied (and dynarmic.patch in externals/dynarmic); build steps in README.md here. The plugin's source is
 plugin-source.tar.gz (commit $(git rev-parse --short HEAD)).
 EOF
-git archive --format=tar.gz -o "$OUT/source/plugin-source.tar.gz" HEAD plugin tools docs README.md emulator
+# Only what is meant for everyone: the plugin, the emulator patches, and the docs and tools named here. A new file in
+# docs/ or tools/ stays out until it is added.
+SOURCE_DOCS="ARCHITECTURE BETA-CHECKLIST BUG-HUNT FAQ PLAYING PROTOTYPE ROADMAP TRANSLATING"
+SOURCE_TOOLS="fixtures maps bar.swift boot.sh boxtest.py build-plugin.sh check-apk-resources.py clip.sh ctl.py frames.swift
+  frames2mp4.swift hunt_after.py hunt_battle.py hunt_ini.py hunt_lang.py hunt_multilevel.py hunt_supervisor.sh lang-extract.py
+  logscan.py mac_suite.py make-release-key.sh mash.sh motion.swift nudge.swift package-mac.sh package-windows.ps1 package.sh
+  playtest.py png2h.py psd.py release.sh sclip.sh sheet.swift sos.py sos_hunt.py test-plugin.sh thor.sh thor_suite.py
+  track.swift ui.py"
+set -- plugin emulator README.md
+for d in ${=SOURCE_DOCS}; do [ -z "$(git ls-files "docs/$d.md")" ] || set -- "$@" "docs/$d.md"; done
+for d in docs/design docs/i18n; do [ -z "$(git ls-files "$d")" ] || set -- "$@" "$d"; done
+for t in ${=SOURCE_TOOLS}; do [ -z "$(git ls-files "tools/$t")" ] || set -- "$@" "tools/$t"; done
+git archive --format=tar.gz -o "$OUT/source/plugin-source.tar.gz" HEAD "$@"
 
 # Licences of what is bundled.
 cp licenses/* "$OUT/licenses/" || die "licenses/ missing"
