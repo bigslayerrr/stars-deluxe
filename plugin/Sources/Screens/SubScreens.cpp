@@ -135,6 +135,12 @@ namespace OneScreen
         return v <= 2 ? v : -1;
     }
 
+    bool GameLIsA(void)
+    {
+        u32 word = 0;
+        return ReadSaveWord(word) && ((word >> 13) & 3) == 1;     // the Button Mode row of Options.cpp
+    }
+
     static u32 SceneObject(u32 sceneManager)
     {
         // As SceneModule(): the scene object is *(*sceneManager).

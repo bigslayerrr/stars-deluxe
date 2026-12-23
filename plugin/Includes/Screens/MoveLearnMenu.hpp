@@ -74,11 +74,14 @@ namespace Screens
     // HID key bits (same values as CTRPF's Key::).
     namespace LearnKeys
     {
-        const u32 A = 1u << 0, B = 1u << 1, DUp = 1u << 6, DDown = 1u << 7;
+        const u32 A = 1u << 0, B = 1u << 1, R = 1u << 8, L = 1u << 9, DUp = 1u << 6, DDown = 1u << 7;
         const u32 CPadUp = 1u << 30, CPadDown = 1u << 31;
         const u32 Up = DUp | CPadUp, Down = DDown | CPadDown;
     }
-    const u32 LearnCaptureKeys = LearnKeys::A | LearnKeys::B | LearnKeys::DUp | LearnKeys::DDown;
+    // L and R too: with Button Mode L=A the game reads L as A, and answered its own list with it.
+    const u32 LearnCaptureKeys = LearnKeys::A | LearnKeys::B | LearnKeys::DUp | LearnKeys::DDown | LearnKeys::L | LearnKeys::R;
+    // The keys as our page reads them: L is A for a player with that Button Mode.
+    inline u32 LearnPressed(u32 pressed, bool lIsA) { return lIsA && (pressed & LearnKeys::L) ? pressed | LearnKeys::A : pressed; }
 
     // Row the "don't learn" choice has (after the four moves).
     const u8 LearnSkipRow = 4;

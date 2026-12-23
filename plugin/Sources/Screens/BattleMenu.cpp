@@ -959,6 +959,11 @@ namespace Screens
         else if (m_gameStable < 0xFFFF)
             m_gameStable++;
 
+        // Button Mode L=A: L is A here too, and the game doesn't get it (it answered its own menu, which ours
+        // covers). On the moves and in the Bag L keeps its own use.
+        const u32 modeKeys = snap.lIsA ? BattleKeys::L : 0;
+        if ((pressed & modeKeys) && ViewPage() != BattlePage::Moves && ViewPage() != BattlePage::Bag)
+            pressed = (pressed & ~BattleKeys::L) | BattleKeys::A;
         switch (m_page)
         {
         case BattlePage::Party:
@@ -966,7 +971,7 @@ namespace Screens
         case BattlePage::Question:
         case BattlePage::Target:
             out.capture = true;
-            out.keys = m_page == BattlePage::Bag ? BattleBagKeys : BattleMenuKeys;
+            out.keys = (m_page == BattlePage::Bag ? BattleBagKeys : BattleMenuKeys) | modeKeys;
             if (!Busy() && !snap.actionRunning)
             {
                 if (m_page == BattlePage::Party)
@@ -987,7 +992,7 @@ namespace Screens
             return out;
         }
         out.capture = true;
-        out.keys = BattleMenuKeys | (m_page == BattlePage::Moves ? BattleKeys::L | BattleKeys::R : 0);
+        out.keys = BattleMenuKeys | modeKeys | (m_page == BattlePage::Moves ? BattleKeys::L | BattleKeys::R : 0);
 
         // The move list is drawn (peeked) as soon as Fight is chosen, but the game's own list comes
         // up a moment later; a key pressed on the drawn list meanwhile was dropped, so a move took

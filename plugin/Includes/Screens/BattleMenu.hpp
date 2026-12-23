@@ -209,6 +209,7 @@ namespace Screens
         // Question (menu Question): its message ID.
         u16 question = 0;
         bool actionRunning = false; // an action is driving the bottom screen
+        bool lIsA = false;             // the game's Button Mode is L=A: it reads L as A
         // After a catch, out of the battle: the Pokédex scene asks whether
         // to nickname the new Pokémon (Yes/No on the bottom screen).
         bool afterCatch = false;
@@ -370,6 +371,8 @@ namespace Screens
         u32 TapBag(s32 x, s32 y, const BattleSnapshot &snap);
         // A tap on a target card (doubles, SOS): the cursor there and A, if it can be targeted.
         u32 TapTarget(s32 x, s32 y, const BattleSnapshot &snap);
+        // The same for "Use next Pokemon?": a row picks it.
+        u32 TapQuestion(s32 x, s32 y, const BattleSnapshot &snap);
         // Corner radius of Area() (the layer copies a rounded rect).
         s32 Radius(void) const;
         // Draws the current page inside Area(), in screen coordinates.

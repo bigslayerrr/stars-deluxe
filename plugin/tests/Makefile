@@ -338,6 +338,30 @@ $(OUT)/level_up_who_test: level_up_who_test.cpp $(OUT)/level_card.inc $(wildcard
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -I stubs level_up_who_test.cpp $(UI_SRCS) -o $@
 
+TESTS += $(OUT)/battle_taps_test
+run: battle_taps_run
+battle_taps_run: $(OUT)/battle_taps_test
+	./$(OUT)/battle_taps_test
+$(OUT)/battle_taps55.inc: cut.py ../Sources/Screens/BattleScreen.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Screens/BattleScreen.cpp "^    static constexpr float SmallBattleScale" "^    static constexpr u16 HpTag" > $@.tmp && mv $@.tmp $@
+$(OUT)/battle_taps_test: battle_taps_test.cpp $(OUT)/battle_taps55.inc stubs/CTRPluginFramework.hpp $(BATTLE_SRCS) ../Includes/Screens/BattleMenu.hpp $(UI_SRCS) $(UI_HDRS)
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) -I stubs battle_taps_test.cpp $(BATTLE_SRCS) $(UI_SRCS) -o $@
+
+TESTS += $(OUT)/button_mode_test
+run: button_mode_run
+button_mode_run: $(OUT)/button_mode_test
+	./$(OUT)/button_mode_test
+LEARNKEY_SRCS := $(sort $(LEARN_SRCS) $(BATTLE_SRCS) $(UI_SRCS))
+$(OUT)/learn_keys.inc: cut.py ../Sources/Screens/MoveLearn.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Screens/MoveLearn.cpp "^        frame.capture = " "^$$" > $(OUT)/learn_capture.inc
+	$(PYTHON) -I cut.py ../Sources/Screens/MoveLearn.cpp "^        Screens::LearnOutput out = " "^        const std::string status" > $@.tmp && mv $@.tmp $@
+$(OUT)/button_mode_test: button_mode_test.cpp $(OUT)/learn_keys.inc $(LEARNKEY_SRCS) $(UI_HDRS)
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) button_mode_test.cpp $(LEARNKEY_SRCS) -o $@
+
 clean:
 	rm -rf $(OUT)
 

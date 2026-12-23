@@ -33,4 +33,6 @@ namespace OneScreen
     std::string SubScreensStatus(void);
     // The game's Text Speed option (ConfigSave word bits 0-1): 0 Slow, 1 Normal, 2 Fast; -1 if unread.
     int GameTextSpeed(void);
+    // Button Mode L=A: the game reads L as A, also where our own page is up.
+    bool GameLIsA(void);
 }

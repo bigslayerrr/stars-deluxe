@@ -8,6 +8,7 @@
 #include "UI/IconService.hpp"
 #include "Screens/BattleScreen.hpp"
 #include "Screens/Keyboard.hpp"
+#include "Screens/SubScreens.hpp"
 
 
 #include <3ds.h>
@@ -422,8 +423,9 @@ namespace OneScreen
         const bool party = flag && inBattle && bar && page == Screens::BattlePage::Party;
         const bool bag = flag && inBattle && bar && page == Screens::BattlePage::Bag;
         const bool target = flag && inBattle && bar && page == Screens::BattlePage::Target;
+        const bool question = flag && inBattle && page == Screens::BattlePage::Question;   // "Use next Pokemon?", any layout
         const bool level = flag && inBattle && s_levelCardUp;
-        s_battleTakesTaps = diamond || party || bag || target || level;
+        s_battleTakesTaps = diamond || party || bag || target || level || question;
         CursorHideTouch(2, flag && inBattle);
         u32 keys = 0;
         if (s_pendingA > 0 && --s_pendingA == 0 && diamond)
@@ -432,9 +434,9 @@ namespace OneScreen
         const bool touching = CaptureRealTouch(tx, ty);
         const bool began = touching && !s_was;
         s_was = touching;
-        if (!(diamond || party || bag || target || level) || !began || s_pendingA > 0)
+        if (!(diamond || party || bag || target || level || question) || !began || s_pendingA > 0)
             return keys;
-        if (level && !(diamond || party || bag || target))
+        if (level && !(diamond || party || bag || target || question))
         {
             OneScreen::ButtonsPress(Key::A, 4);   // the game's own level-up panel: A closes it
             return keys;
@@ -468,6 +470,8 @@ namespace OneScreen
             return keys | menu.TapBag((s32)ox, (s32)oy, snap);
         if (target)
             return keys | menu.TapTarget((s32)ox, (s32)oy, snap);
+        if (question)
+            return keys | menu.TapQuestion((s32)ox, (s32)oy, snap);
         s32 hubX = 0, hubY = 0;
         Screens::BattleChoiceHub(page == Screens::BattlePage::Moves, hubX, hubY);
         const float dx = ox - hubX, dy = oy - hubY;   // the pills' centre (BattleMenuDraw.cpp PillHubX, PillHubY)
@@ -1818,6 +1822,11 @@ namespace OneScreen
         snap.otherVtable = state.menu == BattleMenu::Other || state.menu == BattleMenu::Question
                            || state.menu == BattleMenu::Target ? state.menuVtable : 0;
         snap.question = state.question;
+        // "Use next Pokemon?" can come without its number (0: right after a switch, Thor, 22 Dec). A question
+        // with two answers while ours has fainted in a wild battle is that one.
+        if (state.menu == BattleMenu::Question && snap.question == 0 && state.kind == BattleKind::Wild
+            && state.player.address != 0 && state.player.hp == 0)
+            snap.question = Screens::QuestionNextPokemon;
         snap.gameCursor = state.cursor;
         snap.listCount = state.listCount;
         snap.activeName = Cached(s_speciesNames, state.player.species, LookupSpecies, state);
@@ -2098,6 +2107,7 @@ namespace OneScreen
         else
             s_catchQuestion = false;
         s_snap.actionRunning = ActionRunning();
+        s_snap.lIsA = GameLIsA();
         if (s_powerStepRunning && !s_snap.actionRunning) {
             s_powerStepSucceeded = ActionSucceeded();
             s_powerStepRunning = false;

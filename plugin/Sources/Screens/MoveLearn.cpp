@@ -14,6 +14,7 @@
 #include "Scene.hpp"
 #include "Settings.hpp"
 #include "Screens/MoveLearnMenu.hpp"
+#include "Screens/SubScreens.hpp"
 #include "UI/Assets.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
@@ -625,7 +626,7 @@ namespace OneScreen
             }
             s_was = touching;
         }
-        Screens::LearnOutput out = s_menu.Update(s_snap, inBattle ? (pressed | tapKeys) : 0);
+        Screens::LearnOutput out = s_menu.Update(s_snap, inBattle ? (Screens::LearnPressed(pressed, GameLIsA()) | tapKeys) : 0);
         const std::string status = s_menu.Status(s_snap);
         if (status != s_status)
         {

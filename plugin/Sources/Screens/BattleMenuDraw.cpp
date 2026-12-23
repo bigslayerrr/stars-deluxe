@@ -52,6 +52,10 @@ namespace Screens
     static constexpr Rect RailCommandArea = { 202, 52, 194, 186 };
     static constexpr Rect RailMovesArea  = { 170, 38, 226, 200 };
     static constexpr Rect QuestionArea = { 186, 60, 210, 118 };
+    static Rect QuestionRow(int i)
+    {
+        return Rect{ QuestionArea.x + 8, QuestionArea.y + 32 + i * 32, QuestionArea.w - 16, Theme::OptionHeight + 2 };
+    }
     static constexpr Rect GameArea     = { 166, 158, 230, 78 };
     // With the HD host the game's own screen sits in the corner window (bottom right, from
     // y ~117): the hint is one line between the foe plates and that window, clear of both and
@@ -939,6 +943,20 @@ namespace Screens
         return 0;
     }
 
+    u32 BattleMenu::TapQuestion(s32 x, s32 y, const BattleSnapshot &snap)
+    {
+        if (m_page != BattlePage::Question || Busy() || snap.actionRunning)
+            return 0;
+        for (u8 i = 0; i < 2; i++)
+        {
+            const Rect r = QuestionRow(i);
+            if (x < r.x || x >= r.Right() || y < r.y - 2 || y >= r.Bottom() + 2) continue;
+            m_cursor = i;
+            return BattleKeys::A;
+        }
+        return 0;
+    }
+
     u32 BattleMenu::TapBag(s32 x, s32 y, const BattleSnapshot &snap)
     {
         if (m_page != BattlePage::Bag)
@@ -1272,8 +1290,7 @@ namespace Screens
         Theme::DrawText(canvas, "Use next Pok\xC3\xA9mon?", Inset(head, Theme::WindowPad, 2, Theme::WindowPad, 2), White());
         static const char *const entries[] = { "Use Next Pok\xC3\xA9mon", "Run" };
         for (u8 i = 0; i < 2; i++)
-            Theme::DrawRow(canvas, Rect{ area.x + 8, head.Bottom() + 4 + i * 32, area.w - 16, Theme::OptionHeight + 2 },
-                           Theme::RowKind::Option, entries[i], i == menu.Cursor());
+            Theme::DrawRow(canvas, QuestionRow(i), Theme::RowKind::Option, entries[i], i == menu.Cursor());
         const Rect foot = { area.x + 4, area.Bottom() - Theme::PromptHeight - 6, area.w - 8, Theme::PromptHeight + 2 };
         if (!Notice(canvas, foot, Footer(menu)))
             Prompts(canvas, area.x + 8, foot.y + 1, { { Theme::Button::A, "Choose" } });

@@ -6,6 +6,17 @@ All notable changes to Stars Deluxe, one section per release
 
 ## [Unreleased]
 
+## [0.1.0-beta.37]
+
+A small fixes-only release for all platforms.
+
+### Fixed
+
+- With the game's Button Mode set to L=A, two quick presses of L on "Forget which move?" could forget a move
+  nobody chose: L reached the game underneath our page. L now does what A does there and in the battle menus.
+- "Use next Pokémon?" in battle takes taps, and no longer comes up as the game's own small window at times
+  (for example right after a switch).
+
 ## [0.1.0-beta.36]
 
 A fixes-only release for all platforms.
