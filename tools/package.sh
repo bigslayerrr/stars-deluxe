@@ -14,6 +14,7 @@ APK=".local/azahar-src/src/android/app/build/outputs/apk/vanilla/release/app-van
 die() { echo "package: $*" >&2; exit 1; }
 
 [ -f "$APK" ] || die "no APK at $APK (build it: emulator/README.md)"
+! unzip -p "$APK" 'lib/*' | LC_ALL=C grep -a -q "$HOME/" || die "the APK was built with absolute paths: rebuild it with the current stars-deluxe.patch"
 # A public release must be signed with the release key: an update can only install over an app
 # signed with the same key, and Azahar's build falls back to the debug key without a word.
 SIGNER=$(ls -d ~/Library/Android/sdk/build-tools/*/apksigner 2>/dev/null | tail -1)

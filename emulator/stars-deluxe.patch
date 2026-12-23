@@ -1,3 +1,19 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 502fafb03..b54de711f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -83,6 +83,11 @@ else()
+     set(IS_RELEASE_BUILD ON)
+ endif()
+ 
++# Same binary wherever the source lies: __FILE__ and the like as paths inside the source.
++if (NOT MSVC)
++    add_compile_options("-ffile-prefix-map=${CMAKE_BINARY_DIR}/=" "-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=")
++endif()
++
+ if (MSVC)
+     add_compile_options(
+         /wd4711 # Suppresses `function 'xxxxx' selected for automatic inline expansion` messages
 diff --git a/dist/stars-languages/stars_de.ts b/dist/stars-languages/stars_de.ts
 new file mode 100644
 index 000000000..33017a3fb

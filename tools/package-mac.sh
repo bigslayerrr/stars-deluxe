@@ -65,6 +65,7 @@ codesign --verify --deep --strict "$APP" || die "the signed app doesn't verify"
 # Nothing outside the bundle may be linked any more.
 missing=$(otool -L "$APP/Contents/MacOS/azahar" | awk 'NR>1{print $1}' | grep -v -E '^(/usr/lib|/System|@rpath|@executable_path|@loader_path)' || true)
 [ -z "$missing" ] || die "still links outside the app: $missing"
+! LC_ALL=C grep -a -r -q "$HOME/" "$APP" || die "the app was built with absolute paths: rebuild it with the current stars-deluxe.patch"
 
 cp LICENSE "$OUT/LICENSE-StarsDeluxe.txt"
 # The player guide (install steps, incl. "Open Anyway" on first launch).

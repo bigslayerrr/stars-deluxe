@@ -6,6 +6,10 @@ All notable changes to Stars Deluxe, one section per release
 
 ## [Unreleased]
 
+## [0.1.0-beta.39]
+
+The Android and Mac apps, rebuilt. No changes in the game.
+
 ## [0.1.0-beta.38]
 
 A small fixes-only release for all platforms.
