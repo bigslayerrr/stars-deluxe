@@ -17,11 +17,17 @@
 #include "Screens/BattleVideo.hpp"
 #include "Screens/Options.hpp"
 #include "Screens/RidePager.hpp"
+#include "Screens/ListDrag.hpp"
 #include "Screens/Pelago.hpp"
 #include "Screens/FestivalPlaza.hpp"
+#include "Screens/Dialogue.hpp"
+#include "Screens/PassportStyled.hpp"
 #include "Screens/TrainerPassport.hpp"
+#include "ScreenMatch.hpp"
+#include "Settings.hpp"
 #include "UI/Assets.hpp"
 #include "UI/Device.hpp"
+#include "UI/IconService.hpp"
 #include "UI/Layer.hpp"
 #include "UI/ScreenBuffer.hpp"
 #include "UI/Theme.hpp"
@@ -40,6 +46,7 @@ namespace OneScreen
     static PassportScreen s_passport;
     static VideoScreen    s_video;
     static RidePagerScreen s_pager;
+    static ListDrag s_drag;
     static PelagoScreen   s_pelago;
     static FestivalPlazaScreen s_festival;
     static NativeScreen *const s_screens[] = { &s_options, &s_passport, &s_video, &s_pager, &s_pelago, &s_festival };
@@ -51,6 +58,11 @@ namespace OneScreen
     static volatile int   s_drawing = -1;       // screen the OSD draws (shown)
     static volatile u32   s_sampleSeq = 0;
     static Sample         s_sampleBuf[MaxScreenSamples];
+    // With [display] tolerant_checks, a window around each point for screens
+    // that ask for one (NativeScreen::SampleRadius); the radius the OSD last read them with.
+    static volatile bool  s_tolerant = true;
+    static volatile int   s_windowRadius = 0;
+    static Sample         s_windowBuf[MaxScreenSamples * Match::WindowPixels(Match::MaxWindowRadius)];
     static const char *const Owner = "subscreens";  // UI::ScreenBuffer
 
     // --- Plugin thread ---
@@ -234,6 +246,7 @@ namespace OneScreen
             d.labelId = MsgLine(msg, 2);
             d.labelMoney = MsgLine(msg, 7);
             d.labelTime = MsgLine(msg, 13);
+            d.labelPhoto = MsgLine(msg, 19);
             for (int i = 0; i < PassportPages; i++)
             {
                 d.stampName[i] = MsgLine(msg, 22 + 2 * i, female);
@@ -261,6 +274,24 @@ namespace OneScreen
             Sample &s = s_sampleBuf[i];
             DecodePixel(fb.origin + points[i].x * fb.stepX + points[i].y * fb.stepY, fb.format, s.r, s.g, s.b);
         }
+        // The windows (off the screen: the clamped edge pixel).
+        int radius = s_tolerant ? s_screens[index]->SampleRadius() : 0;
+        radius = radius < 0 ? 0 : radius > Match::MaxWindowRadius ? Match::MaxWindowRadius : radius;
+        if (radius > 0)
+        {
+            const u32 side = 2 * radius + 1;
+            for (size_t i = 0; i < count; i++)
+                for (u32 dy = 0; dy < side; dy++)
+                    for (u32 dx = 0; dx < side; dx++)
+                    {
+                        s32 x = points[i].x - radius + (s32)dx, y = points[i].y - radius + (s32)dy;
+                        x = x < 0 ? 0 : x >= (s32)BottomWidth ? (s32)BottomWidth - 1 : x;
+                        y = y < 0 ? 0 : y >= (s32)ScreenHeight ? (s32)ScreenHeight - 1 : y;
+                        Sample &s = s_windowBuf[i * side * side + dy * side + dx];
+                        DecodePixel(fb.origin + x * fb.stepX + y * fb.stepY, fb.format, s.r, s.g, s.b);
+                    }
+        }
+        s_windowRadius = radius;
         s_sampleSeq = s_sampleSeq + 1;
     }
 
@@ -294,6 +325,7 @@ namespace OneScreen
         UiInitFont();
         const UI::Surface fb = SurfaceFromScreen(screen);
         NativeScreen *ns = s_screens[index];
+        ns->SetClock((u32)osGetTime());
         bool redraw = fresh || index != s_layerScreen;
         // A screen may move its area with its state (Pelago: the isle bar, then the hint above
         // Mohn's nameplate in his menus).
@@ -301,7 +333,14 @@ namespace OneScreen
         const bool moved = area.x != s_layerArea.x || area.y != s_layerArea.y || area.w != s_layerArea.w || area.h != s_layerArea.h;
         if (fresh || !s_layer.Matches(fb) || index != s_layerScreen || moved)
         {
-            if (!s_layer.SetupHiRes(fb, area, ScreenStyle::Radius, UI::MenuSlot, pixels, UI::ScreenBuffer::Bytes))
+            // A layer over the whole screen has no corners to round. The apps clip a rounded one to its box, and
+            // Edge's Options lost its R button and right edge there (it draws past the box, OpWide).
+            // Neither has the styled Pelago's row: it goes from one side of the picture to the other.
+            // The styled Ride Pager draws past its box too.
+            const bool square = (area.w >= 400 && (area.h >= 240 || ns == &s_pelago)) || (ns == &s_pager && RidePagerScreen::Styled())
+                                || (ns == &s_passport && area.w == Screens::PassportStyledArea.w);
+            const int radius = square ? 0 : ScreenStyle::Radius;
+            if (!s_layer.SetupHiRes(fb, area, radius, UI::MenuSlot, pixels, UI::ScreenBuffer::Bytes))
                 return false;
             s_layerScreen = index;
             s_layerArea = area;
@@ -311,8 +350,10 @@ namespace OneScreen
         // plugin thread isn't changing it right now (else next frame).
         if (!s_lock.TryLock())
         {
+            s_passport.SetClock((u32)osGetTime());
             // Also once the game's font and icons have loaded (UI::Theme
             // draws with them from then on).
+            if (ns == &s_pager) s_pager.SetClock((u32)osGetTime());
             const u32 key = ns->DrawKey();
             const bool gameFont = UI::Theme::UsingGameFont();
             if (redraw || key != s_drawnKey || gameFont != s_drawnGameFont)
@@ -366,7 +407,8 @@ namespace OneScreen
             // Uncaptured movement must not swallow a simultaneous Leave.
             if ((held & (ScreenKey::L | ScreenKey::R)) == (ScreenKey::L | ScreenKey::R)) return 0;
             // Select: the Plaza's Leave (it never got here, so Select did nothing; 7 Dec).
-            const u32 pelagoKeys[] = { ScreenKey::B, ScreenKey::L, ScreenKey::R, ScreenKey::Start, ScreenKey::Select };
+            // X and Y: the Plaza's Battle and Trade (17 Dec); Poké Pelago takes neither.
+            const u32 pelagoKeys[] = { ScreenKey::B, ScreenKey::L, ScreenKey::R, ScreenKey::Start, ScreenKey::Select, ScreenKey::X, ScreenKey::Y };
             for (u32 k : pelagoKeys)
                 if (pressed & k) return k;
             return 0;
@@ -379,7 +421,7 @@ namespace OneScreen
                 s_repeatAt = s_frames + RepeatDelay;
                 return d;
             }
-        const u32 others[] = { ScreenKey::B, ScreenKey::A, ScreenKey::L, ScreenKey::R, ScreenKey::Start, 1u << 11 };
+        const u32 others[] = { ScreenKey::B, ScreenKey::A, ScreenKey::L, ScreenKey::R, ScreenKey::Start, ScreenKey::Y };
         for (u32 k : others)
             if (pressed & k)
                 return k;
@@ -437,18 +479,20 @@ namespace OneScreen
         s_shown = false;
         s_drawing = -1;
         s_sampling = -1;
+        SetPassportPhoto(false);
         s_running = false;
         s_pendingKey = 0;
         s_yield = false;
         s_active = -1;
-        // The page is usually still up when its scene goes, and nothing below runs once none of ours is: the game stayed
-        // without its touch screen (Pokemon Refresh, the maps) until the next of these screens opened.
+        // The page is usually still up when its scene goes, and nothing below runs once none of ours is: the game stayed without its
+        // touch screen (Pokemon Refresh, the maps) until the next of these screens opened.
         s_takesTaps = false;
         CursorHideTouch(64, false);
     }
 
     void SubScreensUpdate(u32 sceneManager, const std::string &scene, std::vector<std::string> &log)
     {
+        s_tolerant = GetSettings().tolerantChecks;   // for the OSD's windows
         s_frames++;
         RidePagerState pager = ReadRidePager(sceneManager, scene);
         // At 60 fps the pager's list reads as missing on some frames; each miss closed and
@@ -539,6 +583,16 @@ namespace OneScreen
             return;
         }
         NativeScreen *ns = s_screens[s_active];
+        // The styled Ride Pager shows the rides' icons.
+        u16 rideIcons[RidePagerRows] = {};
+        if (ns == &s_pager && RidePagerScreen::Styled())
+        {
+            bool ready[RidePagerRows] = {};
+            std::vector<std::string> ignored;
+            for (unsigned i = 0; i < (unsigned)RidePagerRows; i++) rideIcons[i] = UI::Icons::Index(Screens::RideSpecies(i), 0, 0, false);
+            UI::Icons::LoadAndCheck(rideIcons, ready, RidePagerRows, ignored);
+            for (int i = 0; i < RidePagerRows; i++) if (!ready[i]) rideIcons[i] = 0;
+        }
 
         s_lock.Lock();
         if (s_screens[s_active] == &s_video)
@@ -552,6 +606,7 @@ namespace OneScreen
                 s_loggedLines = lines.size();
                 log.push_back(Utils::Format("video: explanation read, %u lines", (unsigned)lines.size()));
             }
+            s_video.SetClock((u32)osGetTime());
             s_video.SetInfo(title, lines);
         }
         if (s_active == 0)
@@ -561,12 +616,18 @@ namespace OneScreen
             s_options.SetDescription(d1, d2);
         }
         if (s_active == 3)
+        {
+            s_pager.SetClock((u32)osGetTime());
+            s_pager.SetIcons(rideIcons);
             s_pager.SetState(pager);
+        }
         if (s_active == 1)
         {
             if (!s_passport.HasData() && s_frames % 10 == 0)
                 s_passport.SetData(ReadPassport(sceneManager), log);
             s_passport.SetPage(PassportPage(sceneManager));
+            s_passport.SetPhoto(PassportPhotoThere(), PortraitPhotoWorks());
+            s_passport.SetClock((u32)osGetTime());
         }
         if (s_sampleSeq != s_seenSeq)
         {
@@ -574,7 +635,20 @@ namespace OneScreen
             Sample samples[MaxScreenSamples];
             for (u32 i = 0; i < MaxScreenSamples; i++)
                 samples[i] = s_sampleBuf[i];
-            ns->Sampled(samples, log);
+            // Tolerant screens decode from the windows.
+            const int radius = s_windowRadius;
+            if (radius > 0)
+            {
+                static Sample windows[MaxScreenSamples * Match::WindowPixels(Match::MaxWindowRadius)];
+                const std::vector<SamplePoint> &points = ns->Samples();
+                const u32 count = points.size() < MaxScreenSamples ? (u32)points.size() : MaxScreenSamples;
+                for (u32 i = 0; i < count * Match::WindowPixels(radius); i++)
+                    windows[i] = s_windowBuf[i];
+                const Match::Windows w = { points.data(), windows, count, radius };
+                ns->SampledFrom(Match::FromWindows(w), samples, log);
+            }
+            else
+                ns->Sampled(samples, log);
         }
         if (s_running && !ActionRunning())
         {
@@ -611,6 +685,7 @@ namespace OneScreen
         const bool shown = !s_yield && ns->Ready();
         if (shown && !s_shown)
         {
+            s_drag.Reset();
             log.push_back(std::string(ns->Name()) + ": shown");
             log.push_back(UI::ScreenBuffer::HeapLog((std::string(ns->Name()) + " shown").c_str()));
         }
@@ -621,7 +696,15 @@ namespace OneScreen
         }
 
         s_shown = shown;
-        s_drawing = shown ? s_active : -1;
+        s_drawing = !s_yield && ns->Shows() ? s_active : -1;
+        // The game's photo of the player: into our window while our page is over the game's.
+        if (ns == &s_passport)
+        {
+            const bool styled = GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices();
+            float x = 0.f, y = 0.f;
+            Screens::PassportPhotoPlace(GetSettings().uiStyle == UiStyle::Honeycomb, x, y);
+            SetPassportPhoto(styled, styled && s_drawing == s_active, x, y);
+        }
         // Taps: hidden from the game while the screen hit-tests them (owner 64).
         const bool prompts = shown && s_hasPrompts && s_promptFor == s_active && GetPanelMode() == PanelMode::Off;
         s_takesTaps = shown && (ns->TakesTaps() || prompts) && UI::Record::HostTapsOnPicture();
@@ -631,10 +714,21 @@ namespace OneScreen
             static bool s_was = false;
             u32 tx = 0, ty = 0;
             const bool touching = CaptureRealTouch(tx, ty);
-            if (touching && !s_was && s_takesTaps && !ActionRunning())
+            float fx = 0.f, fy = 0.f;
+            TouchToLayer(tx, ty, fx, fy);
+            const bool drags = ns->Drags();
+            const ListDrag::Touch t = s_drag.Step(drags && s_takesTaps && !InputModalBlocks(), touching, fx, fy, (u32)s_active);
+            if (drags)
             {
-                float fx, fy;
-                TouchToLayer(tx, ty, fx, fy);
+                UI::Theme::Button button;
+                s_lock.Lock();
+                if (t.began && !(prompts && UI::Theme::HitPrompt(s_promptHits, (s32)fx, (s32)fy, button))) s_drag.Rows(ns->DragPitch((s32)fx, (s32)fy));
+                if (t.rows != 0 && !ns->Drag(t.rows)) s_drag.AtEnd();
+                s_lock.Unlock();
+                fx = t.x; fy = t.y;
+            }
+            if ((drags ? t.tap : touching && !s_was) && s_takesTaps && !ActionRunning())
+            {
                 s_lock.Lock();
                 tapKey = ns->TakesTaps() ? ns->Tap((s32)fx, (s32)fy, log) : 0;
                 UI::Theme::Button button;
@@ -692,7 +786,9 @@ namespace OneScreen
         }
         if (key == 0)
             key = tapKey;
-        if (key == 0 && s_takesTaps)
+        // Not only after taps: a button press can leave a walk too (Options' game rows), and that must
+        // go on where taps are the game's (a handheld with a second screen).
+        if (key == 0)
         {
             s_lock.Lock();
             key = ns->PendingKey();
@@ -716,6 +812,11 @@ namespace OneScreen
     // One of these HD screens (Ride Pager, Options, ...) is up or opening (Rotom's talk key and
     // badge stand aside meanwhile: Up in the Ride Pager also started a Rotom chat).
     bool SubScreenUp(void) { return s_active >= 0; }
+    const char *SubScreenDrawn(void)
+    {
+        const int index = s_drawing;
+        return index >= 0 ? s_screens[index]->Name() : nullptr;
+    }
     bool SubScreenTakesTaps(void) { return s_takesTaps; }
 
     bool SubScreensCommand(const std::string &args, std::vector<std::string> &log)

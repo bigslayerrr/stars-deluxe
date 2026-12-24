@@ -4,6 +4,8 @@
 
 #include <CTRPluginFramework.hpp>
 
+#include "InputCapture.hpp"
+
 namespace OneScreen
 {
     // A cursor on the top screen that stands in for the touch screen. Its
@@ -39,6 +41,19 @@ namespace OneScreen
     // still sees them). A touch held when it ends stays hidden until lifted.
     // `owner`: a bit per screen (1 field choices, 2 battle menu, 4 field message box, 8 X menu, 16 field Party, 32 field Bag, 64 HD sub-screens: Ride Pager..., 128 move learning, 256 / 2048 title screen, 512 Pokedex, 1024 PC boxes, 4096 Rotom's boxes).
     void CursorHideTouch(u32 owner, bool hide);
+    // main.cpp's scene check, each time it reads the scene; `newScene`: it has changed. The owners that hold the touch as the
+    // scene changes are noted, but those few that don't belong to a scene (Cursor.cpp, HideStays); at the next check, a frame
+    // later, those of them that haven't asked for it again since (CursorHideTouch(owner, true)) are let go. A screen of ours that
+    // is still up never lets go, not even for a moment; one that went with its scene and didn't give the touch back can't keep
+    // it from the game longer than a frame. A touch held then stays hidden until lifted.
+    void CursorTouchSceneCheck(bool newScene);
+    // A place on the game's touch screen that is ours (a button drawn over it): a touch that begins there never reaches the game,
+    // until it is lifted. w 0: none. CaptureRealTouch still sees it.
+    void CursorKeepOut(u32 x, u32 y, u32 w, u32 h);
+
+    // While set, the game sees only touches that begin inside `area` (null: all), and the hand stays in it. For the map's
+    // panel, which leaves a window onto the bottom screen. `area` must stay valid.
+    void CursorLimitTouch(const TouchArea *area);
 
     // A touch (bottom-screen coordinates, the touch screen spanning the picture: host flag 8)
     // in the HD layers' 400 x 240 drawing space: 320 across is the picture's 400, and in

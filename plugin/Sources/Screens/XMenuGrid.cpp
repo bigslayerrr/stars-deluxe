@@ -100,7 +100,7 @@ namespace OneScreen
                     }
             }
             // Map lives on the Rotom Dex: before the game unlocks its Pokedex entry there is no
-            // map, and ours opened a blank screen (tester, test.6). Kept while the layout is
+            // map, and ours opened a blank screen (tester). Kept while the layout is
             // unread, as before.
             XMenuEntry &map = entries[12];
             const bool dex = !s_layout.read || (s_layout.unlocked & (1u << 1)) != 0;
@@ -131,7 +131,7 @@ namespace OneScreen
 
     static volatile bool s_dock = false;
 
-    // Not in the dock: the online entries, of no use on this device (Quick Link needs a
+    // Not in the dock: the game's wireless entries, of no use on this device (Quick Link needs a
     // local wireless partner, the QR Scanner a camera the game cannot reach).
     static bool DockHidden(const XMenuEntry &e)
     {
@@ -168,10 +168,14 @@ namespace OneScreen
         return XMenuVisible(i) && ((enabled >> i) & 1u) != 0;
     }
 
+    static const XMenuStyleOps *s_style = nullptr;
+    void XMenuSetStyleOps(const XMenuStyleOps *ops) { s_style = ops; }
+    static bool Styled(void) { return s_dock && s_style != nullptr && s_style->on(); }
+
     void XMenuSetDock(bool dock) { s_dock = dock; }
     bool XMenuDocked(void) { return s_dock; }
     static UI::Rect DockArea(void);
-    UI::Rect XMenuActiveArea(void) { return s_dock ? DockArea() : XMenuArea; }
+    UI::Rect XMenuActiveArea(void) { return Styled() ? s_style->area() : s_dock ? DockArea() : XMenuArea; }
 
     // The dock: moves go to the nearest entry on screen in that direction.
     static int DockMove(int from, int dx, int dy, unsigned enabled)
@@ -219,6 +223,8 @@ namespace OneScreen
                     return i;
             return from;
         }
+        if (Styled())
+            return s_style->move(from, dx, dy, enabled);
         if (s_dock)
             return DockMove(from, dx, dy, enabled);
         const XMenuEntry &f = entries[from];
@@ -498,6 +504,8 @@ namespace OneScreen
         const XMenuEntry &e = entries[index < 0 || index >= (int)entries.size() ? 0 : index];
         if (e.row < 0)
             return UI::Rect{ 0, 0, 0, 0 };
+        if (Styled())
+            return s_style->cell(index);
         if (s_dock)
         {
             if (e.row < 3 && e.page >= 0)
@@ -739,6 +747,12 @@ namespace OneScreen
 
     // The entry's icon in `ink`, centred at (cx, cy), about 2s across; `cut` is the pill's own
     // colour, for the openings in it.
+    std::string XMenuEntryLabel(int index)
+    {
+        const std::vector<XMenuEntry> &entries = XMenuEntries();
+        return index >= 0 && index < (int)entries.size() ? OneLine(entries[index]) : std::string();
+    }
+
     void XMenuDrawIcon(UI::Canvas &canvas, const std::string &name, float cx, float cy, float s, UI::Color ink, UI::Color cut)
     {
         const float w = std::max(1.2f, s * 0.2f);
@@ -1063,19 +1077,30 @@ namespace OneScreen
     }
 
     // The prompts row: button chips, or one line of text in a window.
+    void XMenuNameLines(int index, std::string &line1, std::string &line2)
+    {
+        line1.clear(); line2.clear();
+        const std::vector<XMenuEntry> &entries = XMenuEntries();
+        if (index >= 0 && index < (int)entries.size())
+            NameLines(entries[index], line1, line2);
+    }
+
+    std::string XMenuFooterMessage(const XMenuView &view)
+    {
+        const std::vector<XMenuEntry> &entries = XMenuEntries();
+        if (view.opening >= 0 && view.opening < (int)entries.size())
+            return Lang::Fill(TR("xmenu.opening", "Opening {name}...", "X menu footer while a screen opens; {name} is an X menu entry. Max 30"),
+                              { { "name", OneLine(entries[view.opening]) } });
+        if (view.cursor >= 0 && view.cursor < (int)entries.size() && !Enabled(view.enabled, view.cursor))
+            return Theme::FormatPanelHint(TR("xmenu.not_here", "Not available here: use the bottom screen (L+R)", "X menu footer for an entry our menu can't open here. Max 52"));
+        return std::string();
+    }
+
     static void DrawFooter(UI::Canvas &canvas, const UI::Rect &footer, const XMenuView &view)
     {
         const std::vector<XMenuEntry> &entries = XMenuEntries();
         const bool valid = view.cursor >= 0 && view.cursor < (int)entries.size();
-        std::string message;
-        if (view.opening >= 0 && view.opening < (int)entries.size())
-        {
-            const XMenuEntry &e = entries[view.opening];
-            message = Lang::Fill(TR("xmenu.opening", "Opening {name}...", "X menu footer while a screen opens; {name} is an X menu entry. Max 30"),
-                                 { { "name", OneLine(e) } });
-        }
-        else if (valid && !Enabled(view.enabled, view.cursor))
-            message = TR("xmenu.not_here", "Not available here: use the bottom screen (panel)", "X menu footer for an entry our menu can't open here. Max 52");
+        const std::string message = XMenuFooterMessage(view);
         if (!message.empty())
         {
             const UI::Rect window = UI::Inset(footer, 0, -3, 0, -3);
@@ -1127,6 +1152,11 @@ namespace OneScreen
 
     void DrawXMenu(UI::Canvas &canvas, const XMenuView &view)
     {
+        if (Styled())
+        {
+            s_style->draw(canvas, view);
+            return;
+        }
         const std::vector<XMenuEntry> &entries = XMenuEntries();
         DrawBackground(canvas);
 

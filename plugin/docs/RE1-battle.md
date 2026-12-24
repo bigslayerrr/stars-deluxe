@@ -88,5 +88,10 @@ Found since (P2-1, see `docs/OFFSETS.md` "Battle state"): move names (the battle
 - **Targets** (double battles): a target-select screen will be another stack object; find its cursor the same way (dump with the cursor on two targets and diff).
 - **Z-moves / Mega**: the move list's Z button state and the Z-move list are not located; get a Z-Crystal, diff the move list object with Z toggled.
 - **Illusion / displayed identity**: the top-screen HP boxes (Battle objects with vtable Battle+`0x10A3F4`, which point to the record at `+0xC`) are a good place to look for the displayed species and nickname.
-- **Status conditions, stat stages, held item, gender, nickname**: not decoded. The record past `+0x18` (`+0x1A`..`+0x1D8`) is the place to look; diff before/after a status move (Leer → Defense stage, Hypnosis → sleep).
+- **Status condition**: decoded. `record + 0x20 + 8 * condition` for 42 conditions, one slot each, active when its low 3 bits are set; 1 PAR, 2 SLP, 3 FRZ, 4 BRN, 5 PSN (badly poisoned too). Read in the game's own code (the base game's Battle.cro, whose import names say what is called; the live game was only read at `+0x28`, `BattleMon::status`):
+  - The record's setup clears the slots, then takes `CoreParam::GetSick` of the PokemonParam and fills that slot: **a condition brought into the battle is in the record from the start**.
+  - A cure (item, Berry, Ability, move) empties slots 1 to 5 of the record.
+  - The record is written back (`SetSick` from slots 1 to 5, HP, moves, `SetItem`) only when the form changes (Mega Evolution, Ultra Burst, ...) and at the end of the battle. In between the PokemonParam has the condition of the start.
+  - So during a battle the record is right and the PokemonParam is not. `+0x12` is the held item, copied and written back the same way.
+- **Gender, nickname**: from the PokemonParam. Stat stages: `+0x1EA`.
 - **Pokémon action screen** (Switch/Restore/Summary) cursor, Bag item-use target, Run confirmation.

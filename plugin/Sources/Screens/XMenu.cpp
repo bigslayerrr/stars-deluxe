@@ -1,5 +1,9 @@
 #include "Screens/XMenu.hpp"
+#include "Screens/FestivalPlaza.hpp"
+#include "UI/Design.hpp"
+#include <cmath>
 #include "UI/Record.hpp"
+#include "UI/Entrance.hpp"
 
 #include <CTRPluginFramework.hpp>
 
@@ -16,12 +20,14 @@
 #include "Screens/Bag.hpp"
 #include "Screens/Map.hpp"
 #include "Screens/XMenuGrid.hpp"
+#include "Screens/XMenuStyled.hpp"
 #include "Cursor.hpp"
 #include "UI/Assets.hpp"
 #include "UI/Device.hpp"
 #include "UI/ScreenBuffer.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Theme.hpp"
+#include "Settings.hpp"
 
 namespace OneScreen
 {
@@ -75,6 +81,10 @@ namespace OneScreen
     static bool s_movedEarly = false;   // the player moved the cursor during the early draw
     static volatile int  s_viewCursor = 0;
     static volatile int  s_viewOpening = -1;
+    // The Edge / Honeycomb menu's header, under s_layoutLock: the place's name and the money.
+    static std::string s_place;
+    static volatile u32 s_money = 0;
+    static volatile bool s_hasMoney = false;
     static volatile u32  s_viewVersion = 0;     // bumped whenever the view changes
     static volatile bool s_scanWanted = false;
     static volatile int  s_scanPage = -1, s_scanSlot = -1;
@@ -89,13 +99,39 @@ namespace OneScreen
     static bool s_yield = false;        // the player turned the panel on: stay hidden until the X menu closes
     static bool s_capturing = false;
     static int  s_opening = -1;         // entry whose action is running
-    // An entry with an HD screen of its own is opening: through the game's loading gap a plain
-    // backdrop is up, so the game's own screen does not show for the frames before the HD one
-    // (Options, Passport: ~2 frames, seen in a Thor recording, 29 Nov). Presented only during the
-    // gap; the host keeps it ~150 ms after, and the HD screen, presented later, draws over it.
+    // The opening card (owner, 13 Dec: cover the game's own loading "with a clean Alola-style
+    // transition"). A on an entry with an HD screen of its own: from that frame the chosen button
+    // grows into a full-screen card in its colour, its icon and name in a soft halo and three
+    // dots going round, up through the game's tap animation, field fade and loading (~1-2 s on
+    // the Thor) until the HD screen has come up (a new screen-sized layer). Before, the menu sat
+    // still for that second with "Opening..." in its footer. Menu Motion = Reduced: the card
+    // fades in whole; Off: it is up at once, no fade. The plugin thread
+    // decides (s_cover*), the OSD callback draws (s_card*).
     static int  s_coverFor = -1;
     static u32  s_coverUntil = 0;
-    static int  s_coverOwner = 0;
+    static u32  s_coverSeen = 0;          // frames since the HD screen came up (hide after 2)
+    static u32  s_coverInTarget = 0;      // frames in the target scene with no HD screen yet
+    static volatile int  s_cardEntry = -1;    // the card's entry; -1: none
+    static volatile u32  s_cardSerial = 0;    // +1 per card (its motion tags are fresh)
+    static volatile u32  s_cardBase = ~0u;    // NewScreenLayerCount once the card was up (OSD)
+    // The way back (B on that screen): the game fades to black for ~1 s before the field (Thor,
+    // Bag: 0.9 s of black). The card comes back over it, in full, and once the field and the
+    // X menu are up it shrinks into its button (Menu Motion = Reduced: it fades out).
+    static int  s_returnFor = -1;             // plugin thread: entry whose screen is open (armed)
+    static bool s_returnUp = false;           // the return card is up
+    static u32  s_returnFrames = 0;           // frames since it went up
+    static u32  s_returnMenu = 0;             // frames the X menu has been drawn under it
+    static u32  s_screenPresents = 0;         // UI::Record::ScreenPresentCount last frame
+    static u32  s_screenStill = 0;            // frames in a row no HD screen was presented
+    static u32  s_lastB = 0;                  // frame of the last B press (the player's or a tap's)
+    static bool s_bHeld = false;
+    static u32  s_resumed = 0;                // frames an HD screen presented under the return card
+    static u32  s_stillRun = 0;               // ... frames in a row it didn't
+    static bool s_wasStill = false;           // the HD screen had stopped since the card went up
+    static volatile bool s_cardReturn = false;   // this card is the way back: no zoom in
+    static volatile bool s_cardShrink = false;   // shrink into the button now
+    static volatile u32  s_cardDone = 0;         // serial of the card that finished shrinking
+    static volatile bool s_fieldLit = false;     // the game's top screen is out of its black fade (OSD)
     static bool s_mapAfter = false;     // Map: open the native map once the X menu has closed
     // Save: the quick save from the open menu (its Y; QuickSaveFromMenuAction). false: as before,
     // close the menu, wait SaveDelay, and the quick save opens it again with X.
@@ -161,6 +197,185 @@ namespace OneScreen
         s_scanCount = s_scanCount + 1;
     }
 
+    static UI::Color CardMix(UI::Color a, UI::Color b, int t)
+    {
+        return UI::Rgb((u8)(a.r + (b.r - a.r) * t / 255), (u8)(a.g + (b.g - a.g) * t / 255),
+                       (u8)(a.b + (b.b - a.b) * t / 255), 255);
+    }
+
+    // The opening card (see s_coverFor). Stage 0: the card grows out of the chosen button
+    // (GrowMs, eased out). Its layer's area is the card itself, sent every frame: the host dims
+    // everything behind a full-screen layer at once, so a full-screen area from the first frame
+    // turned the field dark before the card had grown. Stage 1: the card at full size; 2: the
+    // halo and name (the host grows and fades them in, tagged); 3: the icon and the dots. Past
+    // the zoom, a list goes out only when the stage or the lit dot changes.
+    static int s_cardOwner = 0;
+    static const u32 GrowMs = 280, ShrinkMs = 240;
+    static const u16 CardPage = 3200;    // the card's page id (Menu Motion Off only), above its tags (3000-3127)
+    static void DrawCard(void)
+    {
+        static int slot = -1;
+        static u32 serial = 0;
+        static int stage = -1, dot = -1;
+        static u64 start = 0, shrinkStart = 0;
+        static bool shrinking = false;
+        const int entry = s_cardEntry;
+        if (entry < 0 || entry >= (int)XMenuEntries().size() || !UI::Record::HostActive())
+        {
+            if (slot >= 0)
+                UI::Record::Hide(&s_cardOwner);
+            slot = -1;
+            return;
+        }
+        const bool reduced = GetSettings().reducedMotion;
+        if (slot < 0 || serial != s_cardSerial)
+        {
+            serial = s_cardSerial;
+            start = svcGetSystemTick();
+            stage = -1;
+            dot = -1;
+            shrinking = false;
+        }
+        const u32 ms = (u32)((svcGetSystemTick() - start) / (SYSCLOCK_ARM11 / 1000));
+        const UI::Rect cell = XMenuCellRect(entry);
+        if (s_cardShrink && !shrinking)
+        {
+            shrinking = true;
+            shrinkStart = svcGetSystemTick();
+        }
+        if (shrinking)
+        {
+            // The way back, last part: into the button, eased out (Reduced: the host fades it).
+            const u32 sm = (u32)((svcGetSystemTick() - shrinkStart) / (SYSCLOCK_ARM11 / 1000));
+            if (reduced || cell.Empty() || sm >= ShrinkMs || slot < 0)
+            {
+                if (slot >= 0)
+                    UI::Record::Hide(&s_cardOwner);
+                slot = -1;
+                s_cardDone = serial;
+                return;
+            }
+            const XMenuEntry &e = XMenuEntries()[entry];
+            const float t = (float)sm / ShrinkMs, k = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+            const UI::Rect full{ 0, 0, 400, 240 };
+            const UI::Rect area{ (s32)(full.x + (cell.x - full.x) * k), (s32)(full.y + (cell.y - full.y) * k),
+                                 (s32)(full.w + (cell.w - full.w) * k), (s32)(full.h + (cell.h - full.h) * k) };
+            const s32 radius = (s32)(std::max(cell.h / 2.0f, 16.0f) * (1.0f - (1.0f - k) * (1.0f - k)) + 0.5f);
+            const int next = UI::Record::Begin(&s_cardOwner, area, std::min<s32>(radius, area.h / 2));
+            if (next < 0)
+                return;
+            slot = next;
+            UI::Record::Gradient(slot, full, 0, CardMix(e.color, UI::Rgb(255, 255, 255), 90), e.color,
+                                 CardMix(e.color, UI::Rgb(0, 0, 0), 110));
+            UI::Record::Present(slot, 1);
+            return;
+        }
+        const bool grow = !reduced && !s_cardReturn && !cell.Empty() && ms < GrowMs;
+        const bool whole = reduced || s_cardReturn;   // up in full at once
+        const int want = grow ? 0 : whole ? 3 : ms >= GrowMs + 120 ? 3 : ms >= GrowMs ? 2 : 1;
+        const int wantDot = want == 3 ? (int)((whole ? ms : ms - GrowMs - 120) / 340 % 3) : -1;
+        if (want != 0 && want == stage && wantDot == dot && slot >= 0)
+        {
+            UI::Record::Present(slot, 1);
+            return;
+        }
+        // Where the card is: the button, easing out to the whole screen.
+        const UI::Rect full{ 0, 0, 400, 240 };
+        UI::Rect area = full;
+        s32 radius = 0;
+        if (grow)
+        {
+            const float t = (float)ms / GrowMs, e = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+            area = UI::Rect{ (s32)(cell.x + (full.x - cell.x) * e), (s32)(cell.y + (full.y - cell.y) * e),
+                             (s32)(cell.w + (full.w - cell.w) * e), (s32)(cell.h + (full.h - cell.h) * e) };
+            radius = (s32)(std::max(cell.h / 2.0f, 16.0f) * (1.0f - e * e) + 0.5f);   // round until it nears full size
+        }
+        const int next = UI::Record::Begin(&s_cardOwner, area, radius);
+        if (next < 0)
+            return;
+        const bool first = slot < 0;
+        slot = next;
+        stage = want;
+        dot = wantDot;
+
+        // Menu Motion Off (no motion at all): a page tag that says PageInstant,
+        // so the host puts the card up and takes it down at once instead of fading it (Reduced
+        // keeps that plain fade). First in the list: hosts look for the page tag there.
+        const int pageByte = UI::Entrance::LayerPageByte(UI::Entrance::MotionOf(GetSettings().menuMotion));
+        if (pageByte >= 0)
+            UI::Record::Tag(slot, CardPage, 0, UI::Record::TagPage, (u8)pageByte);
+
+        // At full size the card is as wide as the picture: the layer's 400 px left 60 px of the old screen on
+        // each side of a 16:9 one (the blue of the Party beside the green card, 23 Dec).
+        UI::Rect card = full;
+        if (stage >= 1 && UI::Record::HostDrawsSlices())
+        {
+            UI::Record::Wide(slot);
+            const s32 left = std::min<s32>(0, (s32)std::floor(UI::Design::Sx(UI::Design::PictureLeft())));
+            const s32 right = std::max<s32>(400, (s32)std::ceil(UI::Design::Sx(UI::Design::PictureRight())));
+            card = UI::Rect{ left, 0, right - left, 240 };
+        }
+
+        const XMenuEntry &e = XMenuEntries()[entry];
+        const UI::Color white = UI::Rgb(255, 255, 255), black = UI::Rgb(0, 0, 0);
+        const u16 tag = (u16)(3000 + (serial % 16) * 8);
+        const float cx = 200.0f, cy = 100.0f;
+        // The card: the button's colour, lit from above and deeper below (stretched over the
+        // whole screen so the light does not move while it grows).
+        // (Tagged, still: from its first list the layer has a tagged element, so the host fades in
+        // the tagged halo and name when they arrive instead of popping them in.)
+        UI::Record::Tag(slot, (u16)(tag + 5), 0);
+        UI::Record::Gradient(slot, card, 0, CardMix(e.color, white, 90), e.color, CardMix(e.color, black, 110));
+        if (stage >= 1)
+        {
+            // Two soft bands of light across the card, slanted as Alola's menus are.
+            const float band1[8] = { 150, 0, 250, 0, 130, 240, 30, 240 };
+            const float band2[8] = { 270, 0, 300, 0, 180, 240, 150, 240 };
+            UI::Record::Path(slot, band1, 4, UI::Rgb(255, 255, 255, 0x12));
+            UI::Record::Path(slot, band2, 4, UI::Rgb(255, 255, 255, 0x0C));
+        }
+        if (stage >= 2)
+        {
+            // Sunlit rings behind the icon: they grow out of the centre.
+            const bool grown = stage >= 3;
+            const float r1 = grown ? 74.0f : 8.0f, r2 = grown ? 48.0f : 6.0f;
+            UI::Record::Tag(slot, (u16)(tag + 1), 280);
+            UI::Record::FillRect(slot, UI::Rect{ (s32)(cx - r1), (s32)(cy - r1), (s32)(2 * r1), (s32)(2 * r1) }, (s32)r1,
+                                 UI::Rgb(255, 255, 255, 0x1C));
+            UI::Record::Tag(slot, (u16)(tag + 2), 240);
+            UI::Record::FillRect(slot, UI::Rect{ (s32)(cx - r2), (s32)(cy - r2), (s32)(2 * r2), (s32)(2 * r2) }, (s32)r2,
+                                 UI::Rgb(255, 255, 255, 0x30));
+            // The name, large, white with an outline in the card's dark tone.
+            const std::string label = XMenuEntryLabel(entry);
+            const s32 h = 26;
+            const s32 w = std::min<s32>(380, UI::Theme::MeasureText(label, UI::Theme::TextSize::Body) * h / 19 + 4);
+            const bool game = UI::Theme::UsingGameFont();
+            UI::Record::Tag(slot, (u16)(tag + 3), 220);
+            UI::Record::Text(slot, label, (s32)cx - w / 2, (s32)cy + 58, w, h, white, CardMix(e.color, black, 150),
+                             (UI::Record::Font)((game ? UI::Record::FontGame : UI::Record::FontSystem) | UI::Record::FontFit));
+        }
+        if (stage >= 3)
+        {
+            // The icon in the halo, drawn as the X menu draws it, larger.
+            UI::Surface surface{};
+            surface.format = UI::PixelFormat::RGBA8;
+            surface.width = 400;
+            surface.height = 240;
+            UI::Canvas canvas(surface, 0, 0, 1.0f);
+            canvas.SetRecord(slot);
+            XMenuDrawIcon(canvas, e.name, cx, cy, 22.0f, white, CardMix(e.color, white, 60));
+            // Three dots under the name, one lit, going round while the game loads.
+            for (int i = 0; i < 3; i++)
+                UI::Record::FillRect(slot, UI::Rect{ (s32)cx - 19 + i * 16 - 3, (s32)cy + 96 - 3, 6, 6 }, 3,
+                                     UI::Rgb(255, 255, 255, 0x60));
+            UI::Record::Tag(slot, (u16)(tag + 4), reduced ? 0 : 180);
+            UI::Record::FillRect(slot, UI::Rect{ (s32)cx - 19 + dot * 16 - 4, (s32)cy + 96 - 4, 8, 8 }, 4, white);
+        }
+        UI::Record::Present(slot, 1);
+        if (first)
+            s_cardBase = UI::Record::NewScreenLayerCount();
+    }
+
     static bool XMenuOnScreen(const Screen &screen)
     {
         if (!screen.IsTop)
@@ -169,10 +384,32 @@ namespace OneScreen
                 ScanGameCursor(screen);
             return false;
         }
+        // Under the return card: is the game's own picture (no overlay in it) lit yet? A sparse
+        // grid's mean brightness; a dark cave or night field is still far above the fade's black.
+        if (s_cardReturn && s_cardEntry >= 0)
+        {
+            const FbLayout fb = GetLayout(screen);
+            u32 sum = 0, n = 0;
+            for (s32 y = 20; y < 240; y += 40)
+                for (s32 x = 20; x < 400; x += 40)
+                {
+                    u8 r, g, b;
+                    DecodePixel(fb.origin + x * fb.stepX + y * fb.stepY, fb.format, r, g, b);
+                    sum += (u32)r * 3 + (u32)g * 6 + b;
+                    n++;
+                }
+            s_fieldLit = n > 0 && sum / (n * 10) >= 16;
+        }
+        DrawCard();
         // Also while a quick save runs: it goes through the game's X menu, which dims the field.
         SetXMenuDimHidden((s_shown || s_early || QuickSaveRunning()) && UI::Record::HostActive());
+        // Edge / Honeycomb: the entrance runs from the frame the menu is first drawn.
+        static bool s_styledUp = false, s_styledMoved = false;
+        static u32 s_styledAt = 0, s_movedAt = 0, s_pressAt = 0;
+        static int s_styledCursor = -1, s_styledFrom = -1, s_styledOpening = -1;
         if (!s_shown && !s_early)
         {
+            s_styledUp = false;
             s_layer.Hide();
             UI::ScreenBuffer::GiveBack(Owner);
             return false;
@@ -200,21 +437,63 @@ namespace OneScreen
         if (dock != XMenuDocked())
             XMenuSetDock(dock);
         // The dock's height follows the entries the save has unlocked.
-        if (fresh || !s_layer.Matches(fb) || dock != s_wasDock || XMenuActiveArea().h != s_wasHeight)
+        static UI::Rect s_wasArea = { 0, 0, 0, 0 };
+        const UI::Rect areaNow = XMenuActiveArea();
+        if (fresh || !s_layer.Matches(fb) || dock != s_wasDock || areaNow.h != s_wasHeight || areaNow.x != s_wasArea.x
+            || areaNow.y != s_wasArea.y || areaNow.w != s_wasArea.w)
         {
+            s_wasArea = areaNow;
             s_wasHeight = XMenuActiveArea().h;
-            if (!s_layer.SetupHiRes(fb, XMenuActiveArea(), XMenuRadius, UI::MenuSlot, pixels, UI::ScreenBuffer::Bytes))
+            if (!s_layer.SetupHiRes(fb, XMenuActiveArea(), XMenuStyledOn() ? 0 : XMenuRadius, UI::MenuSlot, pixels, UI::ScreenBuffer::Bytes))
                 return false;
             s_wasDock = dock;
             redraw = true;
         }
+        XMenuView view;
+        view.cursor = s_viewCursor;
+        view.opening = s_viewOpening;
+        const bool styled = dock && XMenuStyledOn();
+        if (styled)
+        {
+            const u32 now = (u32)osGetTime();
+            if (!s_styledUp)
+            {
+                s_styledUp = true;
+                s_styledAt = now;
+                s_movedAt = now - 1000;
+                s_styledCursor = view.cursor;
+                s_styledFrom = -1;
+                s_styledOpening = view.opening;
+                s_pressAt = 0;
+            }
+            if (view.cursor != s_styledCursor)
+            {
+                s_styledFrom = s_styledCursor;
+                s_styledCursor = view.cursor;
+                s_movedAt = now;
+            }
+            if (view.opening != s_styledOpening)
+            {
+                s_pressAt = view.opening >= 0 ? now : 0;
+                s_styledOpening = view.opening;
+            }
+            view.shown = (float)(now - s_styledAt) / 1000.f;
+            view.moved = (float)(now - s_movedAt) / 1000.f;
+            view.from = s_styledFrom;
+            view.press = s_pressAt != 0 ? (float)(now - s_pressAt) / 1000.f : -1.f;
+            view.reduced = GetSettings().reducedMotion;
+            // Every frame while something moves, then once more at rest.
+            const bool moving = XMenuStyledMoving(view);
+            redraw = redraw || moving || s_styledMoved;
+            s_styledMoved = moving;
+        }
         if (redraw)
         {
-            XMenuView view;
-            view.cursor = s_viewCursor;
-            view.opening = s_viewOpening;
             s_layoutLock.Lock();
             view.enabled = s_enabledMask;
+            view.place = s_place;
+            view.hasMoney = s_hasMoney;
+            view.money = s_money;
             UI::Canvas canvas = s_layer.Begin();
             std::vector<UI::Theme::PromptHit> hits;
             UI::Theme::CapturePrompts(&hits);
@@ -243,7 +522,9 @@ namespace OneScreen
 
     void StartXMenu(void)
     {
+        UI::Record::IgnoreScreenOwner(&s_cardOwner);
         ActionSetXMenuPrepare(RefreshLayout);
+        XMenuInstallStyles();
         RefreshEnabled();
         OSD::Run(XMenuOnScreen);
     }
@@ -291,6 +572,46 @@ namespace OneScreen
         layout.unlocked = (u16)((flags >> 15) & 0xFFF);
         layout.read = true;
         return layout;
+    }
+
+    // The save's Misc block (vtable 0x64F384, savetool.py's MISC at 0x4400), found through the game's own
+    // pointers; 0 where one of them isn't what it should be.
+    static u32 MiscBlock(void)
+    {
+        if (!Readable(0x6A59C4, 4))
+            return 0;
+        const u32 manager = Read32(0x6A59C4);
+        const u32 data = Readable(manager + 0x24, 4) ? Read32(manager + 0x24) : 0;
+        const u32 save = Readable(data + 4, 4) ? Read32(data + 4) : 0;
+        if (!Readable(save, 0x38E0 + 0x128) || Read32(save) != 0x64F4A0 || Read32(save + 0x38E0) != 0x64F384)
+            return 0;
+        return save + 0x38E0;
+    }
+
+    // The money at +8, 9,999,999 at most. Checked on the Thor against a test save's own bytes, 21 Dec.
+    static bool ReadMoney(u32 &money)
+    {
+        const u32 misc = MiscBlock();
+        if (misc == 0)
+            return false;
+        money = Read32(misc + 8);
+        return money <= 9999999;
+    }
+
+    // The place's name (as on the HD map) and the money, for the Edge / Honeycomb header.
+    static void RefreshHeader(void)
+    {
+        const std::string place = MapPlaceName();
+        u32 money = 0;
+        const bool has = ReadMoney(money);
+        s_layoutLock.Lock();
+        const bool changed = place != s_place || money != s_money || has != s_hasMoney;
+        s_place = place;
+        s_money = money;
+        s_hasMoney = has;
+        s_layoutLock.Unlock();
+        if (changed)
+            s_viewVersion = s_viewVersion + 1;
     }
 
     static void RefreshLayout(std::vector<std::string> &log)
@@ -376,6 +697,15 @@ namespace OneScreen
         s_saveAt = ~0u;   // armed; the frame is set once the close action has finished
     }
 
+    // Entry `index` opens a screen with an HD screen of its own: the opening card covers the wait.
+    static bool OpensWithCard(int index)
+    {
+        if (!UI::Record::HostActive())
+            return false;
+        const std::string name = EntryName(index);
+        return name == "pokemon" || name == "bag" || OpensNative(index) || XMenuOpensNative(index);
+    }
+
     static void Open(int index, u32 sceneManager, std::vector<std::string> &log)
     {
         if (((s_enabledMask >> index) & 1u) == 0)
@@ -388,11 +718,12 @@ namespace OneScreen
         {
             // Stars Deluxe: after five or more days without Refresh the game opens it with
             // the Pokémon's back turned, a state only a fast double tap on the touch
-            // screen ends (dead end with a cursor). The day counter (save block Misc +0x123)
-            // is cleared here, which is also what leaving Refresh normally does.
-            static constexpr u32 DaysSinceRefresh = 0x3301532F;
+            // screen ends (dead end with a cursor). The day counter (save block Misc +0x127, the
+            // game's getter 0x4C66B0) is cleared here, which is also what leaving Refresh normally
+            // does. Only where the block checks out: any other byte of the save could be a Pokémon's.
+            const u32 misc = MiscBlock();
             u8 days = 0;
-            if (Process::Read8(DaysSinceRefresh, days) && days >= 5 && Process::Write8(DaysSinceRefresh, 0))
+            if (misc != 0 && Process::Read8(misc + 0x127, days) && days >= 5 && Process::Write8(misc + 0x127, 0))
                 log.push_back(Utils::Format("xmenu: refresh day counter %u cleared", (unsigned)days));
         }
         s_cursor.Chosen(index);
@@ -405,11 +736,21 @@ namespace OneScreen
             return;
         s_opening = index;
         s_mapAfter = native;
-        // Options, Passport, Battle Video: covered through the loading gap (XMenuUpdate).
-        if (XMenuOpensNative(index))
+        // Every entry with an HD screen of its own (Pokemon, Bag, Pokedex, Options, Passport,
+        // Battle Video): the opening card, from this frame until that screen is up (XMenuUpdate).
+        if (OpensWithCard(index))
         {
             s_coverFor = index;
-            s_coverUntil = s_frames + 300;
+            s_coverUntil = s_frames + 480;
+            s_coverSeen = 0;
+            s_coverInTarget = 0;
+            s_cardBase = ~0u;
+            s_cardReturn = false;
+            s_cardShrink = false;
+            s_returnFor = -1;
+            s_returnUp = false;
+            s_cardSerial = s_cardSerial + 1;
+            s_cardEntry = index;
         }
         // The Bag has a native screen: it takes over once the game's Bag is
         // up, and keeps the panel off until then.
@@ -589,38 +930,110 @@ namespace OneScreen
         const bool inField = scene == SceneField;
         if ((ActionProbeFlags() & WorldXMenu) != 0)
             s_probeMissing = 0;
+        else if (s_probeMissing < GoneFrames)
+            s_probeMissing++;
 
         if (s_coverFor >= 0)
         {
-            static int s_coverSlot = -1;
+            // Down once the HD screen has come up (a new screen-sized layer since the card's first
+            // list) and been presented for two frames: the host shows a full-screen layer that
+            // follows another at once, with no fade. Also down when the time is up, when no
+            // screen opened (the field with nothing running), or when the target scene has been
+            // up ~1.5 s with no HD screen (one the plugin doesn't draw there).
             const char *target = XMenuEntries()[s_coverFor].opens;
-            static u32 s_inTarget = 0;   // passes in the target scene (a fallback: at most ~0.5 s)
             const bool inTarget = target != nullptr && scene == target;
-            s_inTarget = inTarget ? s_inTarget + 1 : 0;
-            const bool hdUp = (s_coverSlot >= 0 && UI::Record::NewerFullSlot(s_coverSlot)) || s_inTarget > 12;
-            if (s_frames < s_coverUntil && !hdUp && (scene.empty() || (target != nullptr && scene == target)))
+            s_coverInTarget = inTarget ? s_coverInTarget + 1 : 0;
+            const u32 base = s_cardBase;
+            const bool hdUp = base != ~0u && UI::Record::NewScreenLayerCount() != base;
+            s_coverSeen = hdUp ? s_coverSeen + 1 : 0;
+            const bool nothing = inField && !ActionRunning() && s_opening < 0 && s_frames > s_coverUntil - 470;
+            if (s_coverSeen >= 2 || s_frames >= s_coverUntil || nothing || s_coverInTarget > 90)
             {
-                if (s_coverSlot < 0)
-                {
-                    s_coverSlot = UI::Record::Begin(&s_coverOwner, UI::Rect{ 0, 0, 400, 240 }, 0);
-                    if (s_coverSlot >= 0)
-                        UI::Record::FillRect(s_coverSlot, UI::Rect{ -40, 0, 480, 240 }, 0, UI::Rgb(0x06, 0x0C, 0x18));
-                }
-                if (s_coverSlot >= 0)
-                    UI::Record::Present(s_coverSlot, 0);   // the same list again: stays up
-            }
-            else if (s_frames >= s_coverUntil || hdUp || (inField && !ActionRunning() && s_coverSlot < 0))
-            {
-                // The HD screen has been presented after it: no more presents; the host lets the
-                // cover go ~150 ms later, under the HD screen. Timed out: hidden now.
-                if (s_frames >= s_coverUntil)
-                    UI::Record::Hide(&s_coverOwner);
-                s_coverSlot = -1;
+                log.push_back(Utils::Format("xmenu: opening card down (%s)", s_coverSeen >= 2 ? "HD screen up"
+                                            : s_frames >= s_coverUntil ? "timed out" : nothing ? "nothing opened"
+                                            : "no HD screen in the target scene"));
+                // The screen is up: its way back gets the card too.
+                s_returnFor = s_coverSeen >= 2 ? s_coverFor : -1;
+                s_screenPresents = UI::Record::ScreenPresentCount();
+                s_screenStill = 0;
+                s_lastB = 0;
+                s_cardEntry = -1;
                 s_coverFor = -1;
             }
         }
-        else if (s_probeMissing < GoneFrames)
-            s_probeMissing++;
+        else if (s_returnFor >= 0 && !s_returnUp)
+        {
+            // Armed while the screen is open: it closes to the game's black fade (its scene gives
+            // way to none). Back in the field another way (a Repel used from the Bag): disarmed.
+            // Its HD screen has stopped presenting for 2 frames (the host lets a layer go after
+            // ~150 ms, so the card is up before the screen leaves), or the scene went (the
+            // Pokedex keeps its scene through its black fade, the Bag doesn't).
+            const char *target = XMenuEntries()[s_returnFor].opens;
+            const u32 presents = UI::Record::ScreenPresentCount();
+            s_screenStill = presents == s_screenPresents ? s_screenStill + 1 : 0;
+            s_screenPresents = presents;
+            // Only within ~1.5 s of a B: A into a sub-screen (the Party's Summary) is not the way back.
+            const bool b = ((CaptureRealHeld() | ButtonsGameHeld()) & (u32)Key::B) != 0;
+            if (b && !s_bHeld)
+                s_lastB = s_frames;
+            s_bHeld = b;
+            const bool afterB = s_lastB != 0 && s_frames - s_lastB < 90;
+            const bool here = target != nullptr && (scene == target || scene.empty());
+            if (here && afterB && ((scene.empty() && s_prevScene == target) || s_screenStill >= 2) && UI::Record::HostActive())
+            {
+                s_returnUp = true;
+                s_returnFrames = 0;
+                s_resumed = 0;
+                s_stillRun = 0;
+                s_wasStill = s_screenStill >= 2;
+                s_returnMenu = 0;
+                s_cardBase = ~0u;
+                s_cardReturn = true;
+                s_cardShrink = false;
+                s_fieldLit = false;
+                s_cardSerial = s_cardSerial + 1;
+                s_cardEntry = s_returnFor;
+                log.push_back(Utils::Format("xmenu: return card up (%s)", EntryName(s_returnFor)));
+            }
+            else if (inField)
+                s_returnFor = -1;
+        }
+        else if (s_returnUp)
+        {
+            // Shrinks once the X menu is drawn under it and the game's picture is lit again (or
+            // after ~0.7 s of X menu); down at once if another screen comes up (the Bag giving way to the Party),
+            // in ~4 s at most, or in the field with no X menu.
+            s_returnFrames++;
+            s_returnMenu = inField && (s_shown || s_early) ? s_returnMenu + 1 : 0;
+            const u32 base = s_cardBase;
+            // An HD screen presenting again (its pause wasn't the way back; a sub-screen of the
+            // Party) or a new one: down.
+            const u32 presents = UI::Record::ScreenPresentCount();
+            // Only once it had stopped: after the Summary, the Party keeps presenting through the
+            // game's fade (the card is over it); a closing screen may present a frame or two more.
+            s_stillRun = presents == s_screenPresents ? s_stillRun + 1 : 0;
+            if (s_stillRun >= 2)
+                s_wasStill = true;
+            if (presents != s_screenPresents && !s_cardShrink && s_wasStill)
+                s_resumed++;
+            const bool other = (base != ~0u && UI::Record::NewScreenLayerCount() != base) || s_resumed >= 4;
+            s_screenPresents = presents;
+            const bool lost = s_returnFrames > 240 || other || (inField && fieldState == 0 && s_returnFrames > 60);
+            if (((s_returnMenu >= 2 && s_fieldLit) || s_returnMenu >= 40) && !s_cardShrink && !lost)
+                s_cardShrink = true;
+            if (lost || (s_cardShrink && s_cardDone == s_cardSerial))
+            {
+                log.push_back(Utils::Format("xmenu: return card down (%s)", lost ? (other ? (s_resumed >= 4 ? "a screen presenting again" : "a new screen")
+                                                                                    : "no X menu") : "back in its button"));
+                s_cardEntry = -1;
+                s_cardShrink = false;
+                s_returnUp = false;
+                // Another screen (Summary back to the Party): armed again for the real way back.
+                s_returnFor = other && !inField ? s_returnFor : -1;
+                s_screenStill = 0;
+                s_lastB = 0;
+            }
+        }
         const bool menuUp = inField && s_probeMissing < GoneFrames;
 
         // Field state 4 just began (or the field came back with it): most
@@ -731,13 +1144,23 @@ namespace OneScreen
                 log.push_back("xmenu: the game dropped the X press, pressing X again");
             }
             s_earlyFs = fieldState;
-            s_early = !shown && s_enabled && !s_yield && UI::Record::HostActive() && inField && s_frames < s_earlyUntil;
+            // Back from a screen the menu opened, the field returns in its menu state and the
+            // game's menu slides in ~0.5 s later (Thor, 13 Dec: HD menu 530 ms after the field):
+            // drawn from the field's first frame, as after an X press.
+            // Not in Festival Plaza: out of the Party there the field has the same state, and the menu that comes is
+            // the Plaza's own (our X menu slid in over it for a moment, 23 Dec).
+            const bool returning = inField && fieldState == FieldStateMenu && s_frames < s_pendingUntil
+                                   && !FestivalPlazaDetected(sceneManager, scene);
+            s_early = !shown && s_enabled && !s_yield && UI::Record::HostActive() && inField
+                      && (s_frames < s_earlyUntil || returning);
             SetFieldDimHidden(s_enabled && !s_yield && UI::Record::HostActive() && inField);
             if (shown)
                 s_earlyUntil = 0;
         }
         if (menuUp && (!s_shown || s_frames % 30 == 0))
             RefreshLayout(log);
+        if ((menuUp || s_early) && XMenuStyledOn() && (!s_shown || s_frames % 30 == 0))
+            RefreshHeader();
         if (shown && !s_shown)
         {
             // The game's font and icons (normally loaded at the first field

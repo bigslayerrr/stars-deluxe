@@ -20,6 +20,11 @@ ditto "$SRC" "$APP"
 cp art/logo/stars-deluxe-logo.png "$APP/Contents/Resources/title-logo.png"
 cp art/music/stars-deluxe-title.m4a "$APP/Contents/Resources/title-theme.m4a"
 cp .local/azahar-src/src/android/app/src/main/assets/fonts/Nunito.ttf "$APP/Contents/Resources/Nunito.ttf"
+# The UI styles' pre-rendered panels (OP_ASSET), as the Android app carries them in assets/ui.
+rm -rf "$APP/Contents/Resources/ui" && cp -R .local/azahar-src/src/android/app/src/main/assets/ui "$APP/Contents/Resources/ui"
+# The battle screens' D / E slices (OP_SLICE; the host sets flag 32 and draws them from here).
+rm -rf "$APP/Contents/Resources/stars-ui" && mkdir -p "$APP/Contents/Resources/stars-ui"
+cp plugin/art/ui/battle-d/*.png plugin/art/ui/battle-e/*.png plugin/art/ui/menu-d/*.png plugin/art/ui/menu-e/*.png plugin/art/ui/common-d/*.png "$APP/Contents/Resources/stars-ui/"
 # The plugin, built now from this commit: the app installs it into its SD folder at start
 # (stars_overlay.cpp InstallBundledPlugin), so players copy nothing.
 tools/build-plugin.sh > .local/package-mac-plugin.log 2>&1 || die "plugin build failed (.local/package-mac-plugin.log)"
@@ -31,7 +36,7 @@ cp emulator/known-files.txt "$APP/Contents/Resources/"   # every plugin and tran
 for f in plugin/lang/*.json; do [ "$(basename "$f")" = en.json ] || cp "$f" "$APP/Contents/Resources/lang/"; done
 
 P="$APP/Contents/Info.plist"
-# The app icon: the owner's star logo picture (art/social/pfp-1200.png, the X profile picture),
+# The app icon: the star logo picture (art/social/pfp-1200.png, the X profile picture),
 # not Azahar's.
 ICONSET="$OUT/stars-deluxe.iconset"; mkdir -p "$ICONSET"
 for sz in 16 32 128 256 512; do
@@ -71,10 +76,14 @@ missing=$(otool -L "$APP/Contents/MacOS/azahar" | awk 'NR>1{print $1}' | grep -v
 cp LICENSE "$OUT/LICENSE-StarsDeluxe.txt"
 # The player guide (install steps, incl. "Open Anyway" on first launch).
 cp docs/PLAYING.md "$OUT/PLAYING.md"
+# README.md as the Windows zip has it (credits, licence, privacy), its links pointed at where things are in this zip,
+# and what isn't in it (docs/ARCHITECTURE.md, docs/PROTOTYPE.md) on GitHub, not a link to nothing.
+sed -e 's#docs/PLAYING.md#PLAYING.md#g' -e 's#`plugin/THIRD-PARTY.md`#`licenses/THIRD-PARTY.md`#' -e 's#(`LICENSE`;#(`LICENSE-StarsDeluxe.txt`;#' \
+    -e 's#](docs/#](https://github.com/bigslayerrr/stars-deluxe/blob/main/docs/#g' README.md > "$OUT/README.md"
 mkdir -p "$OUT/licenses"
 cp licenses/* "$OUT/licenses/" || die "licenses/ missing"
 cp plugin/THIRD-PARTY.md "$OUT/licenses/THIRD-PARTY.md"
 # No AppleDouble ._ files (extended attributes) in the zip.
-xattr -cr "$OUT/licenses" "$OUT/PLAYING.md" "$OUT/LICENSE-StarsDeluxe.txt" 2>/dev/null
+xattr -cr "$OUT/licenses" "$OUT/PLAYING.md" "$OUT/README.md" "$OUT/LICENSE-StarsDeluxe.txt" 2>/dev/null
 (cd dist && COPYFILE_DISABLE=1 ditto -c -k --norsrc --noextattr --keepParent "StarsDeluxe-$V-macOS" "StarsDeluxe-$V-macOS.zip")
 echo "package-mac: dist/StarsDeluxe-$V-macOS.zip ($(du -h "dist/StarsDeluxe-$V-macOS.zip" | cut -f1))"

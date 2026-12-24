@@ -18,7 +18,8 @@ un projet de fan non officiel qui ne contient aucun fichier de jeu : il vous fau
   Si l'installation affiche "CIA is encrypted" (le CIA est chiffré), ou si le lancement affiche "Encrypted
   applications are not supported" (les applications chiffrées ne sont pas prises en charge), ce fichier est
   encore chiffré : déchiffrez-le sur votre propre 3DS moddée avec GodMode9 (appuyez sur A sur le fichier,
-  puis "Decrypt file (SD output)" ; la copie va dans `/gm9/out`), ou extrayez-le de nouveau en suivant le
+  puis "CIA image options" (`.3ds`/`.cci` : "NCSD image options") > "Decrypt file" ;
+  la copie va dans `/gm9/out`), ou extrayez-le de nouveau en suivant le
   guide d'extraction (dumping) de 3ds.hacks.guide. Pourquoi : l'article
   [game loading changes](https://azahar-emu.org/blog/game-loading-changes/) d'Azahar.
 - Le téléchargement de Stars Deluxe pour votre appareil, uniquement depuis la page des releases du projet.
@@ -263,7 +264,6 @@ Supprimez le fichier pour retrouver les valeurs par défaut.
 
 ## Limites connues
 
-- Pas de jeu en ligne (Combat / Échange de la Festi Plaza, Quick Link, QR Scanner).
 - Certains écrans rarement utilisés sont encore ceux du jeu, affichés dans une fenêtre : le sélecteur
   de forme de la recherche du Pokédex, les îles de Poké Pelago, le Photo Album (ses menus dans le coin,
   la photo visible), Pokémon Refresh et la carte de Motisma.

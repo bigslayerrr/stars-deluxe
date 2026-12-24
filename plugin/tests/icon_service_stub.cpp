@@ -13,6 +13,8 @@ namespace OneScreen { namespace UI { namespace Icons {
     void Lock(void) {}
     void Unlock(void) {}
     const PokeIcon *Find(u16) { return nullptr; }
+    void Reserve(u32) {}
+    Stats GetStats(void) { return Stats{ DefaultIcons, 0, 0, 0, 0, 0 }; }
 } } }
 
 // Tests that don't link UI/PokeIcons.cpp: drawing an icon is never reached (Find is null),

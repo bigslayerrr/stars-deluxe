@@ -79,7 +79,7 @@ namespace UI
         return (size_t)(area.w * area.h) * BytesPerPixel(like.format);
     }
 
-    bool Layer::Setup(const Surface &like, const Rect &area, s32 radius, u8 *buffer, size_t size)
+    bool Layer::Setup(const Surface &like, const Rect &asked, s32 radius, u8 *buffer, size_t size)
     {
         Hide();
         m_recordDropped = false;
@@ -88,6 +88,15 @@ namespace UI
         m_ready = false;
         // No buffer: a layer only the host draws (recorded, never rasterised); only while it does.
         const bool recordOnly = buffer == nullptr && Record::HostActive();
+        // The new looks' pieces reach the picture's real sides, 14 px and more past the screen's own 400: such
+        // a layer is the part on the screen (what it draws beyond it still shows, Record::Wide).
+        Rect area = asked;
+        if (recordOnly && !area.Empty())
+        {
+            const s32 right = std::min(area.Right(), like.width);
+            area.x = std::max<s32>(0, area.x);
+            area.w = right - area.x;
+        }
         if (area.Empty() || area.w > MaxW || area.x < 0 || area.y < 0 || area.Right() > like.width
             || area.Bottom() > like.height || (!recordOnly && (buffer == nullptr || size < BytesFor(like, area))))
             return false;
@@ -209,8 +218,8 @@ namespace UI
         if (!m_hiRes && m_buffer == nullptr)
         {
             // The host's slots are all taken (8) and this layer has no pixels of its own (set up with
-            // nullptr: plates, messages, notices, Stars menu, online screens): draw nowhere and try
-            // again next time. Clearing its buffer here wrote to address 0 and crashed (Pro's #173 L1).
+            // nullptr: plates, messages, notices, Stars menu, the D screens): draw nowhere and try
+            // again next time. Clearing its buffer here wrote to address 0 and crashed.
             m_recordDropped = true;
             Surface none = m_surface;
             none.width = none.height = 0;

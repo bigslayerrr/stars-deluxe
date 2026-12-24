@@ -1,4 +1,5 @@
 #include "Screens/KeyboardGrid.hpp"
+#include "Lang.hpp"
 
 #include <cstdlib>
 
@@ -509,10 +510,12 @@ namespace OneScreen
             case KeyKind::Delete:
             case KeyKind::Space:
                 style.color = modern ? Rgb(0x9F, 0xE6, 0xE2) : KeyInkOn;
-                UI::Theme::DrawText(canvas, k.kind == KeyKind::Delete
+            {
+                const std::string word = k.kind == KeyKind::Delete
                     ? TR("keyboard.key.delete", "Delete", "HD name keyboard: the Delete key's label (the game's own word: Effacer, Entf., Borrar, Canc). Max 8")
-                    : TR("keyboard.key.space", "Space", "HD name keyboard: the wide Space key's label (the game's own word: Espace, Leerzeichen, Espacio, Spazio). Max 14"),
-                    face, style);
+                    : TR("keyboard.key.space", "Space", "HD name keyboard: the wide Space key's label (the game's own word: Espace, Leerzeichen, Espacio, Spazio). Max 14");
+                UI::Theme::DrawText(canvas, word, face, UI::Theme::Fitted(style, word, face.w));
+            }
                 break;
             case KeyKind::Ok:
                 DrawReturnArrow(canvas, r);
@@ -602,28 +605,30 @@ namespace OneScreen
             UI::Theme::TextStyle note;
             note.color = UI::Theme::Modern(canvas) ? UI::Theme::WindowText : MessageInk;
             note.align = UI::Align::Center;
-            UI::Theme::DrawText(canvas, UI::Theme::FormatPromptText(view.message), footer, note);
+            const std::string text = UI::Theme::FormatPromptText(view.message);
+            UI::Theme::DrawText(canvas, text, footer, UI::Theme::Fitted(note, text, footer.w));
             return;
         }
         using UI::Theme::Button;
-        struct Prompt { Button button; const char *label; };
         // Built each time: TR follows the language, which can change while the plugin runs.
-        const Prompt prompts[] = {
+        const UI::Theme::PromptLabels prompts = {
             { Button::A, TR("keyboard.prompt.type", "Type", "HD name keyboard footer: A types the key under the cursor. Max 8") },
             { Button::B, TR("keyboard.prompt.delete", "Delete", "HD name keyboard footer: B deletes the last character. Max 8") },
             { Button::Y, TR("keyboard.prompt.shift", "Shift", "HD name keyboard footer: Y switches capitals. Max 8") },
             { Button::X, TR("keyboard.prompt.space", "Space", "HD name keyboard footer: X types a space. Max 8") },
             { Button::Start, TR("keyboard.prompt.ok", "OK", "HD name keyboard footer: START finishes the name. Max 6") } };
-        const int count = sizeof(prompts) / sizeof(prompts[0]);
+        const int count = (int)prompts.size();
         const int MinGap = 2, MaxGap = 8;
+        // The HD hosts can shrink words, so all five stay there.
+        const std::vector<UI::s32> widths = UI::Theme::PromptWidths(prompts, canvas.Recording() ? footer.w - MinGap * (count - 1) : 4096);
         // With the wider system font (game font not loaded) they may not
         // all fit: leave out the first ones (A types: the most obvious).
         int first = 0, total = 0;
-        for (const Prompt &p : prompts)
-            total += UI::Theme::PromptWidth(p.button, p.label);
+        for (const UI::s32 w : widths)
+            total += w;
         while (first < count - 1 && total + MinGap * (count - first - 1) > footer.w)
         {
-            total -= UI::Theme::PromptWidth(prompts[first].button, prompts[first].label);
+            total -= widths[first];
             first++;
         }
         const int gaps = count - first - 1;
@@ -632,7 +637,7 @@ namespace OneScreen
             gap = MaxGap;
         int x = footer.x + (footer.w - total - gap * gaps) / 2;
         for (int i = first; i < count; i++)
-            x += UI::Theme::DrawButtonPrompt(canvas, x, footer.y, prompts[i].button, prompts[i].label) + gap;
+            x += UI::Theme::DrawButtonPrompt(canvas, x, footer.y, prompts[i].first, prompts[i].second, UI::Theme::TextSize::Body, widths[i]) + gap;
     }
 
     void DrawKeyboard(UI::Canvas &canvas, const KeyboardView &view)

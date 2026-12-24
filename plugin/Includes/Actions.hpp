@@ -19,6 +19,8 @@ namespace OneScreen
 
     // Once per frame, from the plugin thread. Log lines are appended to `log`.
     void ActionsUpdate(u32 sceneManager, std::vector<std::string> &log);
+    // After the battle menu: an action it started this frame takes its first step now, not next frame.
+    void ActionsCatchUp(u32 sceneManager, std::vector<std::string> &log);
 
     // "action NAME" | "action status" | "action cancel" | "action list" (the
     // part after "action "). False if it isn't one of those.
@@ -37,6 +39,9 @@ namespace OneScreen
     u32 ActionProbeFlags(void);
     bool ActionPowerIsBurst(void);
     void ActionSetBurstAllowed(bool necrozma);   // the Mega button seen is Necrozma's Ultra Burst
+    // the chooser's held item and the Moves menu's Z list (BattlePowerProbe.hpp).
+    void ActionSetPowerHint(const struct BattlePowerHint &hint);
+    void ActionMoveListUp(bool up);       // is the game's battle move list up, as just read ([perf] battle_gate)
     std::string PowerProbeReport(void);   // test: the battle power button probe
 
     // Stars Deluxe: Pokémon Refresh's Poké Bean tray is open (its yellow-green strip along the

@@ -13,6 +13,7 @@
 #include <string>
 
 #include "ActionQueue.hpp"
+#include "Settings.hpp"
 #include "UI/Raster.hpp"
 
 namespace OneScreen
@@ -54,6 +55,14 @@ namespace Screens
         bool field = false;
         u8 level = 0;
         std::string newDescription, cursorDescriptions[5];   // the new move's; rows 0-3 and 4 (= new)
+        // Alola Edge / Honeycomb (MoveLearnStyled.hpp).
+        UiStyle uiStyle = UiStyle::Current;
+        bool reducedMotion = false;
+        UI::u32 nowMs = 0;              // 0: no motion
+        float scale = 1.f;              // [battle] battle_size; 1 outside battle
+        u8 monType = 0;                 // its first type
+        u16 icon = 0;                   // UI/IconService index
+        bool iconReady = false;
     };
 
     enum class LearnPage : u8
@@ -95,6 +104,9 @@ namespace Screens
     // The same choice outside battle (the WazaOshie scene of a TM or a Rare Candy).
     const ActionDef *MoveLearnFieldAction(const ActionDef *battleAction);
 
+    struct LearnView;
+    struct LearnClock;
+
     class MoveLearnMenu
     {
     public:
@@ -116,6 +128,9 @@ namespace Screens
         void ActionDone(bool ok);
 
         LearnPage Page(void) const { return m_page; }
+        // The check has just come up: "A Choose" stands where the list had it, so the second tap of a
+        // double tap forgot the move without a look.
+        bool HintTooSoon(void) const { return m_page == LearnPage::Confirm && m_frames < 30; }
         u8 Cursor(void) const { return m_cursor; }
         bool Visible(void) const { return m_page != LearnPage::Hidden; }
         // Outside battle the game's own screen comes straight back after a TM or Rare Candy:
@@ -125,16 +140,24 @@ namespace Screens
         const std::string &Note(void) const { return m_note; }
         // What was chosen ("forgot Splash, learned Baby-Doll Eyes"), for the
         // Done page and the log.
-        const std::string &Result(void) const { return m_result; }
+        const std::string &Result(void) const { return m_result; }      // in English, for the log
+        const std::string &ForgotLine(void) const { return m_forgot; }  // the same as the player reads it, in two lines
+        const std::string &LearnedLine(void) const { return m_learned; }
 
         UI::Rect Area(void) const;
         void Draw(UI::Canvas &canvas, const LearnSnapshot &snap) const;
         std::string DrawKey(const LearnSnapshot &snap) const;
+        // Drawn by MoveLearnStyled.cpp (ui_style D / E on a host that has our slices), and whether something still moves.
+        bool Styled(void) const { return m_style != UiStyle::Current; }
+        bool PanelUp(void) const { return Styled() && m_page != LearnPage::Hidden && m_page != LearnPage::Done; }
+        bool Moving(const LearnSnapshot &snap) const;
         // "move-learn: page choose, cursor 1 (Splash)" for the log.
         std::string Status(const LearnSnapshot &snap) const;
 
     private:
         void Go(LearnPage page);
+        LearnView View(const LearnSnapshot &snap) const;
+        LearnClock ClockAt(const LearnSnapshot &snap) const;
 
         LearnPage m_page = LearnPage::Hidden;
         bool m_unread = false;      // the page is up without the moves
@@ -145,7 +168,14 @@ namespace Screens
         std::string m_note;
         std::string m_result;
         std::string m_choice;   // set when the action starts, becomes m_result
+        std::string m_forgot, m_learned;
         bool m_answered = false;    // the game stays on Ask/List for a moment after the action
+        // D / E: the look, the result's names, when things happened (ms).
+        UiStyle m_style = UiStyle::Current;
+        float m_scale = 1.f;
+        std::string m_doneMon, m_doneOld, m_doneNew;
+        UI::u32 m_now = 0, m_shownMs = 0, m_cursorMs = 0, m_askMs = 0, m_doneMs = 0;
+        int m_from = -1;
     };
 
     // "Forget Splash and learn Baby-Doll Eyes?" / "Don't learn Baby-Doll Eyes?"

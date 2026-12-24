@@ -173,6 +173,24 @@ static void TestState(void)
     c = s.Press(PartyKey::A, in);
     CHECK(c.kind == PartyCommand::UseItem && c.pos == 1 && c.pocket == PartyPocket::TMs && c.item == 1);
     CHECK(s.Page() == PartyPage::List);
+    {
+        // A drag moved the pick: the first A only confirms it (the next one uses), as a tap on its row does.
+        const std::vector<PartyBagItem> many = Items(20);
+        PartyMenuInput long_ = in;
+        long_.items = &many;
+        PartyMenuState d;
+        d.Reset(6);
+        d.Press(PartyKey::Right, long_);
+        d.Press(PartyKey::A, long_);
+        d.Press(PartyKey::Down, long_);
+        d.Press(PartyKey::A, long_);
+        CHECK(d.Page() == PartyPage::Items && !d.Giving() && d.ItemCursor() == 0);
+        CHECK(d.DragItems(5, long_, 6, 2) && d.ItemCursor() != 0);
+        const int picked = d.ItemCursor();
+        CHECK(d.Press(PartyKey::A, long_).kind == PartyCommand::None && d.Page() == PartyPage::Items && d.ItemCursor() == picked);
+        const PartyCommand used = d.Press(PartyKey::A, long_);
+        CHECK(used.kind == PartyCommand::UseItem && used.item == picked);
+    }
     // An empty pocket: A does nothing, B goes back to the menu.
     const std::vector<PartyBagItem> none;
     PartyMenuInput empty = in;

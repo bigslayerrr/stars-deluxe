@@ -75,6 +75,18 @@ namespace ScreenBuffer
 
     // The largest block malloc can hand out now, in bytes (to 1 KB).
     size_t      LargestFree(void);
+
+    // When a look at the largest block is worth a line in the log: once under 1 MB, and at each 256 KB below.
+    struct HeapFall
+    {
+        size_t next = 1024 * 1024;
+        bool Step(size_t largest)
+        {
+            if (largest >= next) return false;
+            while (next > 0 && largest < next) next -= 256 * 1024;
+            return true;
+        }
+    };
 }
 }
 }

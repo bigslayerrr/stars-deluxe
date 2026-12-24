@@ -44,4 +44,5 @@ namespace OneScreen
     WhereState ReadWhere(void);
     std::string DescribeWhere(const WhereState &state);
     std::string ZoneDump(u32 from, u32 to);   // debug
+    u16 ZoneAreaKey(u16 zone);                // the lowest zone with this zone's place name (WildExtras)
 }

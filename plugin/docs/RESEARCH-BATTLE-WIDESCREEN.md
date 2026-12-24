@@ -122,9 +122,8 @@ centre ("Torracat" at x≈60 instead of ≈5). `shots/20261107-041608-top.png`
 has the same scene with the stock HUD. In both, the trainer, Torracat and the
 background trees are at the **same x positions and widths**. So in the 21:9
 frame, battle 3D was rendered at 5:3 and only stretched by Azahar.
-[U] The aspect setting during `041608` is not recorded. This contradicts the
-handoff note "3D in battle verified at 21:9" (`.claude/handoffs/HANDOFF-2026-11-07-1018.md`),
-so check it live.
+[U] The aspect setting during `041608` is not recorded. This contradicts an
+earlier note ("3D in battle verified at 21:9"), so check it live.
 
 ### 3.4 Candidate fixes for A
 

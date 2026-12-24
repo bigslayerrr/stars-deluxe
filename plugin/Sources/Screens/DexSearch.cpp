@@ -6,13 +6,20 @@
 #include <string>
 
 #include "Buttons.hpp"
+#include "Cursor.hpp"
+#include "Lang.hpp"
+#include "Panel.hpp"
 #include "Scene.hpp"
+#include "Screens/DexStyled.hpp"
+#include "Screens/DrawnTaps.hpp"
 #include "Screens/NativeScreen.hpp"
 #include "UI/Assets.hpp"
+#include "UI/Design.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Layout.hpp"
 #include "UI/Record.hpp"
+#include "UI/StyleD.hpp"
 #include "UI/Theme.hpp"
 #include "Widescreen.hpp"
 
@@ -77,8 +84,180 @@ namespace OneScreen
     static UI::Layer s_layer;
     static constexpr UI::Rect Area = { 212, 20, 184, 216 };
 
+    // --- Alola Edge and Hau'oli Honeycomb (Screens/DexStyled.hpp) ---
+    // Under s_lock:
+    static DexForm s_form;
+    static bool s_formOn = false;
+    static u64 s_enterAt = 0, s_cursorAt = 0;   // osGetTime (0: long ago)
+    static int s_cursorFrom = -1;
+    static bool s_takesTaps = false;
+    static std::string s_shapeRow;              // the Shape row's name, from its choice's title
+
+    static float Since(u64 ms, u64 now) { return ms != 0 && now >= ms ? (float)(now - ms) / 1000.f : 100.f; }
+    static PartyLook Look(void) { return DexLookFor(GetSettings().uiStyle, UI::Record::HostActive() && UI::Record::HostDrawsSlices()); }
+
+    // "Type 1" as the game's languages have it: Type, Typ, Tipo. The Current look knows only the English.
+    static bool TypeRow(const std::string &text, bool styled)
+    {
+        return text.find("Type") != std::string::npos || (styled && (text.find("Typ") != std::string::npos || text.find("Tipo") != std::string::npos));
+    }
+    // The Shape choice in every language: nothing on it reads but its "\xE2\x80\x94" row, and it isn't the types.
+    static bool ShapeChoice(const std::string &title, const std::vector<DexPickerRow> &rows)
+    {
+        if (TypeRow(title, true)) return false;
+        for (const DexPickerRow &r : rows)
+            if (r.shown && !r.text.empty() && r.text != "-" && r.text.find("\xE2\x80\x94") == std::string::npos) return false;
+        return true;
+    }
+
+    static DexForm FormOf(const Search &s, PartyLook look)
+    {
+        DexForm f;
+        f.look = look;
+        f.mode = s.picker ? DexForm::Choice : s.ask ? DexForm::Ask : DexForm::Form;
+        if (s.picker)
+        {
+            f.title = s.title;
+            for (int i = 0; i < s.rowCount; i++)
+            {
+                if (s.rowAlpha[i] < 200) continue;      // half shown: the list goes on
+                if (i == s.pickCursor) f.cursor = (int)f.rows.size();
+                f.rows.push_back({ "", s.rows[i], s.rowType[i] });
+            }
+        }
+        else if (s.ask)
+        {
+            f.ask[0] = s.ask1;
+            f.ask[1] = s.ask2;
+            for (const std::string &c : s.choices) f.rows.push_back({ "", c, 0xFF });
+            f.cursor = s.choice;
+        }
+        else
+            for (int i = 0; i < 7; i++)
+            {
+                if (s.labels[i].empty() || !s.usable[i]) continue;
+                const bool type = TypeRow(s.labels[i], true);
+                if (i == s.cursor) f.cursor = (int)f.rows.size();
+                f.rows.push_back({ s.labels[i], s.values[i].empty() || s.values[i] == "?" ? std::string("\xE2\x80\x94") : s.values[i],
+                                   !type ? (u8)0xFF : s.labels[i].find('2') != std::string::npos ? s.type2 : s.type1 });
+            }
+        return f;
+    }
+
+    static bool SameRows(const DexForm &a, const DexForm &b)
+    {
+        if (a.mode != b.mode || a.rows.size() != b.rows.size()) return false;
+        for (size_t i = 0; i < a.rows.size(); i++)
+            if (a.rows[i].label != b.rows[i].label || (a.mode != DexForm::Form && (a.rows[i].value != b.rows[i].value || a.rows[i].type != b.rows[i].type))) return false;
+        return true;
+    }
+
+    static TapSheet s_sheet;                    // the Current look's page as drawn (under s_lock); a row by its place in FormOf's rows
+
+    static DexTap TapAt(const DexForm &f, int x, int y)
+    {
+        if (f.look != PartyLook::Current) return DexFormHitTest(f, x, y);
+        s_lock.Lock();
+        const TapSheet sheet = s_sheet;
+        s_lock.Unlock();
+        DexTap t;
+        T::Button b;
+        const int row = T::HitRow(sheet.rows, x, y);
+        if (T::HitPrompt(sheet.hints, x, y, b)) { t.kind = DexTap::Key; t.index = (int)DrawnTaps::KeyOf(b); }
+        else if (row >= 0 && row < (int)f.rows.size()) { t.kind = DexTap::Row; t.index = row; }
+        return t;
+    }
+
+    // A tap on a row walks the game's cursor there (Up / Down), one on the chosen row is A; a chip is its
+    // key. The row is kept by what it says: the game's list scrolls under its cursor.
+    static void Taps(const DexForm &f, bool on)
+    {
+        static bool s_was = false;
+        static DexForm::Row s_row;
+        static bool s_walks = false;
+        static DexForm::Mode s_mode = DexForm::Form;
+        static u32 s_frame = 0, s_next = 0, s_presses = 0;
+        static TapGuard s_guard;
+        s_frame++;
+        const bool take = on && UI::Record::HostTapsOnPicture() && GetPanelMode() == PanelMode::Off;
+        if (take || s_takesTaps) CursorHideTouch(1u << 27, take);   // 16384 is the sell card's (ShopScreen.cpp)
+        s_takesTaps = take;
+        u32 tx = 0, ty = 0;
+        const bool touching = take && CaptureRealTouch(tx, ty), began = touching && !s_was;
+        s_was = touching;
+        if (!take || f.mode != s_mode) s_walks = false;
+        s_mode = f.mode;
+        if (!take) { s_guard.Forget(); return; }
+        // The second half of a double tap is not for what has just come up.
+        const bool settled = s_guard.Settled(TapGuard::Of(f.title + f.ask[0] + f.ask[1], (u32)f.mode), (u32)osGetTime());
+        if (began && settled)
+        {
+            float x = 0.f, y = 0.f;
+            TouchToLayer(tx, ty, x, y);
+            const DexTap t = TapAt(f, (int)x, (int)y);
+            if (t.kind != DexTap::None) s_walks = false;
+            if (t.kind == DexTap::Key) ButtonsPress((u32)t.index, 3);
+            else if (t.kind == DexTap::Row && t.index == f.cursor) ButtonsPress(DexKeyA, 3);
+            else if (t.kind == DexTap::Row)
+            {
+                s_row = f.rows[t.index];
+                s_walks = true;
+                s_presses = 0;
+            }
+        }
+        if (!s_walks || s_frame < s_next || f.cursor < 0) return;
+        int at = -1;
+        for (size_t i = 0; i < f.rows.size(); i++)
+            if (f.rows[i].label == s_row.label && f.rows[i].value == s_row.value && f.rows[i].type == s_row.type) at = (int)i;
+        if (at < 0 || at == f.cursor || ++s_presses > 12)
+        {
+            s_walks = false;
+            return;
+        }
+        ButtonsPress(at > f.cursor ? DexKeyDown : DexKeyUp, 3);
+        s_next = s_frame + 8;
+    }
+
+    static void StyledUpdate(const Search &s, PartyLook look)
+    {
+        static const u32 Gap = 20;              // frames between the form and a choice of its own: no new entrance
+        static u32 s_frame = 0, s_lastOn = 0, s_drawn = 0;
+        s_frame++;
+        const bool on = s.on && look != PartyLook::Current;
+        if (!on && !s_formOn) return;
+        const DexForm now = on ? FormOf(s, look) : s_form;
+        const u32 drawn = UI::Design::FontEpoch() * 31u + (u32)UI::StyleD::CurrentMotion();
+        if (on != s_formOn || !(now == s_form) || drawn != s_drawn)
+        {
+            const u64 at = osGetTime();
+            s_lock.Lock();
+            if (on && !s_formOn && (s_lastOn == 0 || s_frame - s_lastOn > Gap))
+            {
+                s_enterAt = at;
+                s_cursorAt = 0;
+                s_cursorFrom = -1;
+            }
+            else if (on && now.cursor != s_form.cursor)
+            {
+                const bool stands = s_formOn && SameRows(s_form, now) && now.cursor >= 0;
+                s_cursorFrom = stands ? s_form.cursor : -1;
+                s_cursorAt = stands ? at : 0;
+            }
+            s_form = now;
+            s_formOn = on;
+            s_dirty = true;
+            s_lock.Unlock();
+            s_drawn = drawn;
+        }
+        if (on) s_lastOn = s_frame;
+    }
+
+    bool DexSearchTakesTaps(void) { return s_takesTaps; }
+
     void DexSearchUpdate(const std::string &scene)
     {
+        const PartyLook look = Look();
+        const bool styled = look != PartyLook::Current;
         Search now;
         const bool host = UI::Record::HostActive() && scene == SceneDex;
         if (host)
@@ -89,9 +268,10 @@ namespace OneScreen
         // The Shape picker's options are pictures with no text (only its "—" row reads): drawn
         // as rows they came out blank. It stays the game's own picker.
         const bool picker = host && !now.on && DexPicker(title, rows, pickCursor);
-        const bool shapeUp = picker && title.find("Shape") != std::string::npos;
+        const bool shapeUp = picker && (title.find("Shape") != std::string::npos || (styled && ShapeChoice(title, rows)));
         if (shapeUp)
         {
+            s_shapeRow = title;
             if (!s_shapeWasUp)
                 s_shapeA = ButtonsAPresses();
             // Frozen once A is pressed (the picker stays a frame or two while it closes).
@@ -107,7 +287,7 @@ namespace OneScreen
             // Type lists ("—" then the 18 types in the game's order) show icons: a row's entry
             // from its place, the scroll slider giving the first full row (106 at the top,
             // -106 at the bottom; 14 steps over 19 entries, 5 rows in full view).
-            const bool types = title.find("Type") != std::string::npos;
+            const bool types = TypeRow(title, styled);
             const int top = (int)((106.f - DexPickerSlider()) / (212.f / 14.f) + .5f);
             bool any = false;
             now.picker = true;
@@ -148,7 +328,7 @@ namespace OneScreen
             // without its cursor.
             if (ButtonsAPresses() == s_pickA && now.pickCursor >= 0)
             {
-                s_pickSlot = now.title.find("2") != std::string::npos ? 1 : now.title.find("Type") != std::string::npos ? 0 : -1;
+                s_pickSlot = now.title.find("2") != std::string::npos ? 1 : TypeRow(now.title, styled) ? 0 : -1;
                 s_pickType = now.rowType[now.pickCursor];
                 s_pickDash = now.rowType[now.pickCursor] == 0xFF;
             }
@@ -173,9 +353,14 @@ namespace OneScreen
         // Shape set: the row says so (the game's own row has only a picture).
         for (int i = 0; i < 7 && s_shapeSet; i++)
             if (now.labels[i] == "Shape")
-                now.values[i] = "Set";
+                now.values[i] = TR("dex.set", "Set", "Pokédex search, Shape row: a shape is chosen (its picture isn't shown). Max 10");
+        for (int i = 0; i < 7 && s_shapeSet && styled; i++)
+            if (!now.labels[i].empty() && now.labels[i] == s_shapeRow)
+                now.values[i] = TR("dex.set", "Set", "Pok\xC3\xA9" "dex search, Shape row: a shape is chosen (its picture isn't shown). Max 10");
         now.type1 = s_chosenType[0];
         now.type2 = s_chosenType[1];
+        StyledUpdate(now, look);
+        if (now.on || s_takesTaps) Taps(FormOf(now, look), now.on);
         if (now != s_now)
         {
             s_lock.Lock();
@@ -197,24 +382,37 @@ namespace OneScreen
                              s_pickSlot, s_pickType, (int)s_pickDash, ButtonsAPresses(), s_pickA, (int)s_pickWasUp);
     }
 
+    static std::string SearchTitle(void) { return T::Upper(TR("dex.search", "Search", "Pokédex: the search, as a title and beside Y. Max 14")); }
+    static std::string ChooseWord(void) { return TR("prompt.choose", "Choose", "Button hint beside A: choose this. Max 10"); }
+    static std::string BackWord(void) { return TR("prompt.back", "Back", "Button hint beside B: go back. Max 10"); }
+
+    // One line of button prompts from `x`, no further than the panel's edge.
+    static void Prompts(UI::Canvas &canvas, s32 x, s32 y, const T::PromptLabels &prompts)
+    {
+        const std::vector<s32> widths = T::PromptWidths(prompts, Area.Right() - 8 - x - 6 * ((s32)prompts.size() - 1));
+        for (size_t i = 0; i < prompts.size(); i++)
+            x += T::DrawButtonPrompt(canvas, x, y, prompts[i].first, prompts[i].second, T::TextSize::Body, widths[i]) + 6;
+    }
+
     static void DrawPicker(UI::Canvas &canvas, const Search &s)
     {
         T::DrawSurface(canvas, Area, 14);
         T::TextStyle head;
         head.size = T::TextSize::Small;
         head.color = UI::Rgb(0xA8, 0xB6, 0xCC);
-        std::string title = s.title;
-        for (char &c : title) c = (char)std::toupper((unsigned char)c);
+        const std::string title = T::Upper(s.title);
         T::DrawText(canvas, title, UI::Rect{ Area.x + 12, Area.y + 6, 160, 16 }, head);
         // The game's rows, 42 px apart on its screen: here 26 px; the half-shown top and
         // bottom rows (the list scrolling) are left out.
         s32 y = Area.y + 26;
+        int row = 0;
         const s32 x = Area.x + 8, w = Area.w - 16;
         for (int i = 0; i < s.rowCount; i++)
         {
             if (s.rowAlpha[i] < 200)
                 continue;
             const UI::Rect r = { x, y, w, 24 };
+            T::AddRowHit(r, row++);
             canvas.FillRoundRect(r, 9, T::SurfaceRaised);
             canvas.StrokeRoundRect(r, 9, T::SurfaceEdge, 1);
             if (i == s.pickCursor)
@@ -235,9 +433,8 @@ namespace OneScreen
             y += 28;
         }
         const s32 py = Area.Bottom() - 6 - T::PromptHeight;
-        s32 px = Area.x + 10;
-        px += T::DrawButtonPrompt(canvas, px, py, T::Button::A, "Choose") + 6;
-        T::DrawButtonPrompt(canvas, px, py, T::Button::B, "Back");
+        const s32 px = Area.x + 10;
+        Prompts(canvas, px, py, { { T::Button::A, ChooseWord() }, { T::Button::B, BackWord() } });
     }
 
     // The game's question (it hid the form behind its own box): the two lines, then its
@@ -248,7 +445,7 @@ namespace OneScreen
         T::TextStyle head;
         head.size = T::TextSize::Small;
         head.color = UI::Rgb(0xA8, 0xB6, 0xCC);
-        T::DrawText(canvas, "SEARCH", UI::Rect{ Area.x + 12, Area.y + 6, 120, 16 }, head);
+        T::DrawText(canvas, SearchTitle(), UI::Rect{ Area.x + 12, Area.y + 6, 120, 16 }, T::Fitted(head, SearchTitle(), 120));
         T::TextStyle text;
         text.size = T::TextSize::Small;
         text.color = T::WindowText;
@@ -262,6 +459,7 @@ namespace OneScreen
         for (size_t i = 0; i < s.choices.size(); i++)
         {
             const UI::Rect r = { x, y, w, 24 };
+            T::AddRowHit(r, (int)i);
             canvas.FillRoundRect(r, 9, T::SurfaceRaised);
             canvas.StrokeRoundRect(r, 9, T::SurfaceEdge, 1);
             if ((int)i == s.choice)
@@ -276,7 +474,7 @@ namespace OneScreen
             y += 28;
         }
         const s32 py = Area.Bottom() - 6 - T::PromptHeight;
-        T::DrawButtonPrompt(canvas, Area.x + 10, py, T::Button::A, "Choose");
+        Prompts(canvas, Area.x + 10, py, { { T::Button::A, ChooseWord() } });
     }
 
     static void Draw(UI::Canvas &canvas, const Search &s)
@@ -295,9 +493,10 @@ namespace OneScreen
         T::TextStyle head;
         head.size = T::TextSize::Small;
         head.color = UI::Rgb(0xA8, 0xB6, 0xCC);
-        T::DrawText(canvas, "SEARCH", UI::Rect{ Area.x + 12, Area.y + 6, 120, 16 }, head);
+        T::DrawText(canvas, SearchTitle(), UI::Rect{ Area.x + 12, Area.y + 6, 120, 16 }, T::Fitted(head, SearchTitle(), 120));
         s32 y = Area.y + 24;
         const s32 rowH = 22, pitch = 24, x = Area.x + 8, w = Area.w - 16;
+        int row = 0;
         for (int i = 0; i < 7; i++)
         {
             // A faded row is one the game doesn't show: the unused top row ("??????"), or the one
@@ -306,6 +505,7 @@ namespace OneScreen
             if (s.labels[i].empty() || !s.usable[i])
                 continue;
             const UI::Rect r = { x, y, w, rowH };
+            T::AddRowHit(r, row++);
             canvas.Group((u16)(80 + i));     // the rows come in one after another
             canvas.FillRoundRect(r, 9, T::SurfaceRaised);
             canvas.StrokeRoundRect(r, 9, T::SurfaceEdge, 1);
@@ -339,12 +539,11 @@ namespace OneScreen
         canvas.Group(0);
         // Two prompt lines: the three do not fit the panel's width on one.
         const s32 py = Area.Bottom() - 6 - 2 * T::PromptHeight - 2;
-        s32 px = Area.x + 10;
-        px += T::DrawButtonPrompt(canvas, px, py, T::Button::A, "Change") + 6;
-        T::DrawButtonPrompt(canvas, px, py, T::Button::X, "Reset");
-        px = Area.x + 10;
-        px += T::DrawButtonPrompt(canvas, px, py + T::PromptHeight + 2, T::Button::Y, "Search") + 6;
-        T::DrawButtonPrompt(canvas, px, py + T::PromptHeight + 2, T::Button::B, "Back");
+        const s32 px = Area.x + 10;
+        Prompts(canvas, px, py, { { T::Button::A, TR("dex.change", "Change", "Pokédex search: button hint beside A. Max 10") },
+                                  { T::Button::X, TR("dex.reset", "Reset", "Pokédex search: button hint beside X, clears the form. Max 14") } });
+        Prompts(canvas, px, py + T::PromptHeight + 2, { { T::Button::Y, TR("dex.search", "Search", "Pokédex: the search, as a title and beside Y. Max 14") },
+                                                        { T::Button::B, BackWord() } });
     }
 
     bool DexSearchOnScreen(const Screen &screen)
@@ -358,20 +557,51 @@ namespace OneScreen
         }
         if (!s_lock.TryLock())
         {
-            if (!s_draw.on)
+            static bool s_styled = false, s_moving = false;
+            if (s_formOn)
+            {
+                const u64 now = osGetTime();
+                DexClock clock;
+                clock.still = UI::StyleD::CurrentMotion() != UI::Entrance::Motion::Full;
+                clock.shown = Since(s_enterAt, now);
+                clock.cursor = Since(s_cursorAt, now);
+                clock.from = s_cursorFrom;
+                const bool moving = DexFormMoving(s_form, clock);
+                const UI::Surface fb = SurfaceFromScreen(screen);
+                bool fresh = s_dirty || moving || s_moving;
+                if (!s_styled || !s_layer.Matches(fb))
+                {
+                    s_layer.Setup(fb, UI::Rect{ 0, 0, 359, 240 }, 0, nullptr, 0);   // 359: the Pokemon behind stay bright (Pokedex.cpp)
+                    s_styled = fresh = true;
+                }
+                if (fresh)
+                {
+                    UI::Canvas canvas = s_layer.Begin();
+                    if (canvas.Recording())
+                        DrawDexForm(canvas, s_form, clock);
+                }
+                s_moving = moving;
+                s_layer.Present(fb);
+            }
+            else if (!s_draw.on)
+            {
                 s_layer.Hide();
+                s_sheet.Clear();
+            }
             else
             {
                 const UI::Surface fb = SurfaceFromScreen(screen);
                 bool fresh = s_dirty;
-                if (!s_layer.Matches(fb))
+                if (s_styled || !s_layer.Matches(fb))
                 {
+                    s_styled = false;
                     s_layer.Setup(fb, Area, 0, nullptr, 0);
                     fresh = true;
                 }
                 if (fresh)
                 {
                     UI::Canvas canvas = s_layer.Begin();
+                    const TapSheet::Pen pen(s_sheet);
                     if (canvas.Recording())
                         Draw(canvas, s_draw);
                 }

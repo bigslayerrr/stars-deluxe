@@ -99,6 +99,83 @@ static void TestFilteringAndCursor()
     }
 }
 
+// What the host is told to show (UI/Record.hpp, `panel`).
+static void TestHostPanel()
+{
+    namespace R = UI::Record;
+    testSqueeze = 1.0f; cursorTouching = false;
+    std::vector<u8> bottom(320 * 720, 0xA0), top(400 * 720, 0xA0);
+    const Screen bs = {false, 1, 720, (u32)bottom.data()}, ts = {true, 1, 720, (u32)top.data()};
+    const auto told = [&](PanelMode mode) {
+        SetPanelMode(mode);
+        R::sent = -1;
+        DrawPanel(bs);
+        DrawPanel(ts);
+        return R::sent;
+    };
+    R::active = true;
+    for (bool knowsMap : {false, true})
+    for (bool knowsPelago : {false, true})
+    {
+        R::placesFlyingMap = knowsMap;
+        R::placesPelago = knowsPelago;
+        // Everywhere but in Poke Pelago: as before.
+        PanelSetPelago(false);
+        CHECK(told(PanelMode::Off) == 0); CHECK(told(PanelMode::Panel) == 1); CHECK(told(PanelMode::Full) == 2);
+        // Poke Pelago: its own place, on an app that knows it; the usual one otherwise.
+        PanelSetPelago(true);
+        CHECK(told(PanelMode::Full) == (knowsPelago ? 5 : 2));
+        CHECK(told(PanelMode::Panel) == 1); CHECK(told(PanelMode::Off) == 0);
+        // Black (a fade): away after two frames, as everywhere.
+        std::fill(bottom.begin(), bottom.end(), 0);
+        CHECK(told(PanelMode::Full) == (knowsPelago ? 5 : 2)); CHECK(told(PanelMode::Full) == 0);
+        std::fill(bottom.begin(), bottom.end(), 0xA0);
+        // The centred screens keep their places.
+        PanelSetPelago(false);
+        PanelSetCenterLarge(true);
+        CHECK(told(PanelMode::Full) == 3);
+        PanelSetFlyingMap(true);
+        CHECK(told(PanelMode::Full) == (knowsMap ? 4 : 3));
+        PanelSetFlyingMap(false);
+        PanelSetCenterLarge(false);
+        CHECK(told(PanelMode::Off) == 0);
+    }
+    // The Stars menu over a window: no window where a finger is on the picture (the app would put it on the window), the
+    // same as before where it isn't (a second screen). The mode is kept: the window is back with the menu closed.
+    for (bool large : {false, true})
+    for (PanelMode mode : {PanelMode::Off, PanelMode::Panel, PanelMode::Full})
+    {
+        PanelSetCenterLarge(large);
+        const int alone = told(mode);
+        starsMenu = true;
+        R::tapsOnPicture = false;
+        CHECK(told(mode) == alone);
+        R::tapsOnPicture = true;
+        CHECK(told(mode) == 0 && GetPanelMode() == mode);
+        starsMenu = false;
+        CHECK(told(mode) == alone);
+        R::tapsOnPicture = false;
+    }
+    PanelSetCenterLarge(false);
+    // L+R under an HD battle page, where the corner window is held back: every press shows on the picture.
+    for (bool covered : {false, true})
+    {
+        PanelSetBattleCovered(covered);
+        SetPanelMode(PanelMode::Off);
+        CHECK(told(GetPanelMode()) == 0);
+        std::vector<int> seen;
+        for (int i = 0; i < 4; i++) { CyclePanelMode(); seen.push_back(told(GetPanelMode())); }
+        CHECK(seen == (covered ? std::vector<int>{ 2, 0, 2, 0 } : std::vector<int>{ 1, 2, 0, 1 }));
+        // Opened small before the page came up: large next.
+        SetPanelMode(PanelMode::Panel);
+        CHECK(told(PanelMode::Panel) == (covered ? 0 : 1));
+        CyclePanelMode();
+        CHECK(told(GetPanelMode()) == 2);
+    }
+    PanelSetBattleCovered(false);
+    R::active = R::placesFlyingMap = R::placesPelago = false;
+}
+
 int main()
 {
     // Guard bytes, every framebuffer format, both column directions, all modes
@@ -174,6 +251,7 @@ int main()
         }
     }
     TestFilteringAndCursor();
+    TestHostPanel();
     std::printf("panel commands/composition: %d cases plus filter/cursor checks, %d failures\n", cases, failures);
     return failures ? 1 : 0;
 }

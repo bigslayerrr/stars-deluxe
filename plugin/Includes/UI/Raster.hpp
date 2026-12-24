@@ -120,10 +120,12 @@ namespace UI
         // The next text's first number counts to its new value.
         void TagNumber(u16 id, u16 ms);
         // Call first: which page of this layer the list is (a change cross-fades on the host).
-        void Page(u16 id);
+        // `extra` (UI/Entrance.hpp PageMode): how the host replaces the page before; 0 its own.
+        void Page(u16 id, u8 extra = 0);
         // Starts a group (the elements up to the next Group call; id 0 just ends it): when the
-        // layer opens, groups slide and fade in one after another on the host.
-        void Group(u16 id);
+        // layer opens, groups slide and fade in one after another on the host. `extra`
+        // (UI/Entrance.hpp Pack): where the group enters from and when; 0 the host's own slide.
+        void Group(u16 id, u8 extra = 0);
         // A soft shadow under a panel at `r` (host only; nothing when drawing pixels).
         void Shadow(const Rect &r, s32 radius);
         // A rounded rect with a vertical three-stop gradient, as one element (host only:
@@ -133,6 +135,9 @@ namespace UI
         void FillPath(const float *xy, int count, Color c);
         // A whole scene the host draws itself (Record::Art); false when drawing pixels.
         bool ArtScene(const Rect &r, u16 art, u32 flags);
+        // A bundled UI slice (Record::OpSlice) at a fractional screen rect, from `src` of its PNG
+        // (w 0: all of it). Host only: false when drawing pixels (the caller draws its kit look).
+        bool DrawSlice(const char *name, float x, float y, float w, float h, const Rect &src, u8 alpha = 255);
         bool Reveal(void) const { return m_reveal; }
 
         const Surface &GetSurface(void) const { return m_surface; }

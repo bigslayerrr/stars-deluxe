@@ -74,7 +74,7 @@ namespace OneScreen
     KeyboardPress KeyboardPressKey(int index, const KeyboardGame &game, int pendingChars, int pendingDeletes);
 
     // What the name will read once the `count` keys in `pending` (queued taps, oldest first) are
-    // typed: the HD name band shows it at once, before the game has typed them (th4rk1e, Windows
+    // typed: the HD name band shows it at once, before the game has typed them (a player, Windows
     // beta.9: typing felt slow; each key is a 12-frame tap on the game's own key). Shift follows
     // the game: on, one character typed turns it off; the Shift key flips it; Delete leaves it.
     KeyboardGame KeyboardEcho(const KeyboardGame &game, const int *pending, int count);

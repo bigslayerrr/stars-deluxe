@@ -463,8 +463,7 @@ sie Apples Developer Disk Image herunter (etwa 20 MB). Unter älteren iOS-Versio
 
 **Kann ich Mystery Gift benutzen?**
 Nicht über das Internet: Nintendo hat die Online-Server des 3DS im April 2024 abgeschaltet, deshalb
-kann sich Mystery Gift über das Internet nicht verbinden, und es gibt nichts abzuholen. Online-Spiel
-gibt es in Stars Deluxe auch nicht (Battle und Trade der Festival Plaza, Quick Link): siehe [Bekannte
+kann sich Mystery Gift über das Internet nicht verbinden, und es gibt nichts abzuholen. Siehe [Bekannte
 Einschränkungen](PLAYING.de.md#bekannte-einschränkungen).
 
 **Könnt ihr Event-Pokémon oder Geschenke teilen?**

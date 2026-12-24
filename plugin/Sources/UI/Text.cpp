@@ -197,7 +197,9 @@ namespace UI
             const unsigned char ch = text[i];
             if ((ch & 0xC0) == 0x80)
                 continue;
-            const u8 *glyph = s_small[(ch >= 0x20 && ch < 0x7F ? ch : '?') - 0x20];
+            // A no-break space (French thousands, Lang::GroupMark) is a space here, not a "?".
+            const bool space = ch == 0xC2 && i + 1 < text.size() && (unsigned char)text[i + 1] == 0xA0;
+            const u8 *glyph = s_small[(space ? ' ' : ch >= 0x20 && ch < 0x7F ? ch : '?') - 0x20];
             for (s32 col = 0; col < 5; col++)
                 for (s32 row = 0; row < 7; row++)
                 {

@@ -24,6 +24,19 @@ namespace OneScreen
     const u32 CaptureStickBits = 0xF0000000;
     const u32 CaptureTouchBit  = 1u << 20;
 
+    // Who began the request. There is one request for every screen, so a screen that
+    // ended "its" capture also ended the one another screen had begun since. A screen that can be up
+    // together with another one names itself, and its End then leaves the other's request alone.
+    // CaptureAnyone (no name given) begins and ends as before.
+    enum CaptureOwner : u32 { CaptureAnyone = 0, CaptureOnlineFlow, CaptureOnlinePlaza };
+
+    // Whether `owner`'s End ends a request begun by `holder`. A request put back by the screens that
+    // borrow it (Actions, PhotoMode) has no name, and anyone's End ends it.
+    inline bool CaptureEndEnds(u32 holder, u32 owner)
+    {
+        return owner == CaptureAnyone || holder == CaptureAnyone || holder == owner;
+    }
+
     // One pad sample as the game's reader at 0x282548 writes it.
     struct PadSample
     {
@@ -57,6 +70,19 @@ namespace OneScreen
         bool applied = false;
         bool suppressed = false;
     };
+
+    // A part of the touch screen (its px).
+    struct TouchArea { u16 x, y, w, h; };
+
+    struct TouchAreaState
+    {
+        bool touching = false;
+        bool hidden = false;    // the touch going on began outside
+    };
+
+    // While `area` is given, a touch that begins outside it is hidden until it is lifted; one that began inside goes on
+    // wherever it moves. Call it on every read (null: no limit), so a touch going on when the limit comes stays seen.
+    void LimitTouchSamples(TouchAreaState &state, const TouchArea *area, TouchSample *samples, s32 count);
 
     // Ends the hiding of `keys` held when they left the request: from the next read the game
     // sees them as held (no new press edge for a key held throughout). For walking keys after a

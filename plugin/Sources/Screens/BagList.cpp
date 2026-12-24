@@ -34,14 +34,14 @@ namespace OneScreen
             { "berries",      "Berries",      "bag.pocket_berries",      "Bag_Icon_01e", "Bag_Icon_01e2" },
             { "key_items",    "Key Items",    "bag.pocket_key_items",    "Bag_Icon_01f", "Bag_Icon_01f2" },
             { "free_space",   "Free Space",   "bag.pocket_free_space",   "Bag_Icon_01g", "Bag_Icon_01g2" },
-            // Only with a Z-Crystal in the Bag (Tinin, beta.8: the pocket fell back to the game's
+            // Only with a Z-Crystal in the Bag (a player, beta.8: the pocket fell back to the game's
             // own screen). The game's list as the others; its party column says Compatible.
             { "z_crystals",   "Z-Crystals",   "bag.pocket_z_crystals",   "Bag_Icon_01a", "Bag_Icon_01a_2" },
         };
         return tabs[tab < 0 || tab >= BagTabCount ? 0 : tab];
     }
 
-    // The pocket's name in the player's language (peperegnasburando, beta.19: the header pill
+    // The pocket's name in the player's language (a player, beta.19: the header pill
     // said "Medicine" in an Italian game). Falls back to the table's English.
     const char *BagTabLabel(int tab)
     {
@@ -86,6 +86,23 @@ namespace OneScreen
         return other;
     }
 
+    std::string BagCommandWord(u8 command)
+    {
+        switch (command)
+        {
+        case BagCommand::Use:            return TR("bag.cmd.use", "Use", "Item menu entry. Max 14");
+        case BagCommand::On:             return TR("bag.cmd.on", "On", "Item menu entry: turn a Key Item on. Max 14");
+        case BagCommand::Off:            return TR("bag.cmd.off", "Off", "Item menu entry: turn a Key Item off. Max 14");
+        case BagCommand::Give:           return TR("bag.cmd.give", "Give", "Item menu entry: give it to a Pok\xC3\xA9mon to hold. Max 14");
+        case BagCommand::FreeSpace:      return TR("bag.cmd.free", "Move to Free Space", "Item menu entry; Free Space is the pocket's name. Max 26");
+        case BagCommand::ReturnToPocket: return TR("bag.cmd.return", "Return to Pocket", "Item menu entry: from the Free Space back to its own pocket. Max 26");
+        case BagCommand::Cancel:         return PartyWord("Cancel");
+        case BagCommand::Yes:            return PartyWord("Yes");
+        case BagCommand::No:             return PartyWord("No");
+        }
+        return BagCommandLabel(command);
+    }
+
     u32 BagGame::Signature(void) const
     {
         // FNV-1a over what the driver looks at.
@@ -124,6 +141,151 @@ namespace OneScreen
         if (top > count - rows)
             top = count - rows;
         return top < 0 ? 0 : top;
+    }
+
+    // --- Stars Deluxe: a pocket change (BagTurn) ---
+
+    void BagTurn::Begin(int to, int pocket, const std::vector<BagItem> &shown, int shownTab, int cursor, int top, u32 frame)
+    {
+        const std::vector<BagItem> rows = shown;    // `shown` can be m_rows itself
+        const int held = m_held;
+        const u32 heldAt = m_heldAt;
+        Reset();
+        m_held = held;
+        m_heldAt = heldAt;
+        m_active = true;
+        m_to = to;
+        m_pocket = pocket;
+        m_rows = rows;
+        m_old = rows;
+        m_rowsTab = shownTab;
+        m_cursor = rows.empty() ? 0 : std::max(0, std::min(cursor, (int)rows.size() - 1));
+        m_top = std::max(0, top);
+        m_begin = frame;
+    }
+
+    void BagTurn::Predict(const std::vector<BagItem> &items, int cursor, int rows)
+    {
+        if (!m_active)
+            return;
+        m_predicted = true;
+        m_rows = items;
+        m_rowsTab = m_to;
+        m_cursor = cursor >= 0 && cursor < (int)items.size() ? cursor : 0;
+        m_top = BagListTop(0, m_cursor, (int)items.size(), rows);
+    }
+
+    void BagTurn::Reset(void)
+    {
+        *this = BagTurn();
+    }
+
+    BagTurn::Event BagTurn::Update(const BagGame &g, bool tabGoal, u32 frame)
+    {
+        if (!m_active)
+            return Event::None;
+        const auto end = [this](Event e) {
+            const int held = m_held;
+            const u32 heldAt = m_heldAt;
+            Reset();
+            m_held = held;      // a held press outlives the turn (Release drops it in time)
+            m_heldAt = heldAt;
+            return e;
+        };
+        if (!g.Valid() || frame - m_begin > GiveUpFrames)
+            return end(Event::Lost);
+        if (g.tab != m_to)
+        {
+            m_on = false;
+            m_stable = 0;
+            // The driver has stopped trying (failed, stopped) and the game is elsewhere.
+            return tabGoal ? Event::None : end(Event::Lost);
+        }
+        if (!m_on)
+        {
+            m_on = true;
+            m_onSince = frame;
+        }
+        // Only a settled list counts (the game may still be building it).
+        if (g.mode != BagMode::List || g.scroll < 0)
+        {
+            m_stable = 0;
+            m_lastPocket = -2;
+            return Event::None;
+        }
+        const u32 size = (u32)g.items.size();
+        if (m_stable > 0 && size == m_lastSize && g.listPocket == m_lastPocket)
+            m_stable++;
+        else
+        {
+            m_stable = 1;
+            m_lastSize = size;
+            m_lastPocket = g.listPocket;
+        }
+        if (m_stable < SettleFrames)
+            return Event::None;
+        // The new pocket's list: its items lie in that pocket's slots (the Free Space: anything but
+        // the rows we came from). An empty list can't say whether it is the new pocket's or the game
+        // is still building it: only after EmptyFrames, as anything that never matched.
+        bool match = false;
+        if (size == 0)
+            match = false;
+        else if (m_pocket >= 0)
+            match = g.listPocket == m_pocket;
+        else
+        {
+            match = size != m_old.size();
+            for (size_t i = 0; !match && i < size; i++)
+                match = g.items[i].id != m_old[i].id;
+        }
+        if (match || frame - m_onSince >= EmptyFrames)
+            return end(Event::In);
+        return Event::None;
+    }
+
+    void BagShowPocket(const BagTurn &turn, const BagGame &g, int cursor, int top, int listedTab, BagView &v)
+    {
+        if (turn.Active())
+        {
+            v.tab = turn.RowsTab();
+            v.wantTab = turn.Target();
+            v.items = turn.Rows();
+            v.cursor = turn.Cursor();
+            v.top = turn.Top();
+            v.turning = v.tab != v.wantTab;
+            return;
+        }
+        v.tab = g.tab;
+        v.wantTab = -1;
+        v.items = g.items;
+        v.cursor = cursor;
+        v.top = top;
+        v.turning = listedTab >= 0 && listedTab != g.tab;
+    }
+
+    bool BagTurn::Hold(int delta, u32 frame)
+    {
+        if (delta == 0 || m_held != 0)
+            return false;
+        m_held = delta < 0 ? -1 : 1;
+        m_heldAt = frame;
+        return true;
+    }
+
+    int BagTurn::Release(bool ready, u32 frame)
+    {
+        if (m_held == 0)
+            return 0;
+        if (frame - m_heldAt > HoldFrames)
+        {
+            m_held = 0;
+            return 0;
+        }
+        if (!ready)
+            return 0;
+        const int delta = m_held;
+        m_held = 0;
+        return delta;
     }
 
     // --- Actions ---
@@ -257,8 +419,8 @@ namespace OneScreen
 
     const char *BagPickQuestion(u16 item)
     {
-        return BagItemKindOf(item) == BagItemKind::Tm ? "Which Pokémon do you want to teach it to?"
-                                                      : "Which Pokémon do you want to use this item on?";
+        return BagItemKindOf(item) == BagItemKind::Tm ? TR("bag.pick.teach", "Which Pokémon do you want to teach it to?", "Bag question while a Pokémon is picked. Max 50")
+                                                      : TR("bag.pick.use", "Which Pokémon do you want to use this item on?", "Bag question while a Pokémon is picked. Max 50");
     }
 
     BagFollow BagFollowGame(BagMode mode, u32 busyFrames, bool usingItem, bool aside)
@@ -385,7 +547,13 @@ namespace OneScreen
         if (assets.descriptionsSize == 0
             || !ReadMessageLine(read, assets.descriptionsAt, assets.descriptionsSize, item, line, error))
             return "";
-        // Line breaks (and runs of spaces) become one space.
+        return BagJoinLines(line);
+    }
+
+    std::string BagJoinLines(const std::string &line)
+    {
+        // Line breaks (and runs of spaces) become one space: the card wraps the text to its own width.
+        std::string text;
         bool space = false;
         for (char c : line)
         {
@@ -741,8 +909,12 @@ namespace OneScreen
         m_sent = false;
         m_commands = 0;
         m_left = false;
+        m_tapped = false;
+        m_wrapFrom = -1;
+        m_noWrap = false;
         m_startSignature = 0;
         m_failure.clear();
+        m_noTab = false;
     }
 
     void BagDriver::Tab(int tab)          { Begin(BagGoal::Tab); m_arg = tab; }
@@ -752,7 +924,7 @@ namespace OneScreen
     void BagDriver::Pick(int slot)        { Begin(BagGoal::Pick); m_arg = slot; }
     void BagDriver::Answer(bool yes)      { Begin(BagGoal::Answer); m_arg = yes ? 1 : 0; }
     void BagDriver::Advance(void)         { Begin(BagGoal::Advance); }
-    void BagDriver::Cancel(void)          { Begin(BagGoal::Cancel); }
+    void BagDriver::Cancel(bool once)     { Begin(BagGoal::Cancel); m_arg = once ? 1 : 0; }
     void BagDriver::Close(void)           { Begin(BagGoal::Close); }
 
     void BagDriver::Done(std::vector<std::string> &log)
@@ -779,6 +951,18 @@ namespace OneScreen
         m_finished++;
     }
 
+    bool BagDriver::StopWalk(std::vector<std::string> &log)
+    {
+        if (!Walking())
+            return false;
+        char line[96];
+        std::snprintf(line, sizeof(line), "bag: open stopped by B after %lu presses", (unsigned long)m_commands);
+        log.push_back(line);
+        m_goal = BagGoal::None;
+        m_finished++;
+        return true;
+    }
+
     void BagDriver::Refused(const std::string &why, std::vector<std::string> &log)
     {
         if (m_goal != BagGoal::None)
@@ -794,6 +978,24 @@ namespace OneScreen
         cmd.step = step;
         cmd.arg = arg;
         return cmd;
+    }
+
+    // Stars Deluxe: the press of a walk (Open, Follow) that brings row m_arg nearer. The game's list wraps (docs/BAG.md
+    // "Keys"; native-bag.txt), so the shorter way round: from the first row to the last of 100 TMs is one Up, not 99 Downs
+    // (and those failed after MaxCommands). A press over the end that left the game's cursor where it was: no going round
+    // here, straight on for the rest of the goal.
+    BagCmd BagDriver::Walk(const BagGame &g)
+    {
+        const int n = (int)g.items.size(), at = g.Index();
+        if (m_wrapFrom >= 0 && at == m_wrapFrom)
+            m_noWrap = true;
+        m_wrapFrom = -1;
+        const bool straightDown = m_arg > at;
+        const int straight = straightDown ? m_arg - at : at - m_arg;
+        const bool down = !m_noWrap && n - straight < straight ? !straightDown : straightDown;
+        if ((down && at == n - 1) || (!down && at == 0))
+            m_wrapFrom = at;
+        return Send(down ? BagStep::PressDown : BagStep::PressUp);
     }
 
     BagCmd BagDriver::Update(const BagGame &g, bool actionRunning, std::vector<std::string> &log)
@@ -870,6 +1072,7 @@ namespace OneScreen
             if (m_commands >= 3)
             {
                 Fail("the game stays on another pocket", log);
+                m_noTab = true;
                 return BagCmd();
             }
             return Send(BagStep::TapTab, m_arg);
@@ -890,8 +1093,11 @@ namespace OneScreen
             if (g.scroll < 0)
                 return BagCmd();
             if (m_arg >= g.scroll && m_arg < g.scroll + g.visible && m_arg - g.scroll < 7)
+            {
+                m_tapped = true;
                 return Send(BagStep::TapRow, m_arg - g.scroll + 1);
-            return Send(m_arg > g.Index() ? BagStep::PressDown : BagStep::PressUp);
+            }
+            return Walk(g);
 
         case BagGoal::Follow:
             if (g.mode != BagMode::List || m_arg < 0 || m_arg >= (int)g.items.size() || g.items[m_arg].id != m_id)
@@ -908,7 +1114,7 @@ namespace OneScreen
                 m_finished++;
                 return BagCmd();
             }
-            return Send(m_arg > g.Index() ? BagStep::PressDown : BagStep::PressUp);
+            return Walk(g);
 
         case BagGoal::Choose:
             if (m_commands == 0)
@@ -969,8 +1175,16 @@ namespace OneScreen
             return BagCmd();
 
         case BagGoal::Cancel:
-            if (g.mode == BagMode::List)
+            // `once`: its one B is all, whatever came of it (the game settled anywhere but the list: the player's to answer).
+            if (g.mode == BagMode::List || (m_arg != 0 && m_commands > 0))
             {
+                Done(log);
+                return BagCmd();
+            }
+            if (m_arg != 0)
+            {
+                if (g.mode == BagMode::Menu && !g.YesNo())
+                    return Send(BagStep::PressB);
                 Done(log);
                 return BagCmd();
             }
@@ -1002,6 +1216,20 @@ namespace OneScreen
         static const char *const modes[] = { "none", "list", "menu", "pick", "message", "busy" };
         Fail(std::string("unexpected screen: ") + modes[(int)g.mode], log);
         return BagCmd();
+    }
+
+    bool BagEmptyMenu::Update(bool empty, BagGoal goal, bool lateB)
+    {
+        if (!empty)
+        {
+            m_frames = 0;
+            m_ours = false;
+            return false;
+        }
+        m_frames++;
+        m_ours = m_ours || goal == BagGoal::Open || goal == BagGoal::Cancel || lateB;
+        const u32 wait = goal == BagGoal::Choose ? ChooseFrames : m_ours ? Frames + GraceFrames : Frames;
+        return m_frames >= wait;
     }
 
     std::string BagDriver::Status(void) const
@@ -1057,6 +1285,17 @@ namespace OneScreen
 
     static int PocketIconsX(int tabs);
 
+    // The A / B prompts, drawn and hit-tested from the same words and widths: up to L and the pocket icons.
+    static T::PromptLabels FootPrompts(BagMode mode)
+    {
+        const bool list = mode == BagMode::List;
+        return { { T::Button::A, PartyWord(list ? "Choose" : "OK") }, { T::Button::B, PartyWord(list ? "Close" : "Back") } };
+    }
+    static s32 FootRoom(int tabs)
+    {
+        return PocketIconsX(tabs) - T::PromptWidth(T::Button::L, "") - 4 - 4 - 6 - Margin;
+    }
+
     BagHit BagHitTest(int x, int y, BagMode mode, int menuCount, int plates, int tabs)
     {
         BagHit hit;
@@ -1066,8 +1305,8 @@ namespace OneScreen
         if (y >= FootY - 4 && y < BagArea.Bottom() + 4 && mode != BagMode::None)
         {
             const bool list = mode == BagMode::List;
-            const int aW = T::PromptWidth(T::Button::A, list ? "Choose" : "OK");
-            const int bW = T::PromptWidth(T::Button::B, list ? "Close" : "Back");
+            const std::vector<s32> widths = T::PromptWidths(FootPrompts(mode), FootRoom(tabs));
+            const int aW = widths[0], bW = widths[1];
             if (x >= Margin && x < Margin + aW) { hit.kind = BagHit::PromptA; return hit; }
             if (x >= Margin + aW + 6 && x < Margin + aW + 6 + bW) { hit.kind = BagHit::PromptB; return hit; }
             if (list)
@@ -1173,6 +1412,7 @@ namespace OneScreen
                      : 0;
         return UI::TmMove(tm);
     }
+    u16 BagTmMove(u16 item) { return TmMoveOf(item); }
 
     // The window at the top: a heading line (the item, the question, or
     // the last result) and the item's description under it.
@@ -1184,7 +1424,8 @@ namespace OneScreen
         head.color = T::WindowText;
         T::TextStyle body = head;
         body.size = T::TextSize::Small;
-        const bool haveItem = view.cursor >= 0 && view.cursor < (int)view.items.size();
+        // Stars Deluxe: rows that aren't the shown pocket's (view.turning) aren't drawn, nor their item.
+        const bool haveItem = !view.turning && view.cursor >= 0 && view.cursor < (int)view.items.size();
 
         std::string heading, detail = view.description;
         bool showCount = false;
@@ -1203,6 +1444,8 @@ namespace OneScreen
             heading = ItemLabel(view, view.cursor);
             showCount = true;
         }
+        else if (view.turning)
+            detail.clear();
         else
         {
             heading = view.tab >= 0 ? Lang::Fill(TR("bag.pocket_empty", "Nothing in {pocket}", "HD Bag heading when a pocket is empty; {pocket} is its name. Max 28"), { { "pocket", BagTabLabel(view.tab) } }) : "";
@@ -1235,14 +1478,15 @@ namespace OneScreen
             stat.align = UI::Align::Right;
             const std::string power = info.power > 1 ? std::to_string(info.power) : std::string("-");
             const std::string accuracy = info.accuracy > 0 && info.accuracy <= 100 ? std::to_string(info.accuracy) : std::string("-");
-            const std::string stats = "Power " + power + "   Accuracy " + accuracy;
+            const std::string stats = TR("move.power", "Power", "Move detail label. Max 12") + (" " + power) + "   "
+                                      + TR("move.accuracy", "Accuracy", "Move detail label. Max 12") + " " + accuracy;
             const s32 statsW = T::MeasureText(stats, T::TextSize::Small);
             T::DrawText(canvas, stats, UI::Rect{ right - statsW, inner.y + 3, statsW, smallH }, stat);
             right -= statsW + 6;
             T::DrawCategoryIcon(canvas, right - 42, inner.y + (lineH - 20) / 2, info.category);
             right -= 48;
         }
-        T::DrawText(canvas, heading, UI::Rect{ inner.x, inner.y, right - inner.x, lineH }, head);
+        T::DrawText(canvas, heading, UI::Rect{ inner.x, inner.y, right - inner.x, lineH }, T::Fitted(head, heading, right - inner.x));
         const std::vector<std::string> lines = Wrap(detail, inner.w, T::TextSize::Small, 2);
         for (size_t i = 0; i < lines.size(); i++)
             T::DrawText(canvas, lines[i], UI::Rect{ inner.x, inner.y + lineH + (s32)i * smallH, inner.w, smallH }, body);
@@ -1267,6 +1511,10 @@ namespace OneScreen
 
     static void DrawList(UI::Canvas &canvas, const BagView &view)
     {
+        // Stars Deluxe: the old pocket's rows under the new pocket's name are not drawn (they read as the
+        // new one's); its page cross-fades them out on the host (DrawBag).
+        if (view.turning)
+            return;
         const bool listing = view.mode == BagMode::List && (view.wantTab < 0 || view.wantTab == view.tab);
         for (int row = 0; row < BagListRows; row++)
         {
@@ -1362,7 +1610,7 @@ namespace OneScreen
                 if (modern) canvas.Tag((u16)(rowTag + 3), 90);
                 T::DrawText(canvas, label, UI::Rect{ text.x, text.y, right - text.x, text.h }, name);
             }
-            if (i == view.cursor && listing)
+            if (i == view.cursor && listing && !view.walkPulse)
             {
                 if (T::Modern(canvas))
                 {
@@ -1425,7 +1673,7 @@ namespace OneScreen
             if (!mon.held.empty())
                 canvas.FillRoundRect(UI::Rect{ r.x + 4, r.y + 3, 5, 5 }, 2, HeldDot);
             if (mon.egg)
-                T::DrawText(canvas, "Egg", UI::Inset(r, 12, 1, 4, 1), name);
+                T::DrawText(canvas, TR("mon.egg", "Egg", "Name shown for an Egg. Max 10"), UI::Inset(r, 12, 1, 4, 1), name);
             else
             {
                 const s32 barW = modern ? 36 : 48;
@@ -1451,7 +1699,8 @@ namespace OneScreen
                     level.align = UI::Align::Right;
                     level.color = T::SunGold;
                     bar = { r.Right() - 48, r.y + 1, 42, r.h - 2 };
-                    T::DrawText(canvas, "Lv." + std::to_string(mon.level), bar, level);
+                    const std::string lv = Lang::Fill(TR("mon.level", "Lv. {level}", "Level on plates and cards; {level} a number. Max 8"), { { "level", std::to_string(mon.level) } });
+                    T::DrawText(canvas, lv, bar, T::Fitted(level, lv, bar.w));
                 }
                 else
                 {
@@ -1510,7 +1759,8 @@ namespace OneScreen
                 T::TextStyle style;
                 style.color = on ? Rgb(0x0E, 0x1B, 0x2E) : enabled ? T::WindowText : Rgb(0x7A, 0x88, 0x9C);
                 style.align = UI::Align::Center;
-                T::DrawText(canvas, BagCommandLabel(view.commands[i]), UI::Inset(body, 6, 2, 6, 2), style);
+                const std::string word = BagCommandWord(view.commands[i]);
+                T::DrawText(canvas, word, UI::Inset(body, 6, 2, 6, 2), T::Fitted(style, word, body.w - 12));
             }
             canvas.Group(0);
             return;
@@ -1522,7 +1772,8 @@ namespace OneScreen
             T::TextStyle style;
             style.color = BagEntryEnabled(view.commands, i) ? T::RowText(canvas) : DimText;
             style.align = UI::Align::Center;
-            T::DrawText(canvas, BagCommandLabel(view.commands[i]), UI::Inset(r, T::RowTextInset, 2, 10, 4), style);
+            const std::string word = BagCommandWord(view.commands[i]);
+            T::DrawText(canvas, word, UI::Inset(r, T::RowTextInset, 2, 10, 4), T::Fitted(style, word, r.w - T::RowTextInset - 10));
             if (i == view.menuCursor)
                 T::DrawCursor(canvas, r.x + 14, r.y + (r.h - 2) / 2);
         }
@@ -1633,23 +1884,12 @@ namespace OneScreen
     {
         const int y = FootY + (BagArea.Bottom() - FootY - T::PromptHeight) / 2;
         int x = Margin;
-        auto prompt = [&](T::Button button, const char *label) { x += T::DrawButtonPrompt(canvas, x, y, button, label) + 6; };
-        if (view.busy)
+        if (view.busy || (view.mode != BagMode::List && view.mode != BagMode::Menu && view.mode != BagMode::Pick))
             return;
-        switch (view.mode)
-        {
-        case BagMode::List:
-            prompt(T::Button::A, "Choose");
-            prompt(T::Button::B, "Close");
-            break;
-        case BagMode::Menu:
-        case BagMode::Pick:
-            prompt(T::Button::A, "OK");
-            prompt(T::Button::B, "Back");
-            break;
-        default:
-            break;
-        }
+        const T::PromptLabels prompts = FootPrompts(view.mode);
+        const std::vector<s32> widths = T::PromptWidths(prompts, FootRoom(view.tabs > 0 && view.tabs <= BagTabCount ? view.tabs : BagTabCount - 1));
+        for (size_t i = 0; i < prompts.size(); i++)
+            x += T::DrawButtonPrompt(canvas, x, y, prompts[i].first, prompts[i].second, T::TextSize::Body, widths[i]) + 6;
     }
 
     static constexpr UI::Rect LevelCardArea = { 52, 16, 296, 208 };
@@ -1671,7 +1911,7 @@ namespace OneScreen
         msg.align = UI::Align::Center;
         msg.fit = true;
         const bool two = !c.line2.empty();
-        const std::string first = c.line1.empty() ? c.name + " grew to Lv. " + std::to_string(c.levelAfter) + "!" : c.line1;
+        const std::string first = c.line1.empty() ? Lang::Fill(TR("bag.level.grew", "{mon} grew to Lv. {level}!", "Level-up card and Bag message; {mon} a Pokémon, {level} a number. Max 42"), { { "mon", c.name }, { "level", std::to_string(c.levelAfter) } }) : c.line1;
         T::DrawText(canvas, first, UI::Rect{ LevelCardArea.x + 16, LevelCardArea.y + (two ? 10 : 18), LevelCardArea.w - 32, 20 }, msg);
         if (two)
             T::DrawText(canvas, c.line2, UI::Rect{ LevelCardArea.x + 16, LevelCardArea.y + 30, LevelCardArea.w - 32, 20 }, msg);
@@ -1684,11 +1924,16 @@ namespace OneScreen
         T::DrawText(canvas, c.name, UI::Rect{ LevelCardArea.x + 24, LevelCardArea.y + 62, 120, 16 }, lv);
         T::TextStyle big;
         big.color = T::SunGold;
-        T::DrawText(canvas, "Lv. " + std::to_string(c.levelAfter), UI::Rect{ LevelCardArea.x + 24, LevelCardArea.y + 80, 100, 20 }, big);
-        T::DrawText(canvas, "from Lv. " + std::to_string(c.levelBefore), UI::Rect{ LevelCardArea.x + 24, LevelCardArea.y + 102, 110, 16 }, lv);
+        T::DrawText(canvas, Lang::Fill(TR("mon.level", "Lv. {level}", "Level on plates and cards; {level} a number. Max 8"), { { "level", std::to_string(c.levelAfter) } }),
+                    UI::Rect{ LevelCardArea.x + 24, LevelCardArea.y + 80, 100, 20 }, big);
+        const std::string from = Lang::Fill(TR("bag.level.from", "from Lv. {level}", "Level-up card, under the new level; {level} the old one. Max 18"), { { "level", std::to_string(c.levelBefore) } });
+        T::DrawText(canvas, from, UI::Rect{ LevelCardArea.x + 24, LevelCardArea.y + 102, 110, 16 }, T::Fitted(lv, from, 110));
 
         // The stats: name, new value, gain.
-        static const char *const names[6] = { "HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed" };
+        const char *const names[6] = { TR("mon.hp", "HP", "HP label, as the game abbreviates it. Max 3"),
+            TR("mon.stat.atk", "Attack", "Stat name, stats row. Max 12"), TR("mon.stat.def", "Defense", "Stat name, stats row. Max 12"),
+            TR("mon.stat.spa", "Sp. Atk", "Stat name, stats row. Max 12"), TR("mon.stat.spd", "Sp. Def", "Stat name, stats row. Max 12"),
+            TR("mon.stat.spe", "Speed", "Stat name, stats row. Max 12") };
         const s32 x = LevelCardArea.x + 140, w = LevelCardArea.w - 156, pitch = 19;
         for (int i = 0; i < 6; i++)
         {
@@ -1698,7 +1943,7 @@ namespace OneScreen
             T::TextStyle label;
             label.size = T::TextSize::Small;
             label.color = UI::Rgb(0xA8, 0xB6, 0xCC);
-            T::DrawText(canvas, names[i], UI::Rect{ x, y, 70, 16 }, label);
+            T::DrawText(canvas, names[i], UI::Rect{ x, y, 70, 16 }, T::Fitted(label, names[i], 70));
             T::TextStyle value;
             value.size = T::TextSize::Small;
             value.color = T::WindowText;
@@ -1725,14 +1970,15 @@ namespace OneScreen
                 T::DrawRow(canvas, UI::Rect{ cx, by - 4, cw, T::OptionHeight }, T::RowKind::Option, c.choices[i], i == c.cursor);
             return;
         }
-        const char *const ok = c.presses >= 2 ? "OK" : "Next";
+        const std::string ok = PartyWord(c.presses >= 2 ? "OK" : "Next");
         const s32 px = LevelCardArea.Right() - 20 - T::PromptWidth(T::Button::A, ok);
         T::DrawButtonPrompt(canvas, px, by, T::Button::A, ok);
     }
 
     void DrawBag(UI::Canvas &canvas, const BagView &view)
     {
-        canvas.Page((u16)(200 + (view.tab < 0 ? 0 : view.tab)));     // pockets cross-fade
+        const int shown = view.wantTab >= 0 ? view.wantTab : view.tab;
+        canvas.Page((u16)(200 + (shown < 0 ? 0 : shown)));      // pockets cross-fade, from the press
         DrawBackground(canvas);
         DrawParty(canvas, view);
         DrawList(canvas, view);

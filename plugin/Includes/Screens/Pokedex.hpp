@@ -37,4 +37,7 @@ namespace OneScreen
     bool PokedexTakesTaps(void);   // the HD Pokédex lists hit-test taps (phones, Mac)
     // Entry page: the player hid the info cards (R) to see the model whole.
     bool PokedexInfoHidden(void);
+    // A species' number as the Summary gives it: in the Alola dex (alola true), else its National one.
+    // The Alola order is the Pokédex's own cache: until the Pokédex has been opened once, National.
+    u16 PokedexNumberOf(u16 species, bool &alola);
 }

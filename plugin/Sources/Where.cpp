@@ -99,6 +99,43 @@ namespace OneScreen
         return out;
     }
 
+    // The wild extras' area (WildExtras: one extra land and one water Pokemon per area): the
+    // lowest zone with the zone's place name. An area with several zones (Route 1's three parts,
+    // Lush Jungle's five, a town's houses) shares one; a one-zone area keeps its own zone (so its
+    // extras stay the same). Built once from the zone table; the zone itself if it can't be read.
+    u16 ZoneAreaKey(u16 zone)
+    {
+        static u16 s_key[512];
+        static u32 s_count = 0;
+        if (s_count == 0)
+        {
+            const u32 gm = Read32(GameManagerPtr);
+            const u32 field = gm ? Read32(gm + GmField) : 0;
+            const u32 loader = field ? Read32(field + FieldZoneLoader) : 0;
+            if (loader == 0 || Read32(loader) != VtZoneLoader)
+                return zone;
+            const u32 table = Read32(loader + LoaderTable);
+            const u32 count = Read32(loader + LoaderSize) / ZoneEntrySize;
+            if (table == 0 || count == 0 || count > 512)
+                return zone;
+            static u16 s_name[512];
+            for (u32 z = 0; z < count; z++)
+                s_name[z] = Read16(table + z * ZoneEntrySize + ZoneName);
+            for (u32 z = 0; z < count; z++)
+            {
+                s_key[z] = (u16)z;
+                for (u32 o = 0; o < z; o++)
+                    if (s_name[o] == s_name[z])
+                    {
+                        s_key[z] = (u16)o;
+                        break;
+                    }
+            }
+            s_count = count;
+        }
+        return zone < s_count ? s_key[zone] : zone;
+    }
+
     static WhereState ReadWhereUncached(void);
     static Mutex s_whereLock;
     static u32 s_wherePass = ~0u;

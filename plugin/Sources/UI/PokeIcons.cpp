@@ -342,6 +342,26 @@ namespace UI
         return tried;
     }
 
+    void PokeIconCache::SetCapacity(u32 capacity)
+    {
+        if (capacity == 0) capacity = 1;
+        m_capacity = capacity;
+        while (m_icons.size() > m_capacity)
+        {
+            size_t old = 0;
+            for (size_t k = 1; k < m_icons.size(); k++)
+                if (m_used[k] < m_used[old])
+                    old = k;
+            m_icons.erase(m_icons.begin() + (std::ptrdiff_t)old);
+            m_used.erase(m_used.begin() + (std::ptrdiff_t)old);
+        }
+        if (m_icons.size() < m_icons.capacity() / 2)
+        {
+            m_icons.shrink_to_fit();
+            m_used.shrink_to_fit();
+        }
+    }
+
     void PokeIconCache::Clear(void)
     {
         std::vector<std::unique_ptr<PokeIcon>>().swap(m_icons);

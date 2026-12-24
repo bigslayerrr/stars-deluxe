@@ -28,7 +28,7 @@ namespace OneScreen
     {
         const u32 A = 1u << 0, B = 1u << 1, Select = 1u << 2, Start = 1u << 3;
         const u32 Right = 1u << 4, Left = 1u << 5, Up = 1u << 6, Down = 1u << 7;
-        const u32 R = 1u << 8, L = 1u << 9;
+        const u32 R = 1u << 8, L = 1u << 9, X = 1u << 10, Y = 1u << 11;
         const u32 CPadRight = 1u << 28, CPadLeft = 1u << 29, CPadUp = 1u << 30, CPadDown = 1u << 31;
         const u32 DPad = Right | Left | Up | Down;
         const u32 CPad = CPadRight | CPadLeft | CPadUp | CPadDown;
@@ -52,6 +52,8 @@ namespace OneScreen
     inline bool IsDark(const Sample &s) { return s.r < 110 && s.g < 110 && s.b < 110; }
     // The game's arrow blue (0,119,238) and its anti-aliased edge.
     inline bool IsArrowBlue(const Sample &s) { return s.r < 60 && s.g >= 80 && s.g <= 170 && s.b > 180; }
+
+    namespace Match { struct Source; }   // ScreenMatch.hpp
 
     class NativeScreen
     {
@@ -78,6 +80,16 @@ namespace OneScreen
         virtual void Begin(std::vector<std::string> &log) = 0;
         // New samples, in the order of Samples().
         virtual void Sampled(const Sample *samples, std::vector<std::string> &log) = 0;
+        // [display] tolerant_checks: a screen whose checks blur badly on
+        // scaled / filtered screens asks for a window of this radius around each point (0: none,
+        // at most Match::MaxWindowRadius), and gets them here as a Match::Source (centres: the
+        // usual samples). By default it decodes the centres as always.
+        virtual int SampleRadius(void) const { return 0; }
+        virtual void SampledFrom(const Match::Source &src, const Sample *centres, std::vector<std::string> &log)
+        {
+            (void)src;
+            Sampled(centres, log);
+        }
         // True once the samples show the game's screen as the native screen
         // expects it; it only draws and takes keys then.
         virtual bool Ready(void) const = 0;
@@ -96,7 +108,17 @@ namespace OneScreen
         virtual bool TakesTaps(void) const { return false; }
         virtual u32 Tap(s32 x, s32 y, std::vector<std::string> &log) { (void)x; (void)y; (void)log; return 0; }
         virtual u32 PendingKey(void) { return 0; }
+        // A list a finger can drag (ListDrag.hpp): its taps come when the finger is lifted, all others as it
+        // lands. DragPitch: what a finger landing at (x, y) drags, as the px from row to row; 0: nothing (a
+        // button). Drag: `rows` further down; false: the list ends there.
+        virtual bool Drags(void) const { return false; }
+        virtual float DragPitch(s32 x, s32 y) { (void)x; (void)y; return 0.f; }
+        virtual bool Drag(int rows) { (void)rows; return false; }
 
+        // The time (osGetTime) for a screen with motion of its own, before Area and DrawKey.
+        virtual void SetClock(u32 ms) { (void)ms; }
+        // Whether it is drawn. A screen may stay while its own key does its work; it takes no input then.
+        virtual bool Shows(void) const { return Ready(); }
         // Changes whenever Draw would draw something else.
         virtual u32 DrawKey(void) const = 0;
         virtual void Draw(UI::Canvas &canvas) const = 0;

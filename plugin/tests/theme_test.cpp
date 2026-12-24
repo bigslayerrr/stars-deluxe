@@ -538,6 +538,11 @@ static void TestThemeHelpers(void)
     CHECK(GaugeFill(50, 100, 48) == 24);
     CHECK(Upper("Fighting") == "FIGHTING");
     CHECK(Upper("Pok\xC3\xA9mon \xC3\xB7") == "POK\xC3\x89MON \xC3\xB7");
+    // The Options / Stars menu headings (SettingsMenuView.cpp Upper): accents in capitals too.
+    CHECK(Upper("X-Men\xC3\xBC") == "X-MEN\xC3\x9C");
+    CHECK(Upper("Men\xC3\xBA X") == "MEN\xC3\x9A X");
+    CHECK(Upper("Combinaci\xC3\xB3n") == "COMBINACI\xC3\x93N");
+    CHECK(Upper("Combina\xC3\xA7\xC3\xA3o") == "COMBINA\xC3\x87\xC3\x83O");
     CHECK(TypeColor(9).light.r == 0xE4 && TypeColor(99).light.r == TypeColor(0).light.r);
     const Color pp0 = PpTextColor(0, 30), ppFull = PpTextColor(30, 30);
     CHECK(pp0.g != ppFull.g);
@@ -829,6 +834,56 @@ static void TestWrap(void)
     CHECK(T::WrapText(text, width, T::TextSize::Small, 1).size() == 1);   // capped
     CHECK(T::WrapText("", 100, T::TextSize::Small, 3).empty());
     CHECK(T::WrapText("  two  spaces ", 1000, T::TextSize::Small, 3) == std::vector<std::string>{ "two spaces" });
+
+    // Chinese and Japanese run without spaces: they break between characters (UI/LineBreak.hpp), never
+    // before 。, every line inside the width (it was one line, as wide as the whole text).
+    for (const std::string &cjk : { std::string("哈乌打算派出火斑喵。要替换宝可梦吗？"), std::string("通信中です。しばらくお待ちください。") })
+    {
+        const s32 room = T::MeasureText(cjk.substr(0, 7 * 3), T::TextSize::Small);   // 7 characters
+        const std::vector<std::string> rows = T::WrapText(cjk, room, T::TextSize::Small, 8);
+        CHECK(rows.size() >= 2);
+        std::string all;
+        for (const std::string &row : rows)
+        {
+            CHECK(T::MeasureText(row, T::TextSize::Small) <= room && row.compare(0, 3, "。") != 0);
+            all += row;
+        }
+        CHECK(all == cjk);   // nothing added, nothing lost
+        CHECK(T::WrapText(cjk, room, T::TextSize::Small, 1).size() == 1);   // capped
+    }
+
+    // Latin: the very lines of before (the loop as it was, word for word).
+    const auto old = [](const std::string &all, s32 room, int maxLines) {
+        std::vector<std::string> lines;
+        std::string line, word;
+        for (size_t i = 0; i <= all.size() && (int)lines.size() < maxLines; i++)
+        {
+            if (i == all.size() || all[i] == ' ')
+            {
+                if (word.empty())
+                    continue;
+                const std::string tryLine = line.empty() ? word : line + " " + word;
+                if (!line.empty() && T::MeasureText(tryLine, T::TextSize::Small) > room)
+                {
+                    lines.push_back(line);
+                    line = word;
+                }
+                else
+                    line = tryLine;
+                word.clear();
+            }
+            else
+                word += all[i];
+        }
+        if (!line.empty() && (int)lines.size() < maxLines)
+            lines.push_back(line);
+        return lines;
+    };
+    for (const char *latin : { "Decidueye used Spirit Shackle! The wild Pikipek can no longer escape!",
+                               "Pokémon  Évolution… «Très bien» (ok) “quoted” ♂ ♀ — Lv. 100", "  two  spaces ", "Donaudampfschifffahrt", "" })
+        for (s32 room : { 30, 80, 160, 400 })
+            for (int most : { 1, 3, 16 })
+                CHECK(T::WrapText(latin, room, T::TextSize::Small, most) == old(latin, room, most));
 }
 
 // The tagged HP bar (battle plates, host-drawn): the fill after its HP tag, recorded for one value.

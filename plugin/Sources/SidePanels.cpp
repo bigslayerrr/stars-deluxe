@@ -128,9 +128,9 @@ namespace OneScreen
         SidePanelRow row;
         row.present=mon.species!=0;
         row.hp=mon.hp; row.maxHp=mon.maxHp; row.level=mon.level;
-        const Pk7 param=ReadPokemonParam(mon.pokemonParam);
-        row.statusKnown=param.form!=Pk7Form::Invalid && param.species==mon.species && param.calcValid;
-        if(row.statusKnown) row.status=param.status;
+        // The battle's own: the Pokemon's data gets it only after the battle (docs/RE1-battle.md).
+        row.statusKnown=mon.address!=0;
+        row.status=mon.status;
         if(row.present)
         {
             const std::string name=SpeciesName(mon.species);

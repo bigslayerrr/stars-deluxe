@@ -3,7 +3,7 @@
 // Native Trainer Passport (scene TrainerPass, X menu → Trainer Passport).
 // Read-only. The game shows the trainer card on the top screen and a book of
 // 15 stamp pages on the bottom screen (◀ ▶ or L / R turn the page; A there
-// is Portrait Photo, which the native screen keeps from the game). The
+// is Portrait Photo: Alola Edge and Honeycomb let it through, Classic keeps it from the game). The
 // native screen shows the card's main values, read from memory, and the
 // stamp page the game is on (it remembers the page between visits; read
 // from memory every frame): earned or not from the page's pixels, the
@@ -14,6 +14,7 @@
 
 namespace OneScreen
 {
+    namespace Screens { struct PassportClock; }
     const int PassportPages = 15;
 
     // What the glue read from memory when the scene opened (docs/OFFSETS.md).
@@ -30,13 +31,14 @@ namespace OneScreen
         // Labels from the passport's message file (lines 0, 2, 7, 13);
         // empty: English defaults.
         std::string labelName, labelId, labelMoney, labelTime;
+        std::string labelPhoto;         // line 19, "Portrait Photo": what A does
         // Stamp n's name and text (lines 22 + 2n, 23 + 2n); "\n" kept.
         std::string stampName[PassportPages], stampText[PassportPages];
     };
 
     // The six-digit ID No. the card shows: (TID | SID << 16) mod 1000000.
     std::string FormatTrainerId(u32 raw);
-    std::string FormatMoney(u32 money);         // "$27,068"
+    std::string FormatMoney(u32 money);         // "$27,068"; "$27.068" in German (Lang::Thousands)
     std::string FormatPlayTime(u32 hours, u32 minutes);    // "14:44"
 
     // What the bottom screen shows.
@@ -58,7 +60,7 @@ namespace OneScreen
     public:
         const char *Name(void) const override { return "passport"; }
         const char *Scene(void) const override { return "TrainerPass"; }
-        UI::Rect Area(void) const override { return PassportArea; }
+        UI::Rect Area(void) const override;     // Alola Edge / Honeycomb: the whole picture
         u32 CaptureKeys(void) const override;
         const std::vector<SamplePoint> &Samples(void) const override { return PassportSamplePoints(); }
 
@@ -68,6 +70,11 @@ namespace OneScreen
         bool HasData(void) const { return m_data.found; }
         // The game's page, 0-based (-1: not readable), every frame.
         void SetPage(int page) { m_page = page; }
+        // Alola Edge / Honeycomb, every frame. `there`: the game's photo of the player stands where our window will be, and
+        // isn't loading. `canTake`: A may open the photo screen.
+        void SetPhoto(bool there, bool canTake) { m_photoThere = there; m_canTake = canTake; }
+        // The time (osGetTime) for Alola Edge's and Honeycomb's motion, before Sampled and before DrawKey.
+        void SetClock(u32 ms) override;
 
         void Begin(std::vector<std::string> &log) override;
         void Sampled(const Sample *samples, std::vector<std::string> &log) override;
@@ -95,5 +102,18 @@ namespace OneScreen
         int m_loggedPage = -2;
         bool m_loggedEarned = false;
         bool m_turning = false;
+
+        // Alola Edge / Honeycomb
+        bool StampRead(void) const { return m_fresh && !m_turning && m_page >= 0 && m_data.found; }
+        void Watch(void);
+        bool TakesPhoto(void) const;    // A goes to the game
+        Screens::PassportClock ClockNow(void) const;
+        bool m_fresh = false;           // the samples are of the page that is up, not of the one before
+        bool m_opened = false, m_seenRead = false, m_seenEarned = false;
+        int m_seenPage = -1;
+        u32 m_now = 0, m_openedAt = 0, m_stampedAt = 0;
+        bool m_photoThere = false, m_canTake = false, m_photo = false;      // m_photo: our window is open
+        u32 m_photoAt = 0;
+        bool m_stamps = false;          // a stamp was read since it opened: it comes in
     };
 }

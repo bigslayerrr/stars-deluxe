@@ -13,4 +13,5 @@ namespace OneScreen
     void BattleTreeUpdate(const std::string &scene, u32 sceneManager);   // plugin thread
     bool BattleTreeOnScreen(const CTRPluginFramework::Screen &screen);   // OSD callback
     bool BattleTreeShown(void);
+    bool BattleTreeTakesTaps(void);      // its button hints take taps (phones, Mac)
 }

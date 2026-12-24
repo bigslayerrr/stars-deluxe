@@ -63,7 +63,8 @@ namespace OneScreen
         BattleMon clients[4][6];
         BattleKind kind = BattleKind::Unknown;
         u8 battleType = 0xFF, battleFormat = 0xFF;
-        bool link = false;      // a link battle (online builds set it; the game shows its match / move clock at the left)
+        u8 myClient = 0;        // this console's client in a link battle (setup +0x6A); clients[] is reordered so [0] is it
+        bool link = false;      // a link battle (setup +0x68 = 1): the game shows its match / move clock at the left
         // The player's battle party in battle order (slot 0 = the active
         // battler); what the battle Pokémon list shows, slot by slot.
         BattleMon party[6];
@@ -93,6 +94,7 @@ namespace OneScreen
     BattleState ReadBattle(u32 sceneManager);
     std::string EditFoeMovesForTest(u32 sceneManager, const u16 *moves, u32 client = 1);
     std::string MoveListDumpForTest(u32 sceneManager);
+    std::string BattleSetupDumpForTest(u32 sceneManager);   // test: the battle setup + view words
 
     // Move name from the move-name file (118) the battle's WordSet loaded,
     // UTF-8; empty if it is not there or does not check out.

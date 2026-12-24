@@ -833,11 +833,16 @@ namespace UI
         return type < typeNames.size() ? typeNames[type] : std::string();
     }
 
+    std::string GameAssets::AbilityName(u16 ability) const
+    {
+        return ability < abilityNames.size() ? abilityNames[ability] : std::string();
+    }
+
     // Where each part lives in the RomFS (docs/GAME-ASSETS.md).
     static const char *FontGarc = "a/0/2/5";       // FFNT fonts; entry 0 is the menu font
     static const char *MoveGarc = "a/0/1/1";       // one "WD" pack, one entry per move
     static const char *ItemIconGarc = "a/0/6/1";   // item icons (LZ11 BFLIM), entry = item ID - 1 for items 1-17
-    static const u32 TypeNamesFile = 112, MoveNamesFile = 118, MoveDescriptionsFile = 117;
+    static const u32 TypeNamesFile = 112, MoveNamesFile = 118, MoveDescriptionsFile = 117, AbilityNamesFile = 101, PlaceNamesFile = 72, SummaryMemoFile = 108, ClothesFile = 54, PhotoFile = 34;
     static const u32 BallCount = 17;
 
     struct IconSource
@@ -1104,6 +1109,15 @@ namespace UI
         return true;
     }
 
+    bool DescribesNames(const std::vector<std::string> &names, const std::vector<std::string> &lines)
+    {
+        if (names.empty() || lines.size() != names.size()) return false;
+        size_t a = 0, b = 0;
+        for (const std::string &n : names) a += n.size();
+        for (const std::string &l : lines) b += l.size();
+        return b > a * 2;
+    }
+
     void LoadGameAssets(const RomfsRead &read, u32 lang, GameAssets &out, std::vector<std::string> &log)
     {
         std::string error;
@@ -1218,6 +1232,57 @@ namespace UI
             std::string moveError;
             if (!ReadMessageFile(read, garc, MoveNamesFile, out.moveNames, moveError))
                 out.moveNames.clear();
+            std::string abilityError;
+            if (!ReadMessageFile(read, garc, AbilityNamesFile, out.abilityNames, abilityError))
+                out.abilityNames.clear();
+            // The descriptions are a file next to the names, as the moves' are (117 beside 118). Which side
+            // isn't in our notes, so it must prove itself: a line per ability, and sentences, not names.
+            out.abilityTexts.clear();
+            for (u32 dat : { AbilityNamesFile + 1, AbilityNamesFile - 1 })
+            {
+                std::vector<std::string> lines;
+                std::string ignored;
+                if (out.abilityNames.size() < 2 || !ReadMessageFile(read, garc, dat, lines, ignored)) continue;
+                if (!DescribesNames(out.abilityNames, lines)) continue;
+                out.abilityTexts.swap(lines);
+                status.push_back("ability descriptions: file " + std::to_string(dat));
+                break;
+            }
+            if (out.abilityTexts.empty()) status.push_back("ability descriptions: not found beside file " + std::to_string(AbilityNamesFile));
+            // The summary's memo: its lines 50 to 79 are the characteristics. English says "Characteristic: Loves
+            // to eat"; our row has that word already.
+            out.characteristics.clear();
+            {
+                static const char Word[] = "Characteristic: ";
+                std::vector<std::string> memo;
+                std::string ignored;
+                if (ReadMessageFile(read, garc, SummaryMemoFile, memo, ignored) && memo.size() >= 80)
+                    for (u32 i = 50; i < 80; i++)
+                        out.characteristics.push_back(memo[i].compare(0, sizeof(Word) - 1, Word) == 0 ? memo[i].substr(sizeof(Word) - 1) : memo[i]);
+                status.push_back("characteristics: " + std::to_string(out.characteristics.size()));
+            }
+            std::string placeError;
+            if (!ReadMessageFile(read, garc, PlaceNamesFile, out.placeNames, placeError))
+                out.placeNames.clear();
+            out.clothesTypes.clear();
+            {
+                std::vector<std::string> lines;
+                std::string ignored;
+                if (ReadMessageFile(read, garc, ClothesFile, lines, ignored) && lines.size() >= 8)
+                    out.clothesTypes.assign(lines.begin(), lines.begin() + 8);
+                status.push_back("clothes categories: " + std::to_string(out.clothesTypes.size()));
+            }
+            out.photoLines.clear();
+            {
+                std::vector<std::string> lines;
+                std::string ignored;
+                if (ReadMessageFile(read, garc, PhotoFile, lines, ignored) && lines.size() >= 8)
+                    out.photoLines.assign(lines.begin(), lines.begin() + 8);
+                status.push_back("photo screen: " + std::to_string(out.photoLines.size()));
+            }
+            status.push_back("place names: " + std::to_string(out.placeNames.size()) + (placeError.empty() ? "" : " (" + placeError + ")"));
+            status.push_back("abilities: " + std::to_string(out.abilityNames.size())
+                             + (abilityError.empty() ? "" : " (" + abilityError + ")"));
             std::string descriptionError;
             if (!ReadMessageFile(read, garc, MoveDescriptionsFile, out.moveDescriptions, descriptionError))
                 out.moveDescriptions.clear();

@@ -478,14 +478,15 @@ static void TestUnread(void)
     Idle(menu, snap, MoveLearnMenu::ShowUnreadFrames);
     CHECK(menu.Page() == LearnPage::Choose);
     menu.Update(snap, LearnKeys::A);
-    CHECK(menu.Page() == LearnPage::Confirm);
+    CHECK(menu.Page() == LearnPage::Confirm && menu.HintTooSoon());
     MoveLearnMenu late = menu;
     CHECK(menu.Update(snap, LearnKeys::A).action == MoveLearnAction(LearnSkipRow));
     snap.moveCount = count;                             // they come in while the check is up: back to the list
     CHECK(late.Update(snap, LearnKeys::A).action == nullptr && late.Page() == LearnPage::Choose);
     late.Update(snap, LearnKeys::A);
+    CHECK(late.HintTooSoon());
     Idle(late, snap, 40);
-    CHECK(late.Page() == LearnPage::Confirm);
+    CHECK(late.Page() == LearnPage::Confirm && !late.HintTooSoon());
 }
 
 // The robot's B08: the check's Yes row lies where move 4 was, so a double tap there forgot it unseen.

@@ -1,7 +1,14 @@
 #include "TaskStack.hpp"
 #include "Screens/Bag.hpp"
-#include "Screens/PartyMenu.hpp"
+#include "Screens/BagStyled.hpp"
+#include "Screens/BagRead.hpp"
+#include "Screens/ListDrag.hpp"
 #include "Screens/PromptTaps.hpp"
+#include "Screens/AnswerTap.hpp"
+#include "Screens/Dialogue.hpp"
+#include "Lang.hpp"
+#include "SpeciesData.hpp"
+#include "Screens/PartyMenu.hpp"
 #include "Cursor.hpp"
 
 #include <atomic>
@@ -27,10 +34,13 @@
 #include "Party.hpp"
 #include "Scene.hpp"
 #include "Screens/PartyScreen.hpp"
+#include "Screens/PressLead.hpp"
+#include "Settings.hpp"
 #include "UI/Assets.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/ScreenBuffer.hpp"
+#include "UI/StyleD.hpp"
 
 namespace OneScreen
 {
@@ -51,14 +61,11 @@ namespace OneScreen
     // Bag param: MyItem, the item the menu is about, tab, party column, menu.
     static const u32 ParamMyItem = 0x24, ParamItem = 0x4C, ParamTab = 0x54, ParamPartyList = 0x64;
     static const u32 ParamMenu = 0x80, ParamCommands = 0x84, ParamState = 0xEC;
-    static const u32 VtMyItem = 0x64F3C4, MyItemEnd = 0xE2C;
+    static const u32 VtMyItem = 0x64F3C4;   // its size and Z-Crystals pocket: Screens/BagRead.hpp
     // Party column (Bag CRO): cursor; menu (main image): entry count.
     static const u32 VtPartyList = 0x16D98, PartyListCursor = 0x1C6;
     static const u32 VtMenu = 0x6487C0, MenuCount = 0x158;
-    static const u32 MaxItems = 430, MaxCommands = 8;
-    // MyItem's Z-Crystals pocket (35 slots after the header): the game adds its tab only when it
-    // holds something.
-    static const u32 MyItemZPocket = 4 + 0xD68, ZPocketSlots = 35;
+    static const u32 MaxItems = BagMaxItems, MaxCommands = 8;
 
     static u32 Read32(u32 address)
     {
@@ -74,6 +81,26 @@ namespace OneScreen
         return v;
     }
 
+    // One check of a range (both ends: 2 system calls) and one copy, for ReadBagPocket. Only for
+    // ranges of at most a page (MyItem 0xE2C bytes, the pointer array 1720), which then lie on at
+    // most two pages, both checked. Plugin thread only, as ReadBagGame.
+    static bool CopyGame(u32 address, void *out, u32 size)
+    {
+        if (size == 0 || size > 0x1000 || address == 0 || !Process::CheckAddress(address, MEMPERM_READ)
+            || !Process::CheckAddress(address + size - 1, MEMPERM_READ))
+            return false;
+        std::memcpy(out, reinterpret_cast<const void *>((uintptr_t)address), size);
+        return true;
+    }
+
+    static BagMemory GameMemory(void)
+    {
+        BagMemory mem;
+        mem.read32 = Read32;
+        mem.copy = CopyGame;
+        return mem;
+    }
+
     // The Bag CRO's load address, for the module-relative vtables.
     static u32 BagModule(u32 vtable)
     {
@@ -86,6 +113,14 @@ namespace OneScreen
         }
         return s_module;
     }
+
+    // The copies ReadBagGame decodes the pocket from; SwitchTab's BagPocketRows uses its slot room too
+    // (plugin thread only, one after the other). 5.3 KB: not on the plugin thread's stack.
+    static BagPocketCopy s_copy;
+    // Where each pocket lies in the Bag's MyItem (Party.cpp's ReadBag, BagRead.hpp BagPocketsFor),
+    // read again only when the Bag's MyItem isn't the one it was read for.
+    static BagPockets s_pockets;
+    static u32 s_pocketsFor = 0;
 
     BagGame ReadBagGame(u32 sceneManager)
     {
@@ -123,35 +158,27 @@ namespace OneScreen
         g.tab = Read8(param + ParamTab);
         if (g.tab >= BagTabCount)
             g.tab = -1;
-        g.tabs = BagTabCount - 1;
-        if (g.tab == BagTabZCrystals)
-            g.tabs = BagTabCount;
-        else
-            for (u32 i = 0; i < ZPocketSlots; i++)
-                if (DecodeBagSlot(Read32(myItem + MyItemZPocket + i * 4)).item != 0)
-                {
-                    g.tabs = BagTabCount;
-                    break;
-                }
         g.item = (u16)Read32(param + ParamItem);
 
+        // The open pocket and the Z-Crystals pocket (whose tab the game adds only when it holds
+        // something): MyItem and the pointer array copied once each (Screens/BagRead.hpp), not one
+        // system call per word (up to ~900 a frame with a full pocket).
         const u32 items = Read32(frame + FrameItems);
         u32 count = Read32(frame + FrameItemCount);
         if (count > MaxItems)
             count = 0;
-        g.items.reserve(count);
-        for (u32 i = 0; i < count && items != 0; i++)
+        bool zCrystals = false;
+        u32 lowest = 0, highest = 0;
+        ReadBagPocket(myItem, items, count, g.tab != BagTabZCrystals, GameMemory(), s_copy, zCrystals, g.items, &lowest, &highest);
+        g.tabs = g.tab == BagTabZCrystals || zCrystals ? BagTabCount : BagTabCount - 1;
+        // Stars Deluxe: which pocket the list is (BagTurn tells the new pocket's list from the game
+        // still building it). ReadBag is ~10 reads: once per MyItem (again each frame while it fails).
+        if (s_pocketsFor != myItem || !s_pockets.valid)
         {
-            const u32 slot = Read32(items + i * 4);
-            if (slot < myItem + 4 || slot >= myItem + MyItemEnd)
-                break;
-            const BagSlot s = DecodeBagSlot(Read32(slot));
-            BagItem item;
-            item.id = s.item;
-            item.count = s.count;
-            item.isNew = s.isNew;
-            g.items.push_back(item);
+            s_pocketsFor = myItem;
+            s_pockets = BagPocketsFor(ReadBag(), myItem);
         }
+        g.listPocket = BagListPocket(lowest, highest, g.items.size(), s_pockets);
 
         const u32 list = Read32(scene + SceneList);
         if (list != 0)
@@ -190,7 +217,9 @@ namespace OneScreen
     // --- Shared with the OSD callback (game thread) ---
     // Handover without a lock: the plugin thread writes s_view only while
     // the callback has drawn the latest version, then bumps s_viewVersion;
-    // the callback reads s_view only while the versions differ.
+    // the callback reads s_view only while the versions differ. Alola Edge and Honeycomb also draw
+    // while something moves, so both sides hold s_viewLock around s_view (the callback only tries).
+    static Mutex s_viewLock;
     static BagView       s_view;
     static volatile u32  s_viewVersion = 0; // bumped whenever s_view changes
     static volatile u32  s_drawnVersion = 0;
@@ -229,6 +258,18 @@ namespace OneScreen
     static int  s_prevTab = -1;
     static int  s_cursor = 0, s_top = 0;
     static int  s_wantTab = -1;
+    static u32  s_noTabs = 0;               // pockets the game doesn't have (yet), one bit each: found out by trying, per opening
+    static bool s_tabByKey = false;
+    // Stars Deluxe: the pocket change under way (BagList.hpp BagTurn): what shows until the game has
+    // listed the new pocket, and a Left / Right held meanwhile.
+    static BagTurn s_turn;
+    // Tabs whose game list came out as BagPocketRows says (logged once), and those where it didn't (not
+    // shown early again: the old rows leave instead). For the plugin's run: how the game lists a pocket
+    // doesn't change.
+    static u32  s_rowsSeen = 0, s_rowsBad = 0;
+    // Where the game had its cursor in each pocket (it keeps one per pocket), this opening; -1 unknown.
+    static int  s_tabIndex[BagTabCount] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+    static bool s_slideIn = false;          // predicted rows went up: their list slides in
     static int  s_menuCursor = 0;
     static u32  s_menuSignature = 0;
     static int  s_pickCursor = 0;
@@ -267,6 +308,18 @@ namespace OneScreen
     static PartyState s_pickBefore;
     static bool s_sellCounter = false;   // aside for the sell counter, drawn in HD
     static u32  s_busyFrames = 0;
+
+    // Alola Edge / Honeycomb (Screens/BagStyled.hpp).
+    static PartyLook s_look = PartyLook::Current;
+    static bool Styled(void) { return s_look != PartyLook::Current; }
+    static int  ListRows(void) { return Styled() ? BagStyledRows : BagListRows; }
+    static std::string s_say;           // the status line's words there
+    static bool s_sayOk = false;
+    static int  s_turnDir = 1;          // the last pocket change: 1 to the right
+    // Their motion, osGetTime; 0: not running. Under s_viewLock.
+    struct Times { u64 enter = 0, cursor = 0, menu = 0, pick = 0, out = 0, in = 0, asked = 0, hp = 0, say = 0, card = 0; };
+    static Times s_times;
+    static int  s_cursorFrom = -1, s_menuFrom = -1, s_pickFrom = -1, s_hpFrom[6] = {}, s_dirShown = 1;
 
     // --- Pocket icons and descriptions (loaded once, in a Task) ---
 
@@ -381,7 +434,7 @@ namespace OneScreen
         if (it != s_descriptions.end())
             return it->second;
         if (item == LinkCableItem)
-            return s_descriptions.emplace(item, LinkCableDescription()).first->second;
+            return s_descriptions.emplace(item, BagJoinLines(LinkCableDescription())).first->second;     // its \n are the game box's
         const BagAssets *assets = Assets();
         std::string text;
         if (assets != nullptr && s_romfs != 0)
@@ -483,9 +536,12 @@ namespace OneScreen
     static const std::string &Name(u16 item)
     {
         auto it = s_names.find(item);
-        if (it == s_names.end())
-            it = s_names.emplace(item, ItemName(item)).first;
-        return it->second;
+        if (it != s_names.end())
+            return it->second;
+        // Not kept while the game's names aren't loaded: it showed as "#123" for the whole session.
+        static const std::string none;
+        const std::string name = ItemName(item);
+        return name.empty() ? none : s_names.emplace(item, name).first->second;
     }
 
     static std::string NameOr(u16 item)
@@ -522,6 +578,8 @@ namespace OneScreen
                 m.pokerus = mon.pokerus;
                 ApplyMarksTest(m.status, m.pokerus);
                 m.egg = mon.isEgg;
+                m.gender = mon.gender;
+                if (!mon.isEgg) SpeciesTypes(mon.species, mon.altForm, m.types);
                 m.icon = UI::Icons::Index(mon.species, mon.altForm, mon.gender < 2 ? mon.gender : 0, mon.isEgg);
                 if (mon.heldItem != 0)
                     m.held = NameOr(mon.heldItem);
@@ -540,9 +598,12 @@ namespace OneScreen
         return 0;
     }
 
-    static void SetStatus(const std::string &text, u32 frames = StatusFrames)
+    // `say`: the same for Alola Edge / Honeycomb, in the player's language; `ok`: it worked.
+    static void SetStatus(const std::string &text, const std::string &say, bool ok, u32 frames = StatusFrames)
     {
         s_status = text;
+        s_say = say;
+        s_sayOk = ok;
         s_statusUntil = s_frames + frames;
     }
 
@@ -595,14 +656,19 @@ namespace OneScreen
                                         FlowName(s_flow.command), item.c_str(), s_flow.item, s_flow.countBefore,
                                         countAfter));
             const std::string text = BagResultText(BaseResult(countAfter));
+            bool ok = false;
+            const std::string say = BagResultSay(BaseResult(countAfter), ok);
             if (!text.empty())
-                SetStatus(text);
+                SetStatus(text, say, ok);
             return;
         }
         const Pk7 &a = s_flow.before.slots[slot].mon, &b = s_partyState.slots[slot].mon;
         BagResult r = BaseResult(countAfter);
         r.picked = true;
-        r.mon = MonName(b);
+        // An Egg is "Egg", as in the Party and the Summary: an Egg can carry its Pokémon's name, which the
+        // message must not tell. The log keeps the name the game has.
+        const std::string nickname = MonName(b);
+        r.mon = b.isEgg ? std::string(TR("mon.egg", "Egg", "Name shown for an Egg. Max 10")) : nickname;
         r.hpBefore = a.hp;
         r.hpAfter = b.hp;
         r.maxHp = b.maxHp;
@@ -630,18 +696,44 @@ namespace OneScreen
         r.holdsItem = b.heldItem == s_flow.item;
         log.push_back(Utils::Format("bag: result %s %s(%u) on slot %d %s: count %d -> %d, hp %u/%u -> %u/%u, held %s -> %s, "
                                     "level %u -> %u, moves %s -> %s, pp %d -> %d",
-                                    FlowName(s_flow.command), item.c_str(), s_flow.item, slot + 1, r.mon.c_str(),
+                                    FlowName(s_flow.command), item.c_str(), s_flow.item, slot + 1, nickname.c_str(),
                                     s_flow.countBefore, countAfter, a.hp, a.maxHp, b.hp, b.maxHp,
                                     r.heldBefore.empty() ? "-" : r.heldBefore.c_str(),
                                     r.heldAfter.empty() ? "-" : r.heldAfter.c_str(), a.level, b.level, movesA.c_str(),
                                     movesB.c_str(), r.ppBefore, r.ppAfter));
-        SetStatus(BagResultText(r));
+        bool ok = false;
+        const std::string say = BagResultSay(r, ok);
+        SetStatus(BagResultText(r), say, ok);
     }
 
     // --- OSD callback ---
 
     static UI::Layer s_layer;
     static const char *const Owner = "bag";    // of the shared screen buffer
+
+    static float Since(u64 ms, u64 now) { return ms != 0 && now >= ms ? (float)(now - ms) / 1000.f : 100.f; }
+    static BagClock StyledClock(u64 now)
+    {
+        BagClock c;
+        c.rest = MenuRestNow();
+        c.still = UI::StyleD::CurrentMotion() != UI::Entrance::Motion::Full;
+        c.shown = Since(s_times.enter, now);
+        c.cursor.t = Pressed(Since(s_times.cursor, now));
+        c.cursor.from = s_cursorFrom;
+        c.menu.t = Pressed(Since(s_times.menu, now));
+        c.menu.from = s_menuFrom;
+        c.pick.t = Pressed(Since(s_times.pick, now));
+        c.pick.from = s_pickFrom;
+        c.out = Since(s_times.out, now);
+        c.in = Since(s_times.in, now);
+        c.dir = s_dirShown;
+        c.asked = Pressed(Since(s_times.asked, now));
+        c.hp = Since(s_times.hp, now);
+        std::copy(s_hpFrom, s_hpFrom + 6, c.hpFrom);
+        c.say = Since(s_times.say, now);
+        c.card = Since(s_times.card, now);
+        return c;
+    }
 
     static bool BagOnScreen(const Screen &screen)
     {
@@ -670,13 +762,28 @@ namespace OneScreen
                 return false;
             redraw = true;
         }
-        if (redraw)
+        static bool s_moving = false;       // the last drawing wasn't at rest
+        // No `redraw` lost: the versions still differ, or `fresh` is kept, until it could be drawn.
+        static bool s_missed = false;
+        redraw = redraw || s_missed;
+        s_missed = redraw;
+        if (s_viewLock.TryLock() == 0)
         {
-            __sync_synchronize();
-            UI::Canvas canvas = s_layer.Begin();
-            DrawBag(canvas, s_view);
-            __sync_synchronize();
-            s_drawnVersion = version;
+            const bool styled = s_view.look != PartyLook::Current;
+            const BagClock clock = styled ? StyledClock(osGetTime()) : BagClock();
+            const bool moving = styled && BagStyledMoving(s_view.look, clock);
+            if (redraw || moving || (styled && s_moving))
+            {
+                __sync_synchronize();
+                UI::Canvas canvas = s_layer.Begin();
+                if (styled) DrawBagStyled(canvas, s_view, clock);
+                else DrawBag(canvas, s_view);
+                __sync_synchronize();
+                s_drawnVersion = version;
+                s_moving = moving;
+                s_missed = false;
+            }
+            s_viewLock.Unlock();
         }
         return s_layer.Present(fb);
     }
@@ -695,7 +802,8 @@ namespace OneScreen
         for (size_t i = 0; i < a.size(); i++)
             if (a[i].name != b[i].name || a[i].level != b[i].level || a[i].hp != b[i].hp || a[i].maxHp != b[i].maxHp
                 || a[i].held != b[i].held || a[i].egg != b[i].egg || a[i].iconReady != b[i].iconReady || a[i].able != b[i].able
-                || a[i].showLevel != b[i].showLevel || a[i].status != b[i].status)
+                || a[i].showLevel != b[i].showLevel || a[i].status != b[i].status || a[i].icon != b[i].icon
+                || a[i].gender != b[i].gender || a[i].types[0] != b[i].types[0])
                 return false;
         return true;
     }
@@ -716,6 +824,110 @@ namespace OneScreen
     static u32 s_menuClosingUntil = 0;
     static void MenuClosing(void) { s_menuClosingUntil = s_frames + 60; }
 
+    // --- Alola Edge / Honeycomb: what only they show ---
+
+    // Amounts and money without signs or leading zeros, grouped as every other number of ours
+    // (Lang::Thousands): "x012" -> "12", "$1,800" -> "1,800", French "9 990 000" -> "9 990 000".
+    static std::string Digits(const std::string &text)
+    {
+        std::string digits;
+        for (char c : text)
+            if (c >= '0' && c <= '9') digits += c;
+        while (digits.size() > 1 && digits[0] == '0') digits.erase(0, 1);
+        return Lang::Regroup(digits);
+    }
+
+    static BagAsk PickAsk(void)
+    {
+        if (s_flow.active && s_flow.command == BagCommand::Give) return BagAsk::Give;
+        return BagItemKindOf(s_flow.active ? s_flow.item : s_game.item) == BagItemKind::Tm ? BagAsk::Teach : BagAsk::Use;
+    }
+
+    static void StyledFields(BagView &v)
+    {
+        const BagView &o = s_view;
+        v.look = s_look;
+        // From the choice until the game is back: the party keeps the cursor while the item works.
+        const bool between = s_game.mode == BagMode::Busy || s_game.mode == BagMode::Message || s_levelCard;
+        if (v.mode == BagMode::Menu && !s_sellCounter && !s_levelCard)
+            v.ask = !s_game.YesNo() ? BagAsk::Do : s_flow.active && s_flow.command == BagCommand::Give ? BagAsk::Switch : BagAsk::YesNo;
+        else if (v.mode == BagMode::Pick || (s_flow.active && s_flow.slot >= 0 && between))
+            v.ask = PickAsk();
+        v.working = s_flow.active && between;
+        if (v.ask == o.ask && v.mode != BagMode::Pick && v.working && o.party.size() == v.party.size())
+            for (size_t i = 0; i < v.party.size(); i++)
+            {
+                v.party[i].able = o.party[i].able;
+                v.party[i].showLevel = o.party[i].showLevel;
+            }
+        if (s_frames < s_statusUntil)
+        {
+            v.say = s_say;
+            v.sayOk = s_sayOk;
+        }
+        if (s_sellCounter)
+        {
+            v.sell.on = true;
+            if (SellCounterText(v.sell.question, v.sell.amount, v.sell.total))
+            {
+                v.sell.amount = Digits(v.sell.amount);
+                v.sell.total = Digits(v.sell.total);
+            }
+            else
+            {
+                v.sell.question.clear(); v.sell.amount.clear(); v.sell.total.clear();
+                SellMessage(v.sell.line1, v.sell.line2);
+                FieldChoices(v.sell.choices, v.sell.cursor);
+                // Between two of the game's messages: the last one stays.
+                if (v.sell.line1.empty() && v.sell.choices.empty() && o.sell.on) v.sell = o.sell;
+            }
+        }
+        v.drawn = UI::Design::FontEpoch() * 31u + (UI::GetGameAssets() != nullptr ? 7u : 0u) + (u32)UI::StyleD::CurrentMotion();
+    }
+
+    // What changed from `o` to `v` starts its motion. Under s_viewLock.
+    static void StartMotion(const BagView &o, const BagView &v)
+    {
+        if (v.look == PartyLook::Current) return;
+        const u64 now = osGetTime();
+        const auto picks = [](const BagView &b) { return b.ask == BagAsk::Use || b.ask == BagAsk::Give || b.ask == BagAsk::Teach; };
+        const auto asks = [](const BagView &b) { return b.mode == BagMode::Menu && !b.commands.empty(); };
+        if (v.turning && !o.turning)
+        {
+            s_times.out = now;
+            s_times.in = 0;
+            s_dirShown = s_turnDir;
+        }
+        else if (!v.turning && (o.turning || s_slideIn))
+        {
+            s_times.in = now;
+            s_times.out = 0;
+            s_dirShown = s_turnDir;
+        }
+        // A cursor glides only within the same list.
+        if (v.turning || o.turning || o.tab != v.tab || o.items.size() != v.items.size()) s_times.cursor = 0;
+        else if (o.cursor != v.cursor) { s_times.cursor = now; s_cursorFrom = o.cursor; }
+        if (asks(v) && (!asks(o) || o.commands != v.commands)) { s_times.asked = now; s_times.menu = 0; }
+        else if (asks(v) && o.menuCursor != v.menuCursor) { s_times.menu = now; s_menuFrom = o.menuCursor; }
+        if (!picks(v) || !picks(o)) s_times.pick = 0;
+        else if (o.partyCursor != v.partyCursor) { s_times.pick = now; s_pickFrom = o.partyCursor; }
+        bool same = o.party.size() == v.party.size(), hp = false;
+        for (size_t i = 0; same && i < v.party.size() && i < 6; i++)
+        {
+            same = o.party[i].name == v.party[i].name && o.party[i].maxHp == v.party[i].maxHp;
+            hp = hp || o.party[i].hp != v.party[i].hp;
+        }
+        if (!same) s_times.hp = 0;
+        else if (hp)
+        {
+            s_times.hp = now;
+            for (size_t i = 0; i < v.party.size() && i < 6; i++) s_hpFrom[i] = o.party[i].hp;
+        }
+        if (v.say != o.say) s_times.say = v.say.empty() ? 0 : now;
+        if ((v.card.on && !o.card.on) || (v.sell.on && !o.sell.on)) s_times.card = now;
+    }
+
+    static BagExtra s_extra;                // decided again each time the Bag comes up
     static void Publish(void)
     {
         BagView v;
@@ -724,37 +936,38 @@ namespace OneScreen
             s_menuClosingUntil = 0;
         else if (!s_game.YesNo())
             v.mode = BagMode::List;
-        v.tab = s_game.tab;
         v.tabs = s_game.tabs;
-        v.wantTab = s_driver.Goal() == BagGoal::Tab ? s_wantTab : -1;
-        v.items = s_game.items;
-        for (const BagItem &i : s_game.items)
+        // A pocket change: its tab at once, and rows (BagTurn) until the game has listed it. The rows'
+        // pocket is the one they are of, not the game's tab: that turns some time after the press, and
+        // the new rows showed with the old pocket's amounts, colour and card line (frame by frame on
+        // the device: "Oran Berry / TMs", no amounts) or the other way round ("x1" on Key Items).
+        const bool turning = s_turn.Active();
+        BagShowPocket(s_turn, s_game, s_cursor, s_top, s_prevTab, v);
+        for (const BagItem &i : v.items)
             v.names.push_back(Name(i.id));
         // Icons for the rows on screen (one more loaded each frame until they are all in).
-        LoadOneIcon(v.items, s_top, BagListRows);
-        for (int i = s_top; i < s_top + BagListRows && i < (int)v.items.size(); i++)
+        LoadOneIcon(v.items, v.top, ListRows());
+        for (int i = v.top; i < v.top + ListRows() && i < (int)v.items.size(); i++)
             v.items[i].icon = IconFor(v.items[i].id);
-        v.cursor = s_cursor;
-        v.top = s_top;
         v.commands = s_game.commands;
         v.menuCursor = s_menuCursor;
         if (s_game.YesNo())
-            v.menuTitle = s_flow.active && s_flow.command == BagCommand::Give ? "Would you like to switch the two items?"
-                                                                             : NameOr(s_game.item) + ": Yes or No?";
+            v.menuTitle = s_flow.active && s_flow.command == BagCommand::Give ? TR("bag.ask.switch", "Would you like to switch the two items?", "Bag question, Yes / No: the Pokémon already holds something. Max 46")
+                                                                             : Lang::Fill(TR("bag.ask.yes_no", "{item}: Yes or No?", "Bag question whose text is on the game's own screen; {item} an item. Max 34"), { { "item", NameOr(s_game.item) } });
         else if (v.mode == BagMode::Menu)
-            v.menuTitle = "What do you want to do with the " + NameOr(s_game.item) + "?";
+            v.menuTitle = Lang::Fill(TR("bag.ask.what_with", "What do you want to do with the {item}?", "Question over the item menu; {item} an item. Max 50"), { { "item", NameOr(s_game.item) } });
         if (v.mode == BagMode::Pick)
             v.pickQuestion = s_flow.active && s_flow.command == BagCommand::Give
-                             ? "Which Pokémon do you want to give it to?" : BagPickQuestion(s_game.item);
+                             ? TR("bag.pick.give", "Which Pokémon do you want to give it to?", "Bag question while a Pokémon is picked. Max 50") : BagPickQuestion(s_game.item);
         v.assets = Assets();
-        if (v.assets != nullptr && s_cursor >= 0 && s_cursor < (int)s_game.items.size())
-            v.description = Description(s_game.items[s_cursor].id);
+        if (v.assets != nullptr && !v.turning && v.cursor >= 0 && v.cursor < (int)v.items.size())
+            v.description = Description(v.items[v.cursor].id);
         v.party = s_party;
         // Picking: the game's Able / Unable per Pokémon (only for items it checks).
         if (v.mode == BagMode::Pick)
             for (size_t i = 0; i < v.party.size() && i < 6; i++)
             {
-                BagAbleLabel((int)i, v.party[i].able);
+                BagAbleLabel((int)i, v.party[i].able, Styled());
                 v.party[i].showLevel = v.party[i].able.empty() && BagItemKindOf(s_game.item) == BagItemKind::RareCandy;
             }
         {
@@ -766,28 +979,46 @@ namespace OneScreen
             for (size_t i = 0; i < v.party.size() && i < 6; i++) v.party[i].iconReady = ready[i];
         }
         v.partyCursor = s_pickCursor;
-        v.busy = s_driver.Busy() || s_game.mode == BagMode::Message || s_game.mode == BagMode::Busy;
+        v.busy = s_driver.Busy() || turning || s_game.mode == BagMode::Message || s_game.mode == BagMode::Busy;
+        {
+            // A walk to a far row that takes longer than about 0.5 s: the chosen row pulses (a quarter second each half)
+            // until it opens or B stops it, so the wait shows where it goes.
+            static const u32 WalkShowFrames = 30, PulseFrames = 15;
+            static u32 s_walkFrom = 0;
+            if (!s_driver.Walking())
+                s_walkFrom = 0;
+            else if (s_walkFrom == 0)
+                s_walkFrom = s_frames;
+            const u32 walked = s_walkFrom != 0 ? s_frames - s_walkFrom : 0;
+            v.walkPulse = walked >= WalkShowFrames && (walked - WalkShowFrames) / PulseFrames % 2 == 0;
+        }
         if (s_levelCard)
             v.card = s_card;
         if (s_frames < s_statusUntil)
-            v.status = s_status;
+            v.status = Lang::Code() == "en" || s_say.empty() ? s_status : s_say;     // s_status is the English one, with more in it
         else if (s_driver.Busy())
             v.status = "...";
+        if (Styled())
+            StyledFields(v);
+        v.extra = Styled() && s_extra.Look(v.tab, v.tab >= 0 && v.items.empty(), (u32)(svcGetSystemTick() >> 4));
 
         const BagView &o = s_view;
         const bool same = o.mode == v.mode && o.tab == v.tab && o.tabs == v.tabs && o.wantTab == v.wantTab && SameItems(o.items, v.items)
                           && o.names == v.names && o.cursor == v.cursor && o.top == v.top && o.commands == v.commands
                           && o.menuCursor == v.menuCursor && o.menuTitle == v.menuTitle && o.pickQuestion == v.pickQuestion
                           && o.description == v.description && o.assets == v.assets && SameMons(o.party, v.party)
-                          && o.partyCursor == v.partyCursor && o.status == v.status && o.busy == v.busy
-                          && o.card == v.card;
+                          && o.partyCursor == v.partyCursor && o.status == v.status && o.busy == v.busy && o.walkPulse == v.walkPulse
+                          && o.card == v.card && o.look == v.look && o.ask == v.ask && o.turning == v.turning
+                          && o.working == v.working && o.say == v.say && o.sayOk == v.sayOk && o.sell == v.sell && o.extra == v.extra && o.drawn == v.drawn;
         // Not while the callback may still be drawing the last one: try
         // again next frame.
         if (same || s_drawnVersion != s_viewVersion)
             return;
-        __sync_synchronize();
+        s_viewLock.Lock();
+        StartMotion(s_view, v);
+        s_slideIn = false;
         s_view = v;
-        __sync_synchronize();
+        s_viewLock.Unlock();
         s_viewVersion = s_viewVersion + 1;
     }
 
@@ -819,7 +1050,7 @@ namespace OneScreen
         if (count == 0)
             return;
         s_cursor = BagMoveCursor(s_cursor, delta, count);
-        s_top = BagListTop(s_top, s_cursor, count);
+        s_top = BagListTop(s_top, s_cursor, count, ListRows());
         log.push_back(Utils::Format("bag: cursor %d %s", s_cursor, NameOr(s_game.items[s_cursor].id).c_str()));
     }
 
@@ -827,10 +1058,59 @@ namespace OneScreen
     {
         const int from = s_wantTab >= 0 ? s_wantTab : s_game.tab;
         const int tabs = s_game.tabs > 0 ? s_game.tabs : BagTabCount - 1;
-        const int to = ((from + delta) % tabs + tabs) % tabs;
+        int to = ((from + delta) % tabs + tabs) % tabs;
+        // L and R step over a pocket the game doesn't have: Rotom Powers early in the story, where L on the first pocket
+        // did nothing (found by our test robot, 23 Dec).
+        if (delta == 1 || delta == -1)
+            for (int i = 0; i < tabs && (s_noTabs >> to & 1) != 0; i++) to = ((to + delta) % tabs + tabs) % tabs;
+        if (to == from) return;
+        s_tabByKey = delta == 1 || delta == -1;
         s_wantTab = to;
+        s_turnDir = delta < 0 ? -1 : 1;
         s_driver.Tab(to);
-        log.push_back(std::string("bag: pocket -> ") + BagTabAt(to).name);
+        // The game's list is empty while it builds the new one (~0.4 s): until then the new pocket's
+        // rows from MyItem, also on its first visit (on the device every pocket listed as in MyItem the
+        // first time); corrected if the game's list comes out otherwise (CheckRows), and then not shown
+        // early again. Else (the Free Space, a slot in it, no MyItem) the rows shown now, which leave
+        // (BagView::turning) while the new pocket's name and icon show at once.
+        if (s_turn.Active())
+            s_turn.Begin(to, BagTabPocket(to), s_turn.Rows(), s_turn.RowsTab(), s_turn.Cursor(), s_turn.Top(), s_frames);
+        else
+            s_turn.Begin(to, BagTabPocket(to), s_game.items, s_game.tab, s_cursor, s_top, s_frames);
+        std::vector<BagItem> rows;
+        if (!(s_rowsBad >> to & 1) && BagPocketRows(to, s_pockets, GameMemory(), s_copy.slots, rows))
+        {
+            s_turn.Predict(rows, s_tabIndex[to], ListRows());
+            s_slideIn = true;
+        }
+        log.push_back(std::string("bag: pocket -> ") + BagTabAt(to).name + (s_turn.Predicted() ? Utils::Format(" (%u rows from MyItem)", (unsigned)rows.size()) : ""));
+    }
+
+    // The game's list for the new pocket is in (BagTurn::In; the HD Bag shows it from this frame on): did
+    // it come out as the rows SwitchTab showed from MyItem (BagPocketRows, as then: MyItem doesn't change
+    // during a pocket change)? Only a list with items says anything (an empty one may still be building).
+    static void CheckRows(std::vector<std::string> &log)
+    {
+        const int tab = s_game.tab;
+        if (tab < 0 || tab >= BagTabCount || s_game.items.empty() || (s_rowsBad >> tab & 1))
+            return;
+        std::vector<BagItem> rows;
+        if (!BagPocketRows(tab, s_pockets, GameMemory(), s_copy.slots, rows))
+            return;
+        if (BagSameRowItems(rows, s_game.items))
+        {
+            if (!(s_rowsSeen >> tab & 1))
+                log.push_back(std::string("bag: pocket ") + BagTabAt(tab).name + " lists as in MyItem");
+            s_rowsSeen |= 1u << tab;
+        }
+        else
+        {
+            s_rowsBad |= 1u << tab;
+            s_slideIn = true;       // the right rows come in, so the change is seen
+            log.push_back(Utils::Format("bag: pocket %s lists otherwise than MyItem (game %u items, MyItem %u): the rows from MyItem "
+                                        "corrected to the game's; from now on its old rows leave while it loads",
+                                        BagTabAt(tab).name, (unsigned)s_game.items.size(), (unsigned)rows.size()));
+        }
     }
 
     static void ChooseEntry(u32 sceneManager, std::vector<std::string> &log)
@@ -840,7 +1120,7 @@ namespace OneScreen
         const u8 command = s_game.commands[s_menuCursor];
         if (!BagEntryEnabled(s_game.commands, s_menuCursor))
         {
-            SetStatus(std::string(BagCommandLabel(command)) + ": use the bottom screen (L+R)", 180);
+            SetStatus(std::string(BagCommandLabel(command)) + ": use the bottom screen (L+R)", BagUnreadSay(command), false, 180);
             log.push_back(std::string("bag: ") + BagCommandLabel(command) + " is not native");
             return;
         }
@@ -869,43 +1149,209 @@ namespace OneScreen
     // pocket opened nothing on the Thor (its steps run longer than the Mac's).
     static u32 s_pressedDuringFollow = 0;
 
+    // Stars Deluxe: B or Back while the driver walks the game's cursor to a far row (Open, BagDriver::Walking) stops the
+    // walk there. On the device a row at the far end of a pocket of 100 TMs took 25 s, B did nothing meanwhile and the item
+    // menu opened anyway. Now nothing opens, the HD cursor goes to where the game's cursor is, and the B is used
+    // up: the next one closes the Bag. A press under way still lands; WalkStopped then follows the game's cursor until it
+    // has settled.
+    static const u32 WalkSettleFrames = 12;
+    static int s_walkIndex = -1;            // the game's cursor last taken
+    static u32 s_walkUntil = 0;             // until then the HD cursor takes the game's; 0 not after a stopped walk
+    static bool StopWalk(std::vector<std::string> &log)
+    {
+        if (!s_driver.StopWalk(log))
+            return false;
+        const int n = (int)s_game.items.size(), at = s_game.Index();
+        if (at >= 0 && at < n)
+            s_cursor = at;
+        s_top = BagListTop(s_top, s_cursor, n, ListRows());
+        s_walkIndex = s_cursor;
+        s_walkUntil = s_frames + WalkSettleFrames;
+        return true;
+    }
+    // Once a frame (FollowGame): after a stopped walk, the game's cursor where the last press took it.
+    static void WalkStopped(bool actionRunning, std::vector<std::string> &log)
+    {
+        if (s_walkUntil == 0)
+            return;
+        if (actionRunning)
+            s_walkUntil = s_frames + WalkSettleFrames;
+        const int n = (int)s_game.items.size(), at = s_game.Index();
+        if (s_game.mode == BagMode::List && at >= 0 && at < n && at != s_walkIndex)
+        {
+            s_walkIndex = s_cursor = at;
+            s_top = BagListTop(s_top, s_cursor, n, ListRows());
+            log.push_back(Utils::Format("bag: cursor %d, where the stopped walk left the game's", s_cursor));
+        }
+        if (s_frames >= s_walkUntil)
+            s_walkUntil = 0;
+    }
+
+    // Stars Deluxe: B while Open's row tap runs and the item menu comes up (BagDriver::Opening, the last ~10 frames of a walk)
+    // was lost, and the menu opened anyway. It is kept: once the menu is read, the game's B closes it again (one press,
+    // BagDriver::Cancel once), nothing else happens and the HD cursor stays on the row. Dropped if the menu isn't read within
+    // LateBFrames or the game shows anything else, so it never lands late on another screen.
+    static const u32 LateBFrames = 60;
+    static u32 s_lateBUntil = 0;            // kept until then; 0 none
+    static bool LateBWaiting(void) { return s_lateBUntil != 0 && s_frames < s_lateBUntil; }
+    static void LateB(std::vector<std::string> &log)
+    {
+        if (s_lateBUntil != 0)
+            return;
+        s_lateBUntil = s_frames + LateBFrames;
+        log.push_back("bag: B while the item menu opens, kept: the menu closes again once it is read");
+    }
+    // HandleInput with the driver idle: true while the kept B waits for the menu's entries (nothing else is taken meanwhile)
+    // and when it is sent.
+    static bool LateBStep(std::vector<std::string> &log)
+    {
+        if (s_lateBUntil == 0)
+            return false;
+        const bool elsewhere = (s_game.mode != BagMode::Menu && s_game.mode != BagMode::Busy) || s_game.YesNo();
+        if (!LateBWaiting() || elsewhere)
+        {
+            s_lateBUntil = 0;
+            log.push_back(std::string("bag: the B kept for the item menu dropped: ") + (elsewhere ? "no item menu" : "it didn't come in time"));
+            return false;
+        }
+        if (s_game.mode != BagMode::Menu || s_game.commands.empty())
+            return true;
+        s_lateBUntil = 0;
+        log.push_back("bag: the kept B closes the item menu");
+        s_flow.active = false;
+        MenuClosing();
+        s_driver.Cancel(true);
+        return true;
+    }
+
     // Taps on the HD Bag (phones, Mac; host flag 8). The list: a tap picks the row, a tap on the
     // row already picked opens it (as A); the pocket tab's halves turn the pocket (as L / R).
     // The item menu and the party plates (using an item): a tap chooses (as A). Touch is hidden
     // from the game while in the Bag (its own Bag is under ours).
     static bool s_takesTaps = false;
     bool BagTakesTaps(void) { return s_takesTaps; }
-    static BagHit TappedHit(void)
+    static BagHit HitAt(float fx, float fy)
     {
-        static bool s_was = false;
+        if (Styled())
+            // Only what the drawing shows and the game waits for.
+            return s_view.look == s_look && (s_view.mode == s_game.mode || s_view.card.on || s_view.sell.on)
+                   ? BagStyledHitTest(s_view, (int)fx, (int)fy) : BagHit();
+        return BagHitTest((int)fx, (int)fy, s_game.mode, (int)s_game.commands.size(),
+                          s_party.empty() ? 6 : (int)s_party.size(), s_game.tabs > 0 ? s_game.tabs : BagTabCount - 1);
+    }
+    // A finger on the Bag: its tap counts when it is lifted, a drag scrolls the list and chooses nothing
+    // (ListDrag.hpp). Read every frame, also while the action layer scrolls the game's list after ours.
+    static ListDrag s_drag;
+    static BagHit s_tap;                    // for HandleInput
+    // The second tap of a double tap is not for what the first one opened: Use, twice, was Use and then the Pokémon that came up
+    // under the finger, and the Potion was gone.
+    static TapGuard s_guard;
+    static bool s_late = false;             // the finger that is down landed too soon for this
+    static u32 s_askedDown = 0;             // what was asked when it landed: if the game asks something else before it is lifted, the
+                                            // tap was for the old question (Use, and the second tap lifted on the Yes that came up)
+    static void FollowFinger(bool take, std::vector<std::string> &log)
+    {
         u32 tx = 0, ty = 0;
         const bool touching = CaptureRealTouch(tx, ty);
-        const bool began = touching && !s_was;
-        s_was = touching;
-        // The second tap of a double tap is not for what the first one opened: Use, twice, was Use and then the Pokémon that came up
-        // under the finger, and the Potion was gone.
-        static TapGuard s_guard;
+        float fx, fy;
+        TouchToLayer(tx, ty, fx, fy);
+        const u32 list = (u32)s_game.mode | (u32)(s_game.tab + 1) << 4 | (u32)(s_wantTab + 1) << 8 | (u32)s_game.items.size() << 12;
+        const ListDrag::Touch t = s_drag.Step(take && s_takesTaps && !InputModalBlocks(), touching, fx, fy, list, (u32)s_cursor | (u32)s_top << 16);
         u32 asked = (u32)s_game.mode + 1;
         if (s_game.mode == BagMode::Menu)
             for (u8 c : s_game.commands) asked = asked * 31 + c + 1;
-        if (!s_takesTaps) s_guard.Forget();
-        const bool settled = s_guard.Settled(asked, (u32)osGetTime());
-        if (!began || !settled || !s_takesTaps)
-            return BagHit();
+        if (!take)
+        {
+            s_tap = BagHit();
+            s_guard.Forget();
+        }
+        const bool settled = take && s_guard.Settled(asked, (u32)osGetTime());
+        if (t.began)
+        {
+            s_tap = BagHit();
+            s_late = !settled;
+            s_askedDown = asked;
+            const BagHit::Kind on = s_game.mode == BagMode::List ? HitAt(fx, fy).kind : BagHit::Menu;
+            if (on == BagHit::None || on == BagHit::Row) s_drag.Rows(Styled() ? BagStyledPitch() : (float)UI::Theme::RowPitch);
+        }
+        if (t.rows != 0 && (s_driver.Busy() || s_turn.Active() || !DragList(s_top, s_cursor, t.rows, (int)s_game.items.size(), ListRows())))
+            s_drag.AtEnd();
+        if (!t.tap || s_late || asked != s_askedDown || (s_driver.Busy() && !s_driver.Walking()) || s_turn.Active())
+            return;
+        s_tap = HitAt(t.x, t.y);
+        if (s_driver.Walking() && s_tap.kind != BagHit::PromptB)
+            s_tap = BagHit();       // only Back, to stop the walk (HandleInput)
+        if (s_tap.kind == BagHit::None)
+            return;
+        log.push_back(Utils::Format("bag: tap kind %d index %d", (int)s_tap.kind, s_tap.index));
+        if (!t.sure && s_tap.kind != BagHit::Row && s_tap.kind != BagHit::PromptB) s_tap = BagHit();
+        if (s_tap.kind != BagHit::Row)
+            return;
+        // The row under the finger now: the list can move before HandleInput's turn.
+        const int idx = s_top + s_tap.index;
+        s_tap = BagHit();
+        if (idx >= (int)s_game.items.size()) return;
+        if (idx != s_cursor) MoveCursor(idx - s_cursor, log);
+        else if (t.sure) s_tap.kind = BagHit::PromptA;
+    }
+
+    // The level-up and sell cards: the game has the buttons, so a tap becomes its keys. An answer
+    // moves the game's cursor there first and is confirmed only once it stands on it (AnswerTap).
+    static void CardTaps(bool card, std::vector<std::string> &log)
+    {
+        static AnswerTap s_answer;
+        static std::string s_asked;         // the question the tap was for
+        static u32 s_wait = 0;
+        static bool s_was = false;
+        u32 tx = 0, ty = 0;
+        const bool touching = CaptureRealTouch(tx, ty), began = touching && !s_was && s_takesTaps;
+        s_was = touching;
         float fx, fy;
         TouchToLayer(tx, ty, fx, fy);
-        return BagHitTest((int)fx, (int)fy, s_game.mode, (int)s_game.commands.size(),
-                          s_party.empty() ? 6 : (int)s_party.size(), s_game.tabs > 0 ? s_game.tabs : BagTabCount - 1);
+        const BagHit hit = card && began ? HitAt(fx, fy) : BagHit();
+        static TapGuard s_cardGuard;        // the A that takes the amount must not say Yes to the price
+        if (!card) { s_answer.Cancel(); s_wait = 0; s_cardGuard.Forget(); return; }
+        u32 step = s_view.card.on ? 1 : s_view.sell.amount.empty() ? 2 : 3;
+        for (const std::string &l : s_view.card.on ? s_view.card.choices : s_view.sell.choices) step = TapGuard::Of(l, step);
+        const bool settled = s_cardGuard.Settled(step, (u32)osGetTime());
+        if (s_answer.Active())
+        {
+            std::vector<std::string> labels;
+            int cursor = -1;
+            std::string asked;
+            if (FieldChoices(labels, cursor))
+                for (const std::string &l : labels) asked += l + "\n";
+            PressAnswer(s_answer.Step(!asked.empty() && asked == s_asked, cursor, (int)labels.size()));
+            return;
+        }
+        if (s_wait > 0) { s_wait--; return; }
+        if (hit.kind == BagHit::None || !settled)
+            return;
+        log.push_back(Utils::Format("bag: card tap kind %d index %d", (int)hit.kind, hit.index));
+        if (hit.kind == BagHit::PromptA) ButtonsPress(Key::A, 3);
+        else if (hit.kind == BagHit::PromptB) ButtonsPress(Key::B, 3);
+        else if (hit.kind == BagHit::More) ButtonsPress(Key::DPadUp, 3);
+        else if (hit.kind == BagHit::Less) ButtonsPress(Key::DPadDown, 3);
+        else if (hit.kind == BagHit::Choice)
+        {
+            const std::vector<std::string> &labels = s_view.card.on ? s_view.card.choices : s_view.sell.choices;
+            s_asked.clear();
+            for (const std::string &l : labels) s_asked += l + "\n";
+            s_answer.Start(hit.index, true);
+            return;
+        }
+        // A and B once, until the game has answered. The amount may go on.
+        s_wait = hit.kind == BagHit::PromptA || hit.kind == BagHit::PromptB ? 30 : 6;
     }
 
     static void HandleInput(u32 sceneManager, std::vector<std::string> &log)
     {
         const u32 held = CaptureRealHeld();
         u32 pressed = CaptureRealPressed() | s_pressedDuringFollow;
-        const BagHit hit = TappedHit();
-        if (hit.kind != BagHit::None && !s_driver.Busy())
+        const BagHit hit = s_tap;
+        s_tap = BagHit();
+        if (hit.kind != BagHit::None && !s_driver.Busy() && !s_turn.Active())
         {
-            log.push_back(Utils::Format("bag: tap kind %d index %d", (int)hit.kind, hit.index));
             if (hit.kind == BagHit::TabLeft) pressed |= Key::L;
             else if (hit.kind == BagHit::TabRight) pressed |= Key::R;
             else if (hit.kind == BagHit::PromptA) pressed |= Key::A;
@@ -915,15 +1361,6 @@ namespace OneScreen
                 const int from = s_wantTab >= 0 ? s_wantTab : s_game.tab;
                 if (hit.index != from)
                     SwitchTab(hit.index - from, log);
-            }
-            else if (hit.kind == BagHit::Row)
-            {
-                const int idx = s_top + hit.index;
-                if (idx < (int)s_game.items.size())
-                {
-                    if (idx == s_cursor) pressed |= Key::A;
-                    else MoveCursor(idx - s_cursor, log);
-                }
             }
             else if (hit.kind == BagHit::Menu)
             {
@@ -941,7 +1378,38 @@ namespace OneScreen
                                         (s_pressedDuringFollow & Key::A) ? "A" : "B"));
         s_pressedDuringFollow = 0;
         const u32 dir = RepeatDir(held, pressed);
-        if (s_driver.Busy())
+        // Stars Deluxe: Left / Right (L / R) while a pocket loads, from the press until the game lists
+        // the new pocket (BagTurn), was lost: the driver was busy, then the game's list still empty.
+        // One is held and sent once the game is ready, if within about a second. Nothing else is
+        // taken meanwhile (the rows shown may not be the game's yet).
+        const int turnKey = dir == MoveLeft || (pressed & Key::L) ? -1 : dir == MoveRight || (pressed & Key::R) ? 1 : 0;
+        if (s_turn.Active() || s_driver.Goal() == BagGoal::Tab)
+        {
+            if (turnKey != 0 && s_turn.Hold(turnKey, s_frames))
+                log.push_back(std::string("bag: ") + (turnKey < 0 ? "left" : "right") + " held until the pocket is in");
+            return;
+        }
+        const int again = s_turn.Release(!s_driver.Busy() && s_game.mode == BagMode::List, s_frames);
+        if (again != 0)
+        {
+            log.push_back(std::string("bag: held ") + (again < 0 ? "left" : "right") + " sent");
+            SwitchTab(again, log);
+            if (turnKey != 0) s_turn.Hold(turnKey, s_frames);
+            return;
+        }
+        if (s_driver.Walking())
+        {
+            if ((pressed & Key::B) || hit.kind == BagHit::PromptB)
+                StopWalk(log);
+            return;
+        }
+        if (s_driver.Opening())
+        {
+            if (pressed & Key::B)
+                LateB(log);
+            return;
+        }
+        if (s_driver.Busy() || LateBStep(log))
             return;
         if (pressed != 0 && s_frames < s_statusUntil)
             s_statusUntil = 0;
@@ -1040,18 +1508,27 @@ namespace OneScreen
     static void FollowGame(u32 sceneManager, std::vector<std::string> &log)
     {
         const BagGame &g = s_game;
-        if (g.tab != s_prevTab && g.tab >= 0 && g.mode == BagMode::List && g.scroll >= 0)
+        // A pocket change: BagTurn has the rows and cursor until the game has listed the new pocket
+        // (its list is empty meanwhile: the cursor was taken from that, and the pocket's own lost).
+        const bool turning = s_turn.Active();
+        if (!turning && g.tab != s_prevTab && g.tab >= 0 && g.mode == BagMode::List && g.scroll >= 0)
         {
             s_prevTab = g.tab;
             s_cursor = g.Index() >= 0 && g.Index() < (int)g.items.size() ? g.Index() : 0;
-            s_top = BagListTop(0, s_cursor, (int)g.items.size());
+            s_top = BagListTop(0, s_cursor, (int)g.items.size(), ListRows());
             log.push_back(Utils::Format("bag: pocket %s, %u items, game cursor %d", BagTabAt(g.tab).name,
                                         (unsigned)g.items.size(), g.Index()));
         }
-        // The list can shrink under the cursor (an item used up).
-        if (s_cursor >= (int)g.items.size())
-            s_cursor = g.items.empty() ? 0 : (int)g.items.size() - 1;
-        s_top = BagListTop(s_top, s_cursor, (int)g.items.size());
+        if (!turning)
+        {
+            // The game keeps a cursor per pocket: where a predicted pocket's cursor starts (SwitchTab).
+            if (g.tab >= 0 && g.tab < BagTabCount && g.tab == s_prevTab && g.mode == BagMode::List && g.Index() >= 0)
+                s_tabIndex[g.tab] = g.Index();
+            // The list can shrink under the cursor (an item used up).
+            if (s_cursor >= (int)g.items.size())
+                s_cursor = g.items.empty() ? 0 : (int)g.items.size() - 1;
+            s_top = BagListTop(s_top, s_cursor, (int)g.items.size(), ListRows());
+        }
 
         if (g.mode == BagMode::Menu)
         {
@@ -1109,9 +1586,10 @@ namespace OneScreen
             s_settleUntil = 0;
         if (!s_driver.Busy() && g.mode == BagMode::List && s_flow.active && s_frames >= s_settleUntil)
             FinishFlow(sceneManager, log);
+        WalkStopped(ActionRunning(), log);
         // Stars Deluxe: keep the game's list scrolled to the HD cursor while the player browses,
         // so A opens the item menu at once (it took 7+ presses, ~1.5-3 s, from far down a pocket).
-        if (!s_driver.Busy() && !s_driver.Following() && g.mode == BagMode::List && !s_flow.active
+        if (!turning && !s_driver.Busy() && !s_driver.Following() && g.mode == BagMode::List && !s_flow.active && s_walkUntil == 0
             && !ActionRunning() && g.scroll >= 0 && s_cursor >= 0 && s_cursor < (int)g.items.size()
             && !(s_cursor >= g.scroll && s_cursor < g.scroll + g.visible && s_cursor - g.scroll < 7))
             s_driver.Follow(s_cursor, g.items[s_cursor].id);
@@ -1120,6 +1598,7 @@ namespace OneScreen
     static void RunDriver(u32 sceneManager, std::vector<std::string> &log)
     {
         const bool wasBusy = s_driver.Busy();
+        const bool wasTab = s_driver.Goal() == BagGoal::Tab;
         const BagCmd cmd = s_driver.Update(s_game, ActionRunning(), log);
         if (cmd.step != BagStep::None)
         {
@@ -1131,9 +1610,18 @@ namespace OneScreen
         }
         if (wasBusy && !s_driver.Busy())
         {
-            if (!s_driver.Failure().empty())
+            // Only a pocket the game never turned to. One that didn't turn in time or while something else ran is there, and L
+            // and R stepped over it until the Bag was opened again.
+            if (wasTab && s_driver.NoSuchTab() && s_wantTab >= 0 && s_game.mode == BagMode::List)
             {
-                SetStatus("Didn't work (" + s_driver.Failure() + "): use the bottom screen (L+R)");
+                s_noTabs |= 1u << s_wantTab;
+                log.push_back(std::string("bag: no pocket ") + BagTabAt(s_wantTab).name + " here");
+                if (s_tabByKey) SwitchTab(s_turnDir, log);
+                if (s_driver.Busy()) return;
+            }
+            else if (!s_driver.Failure().empty())
+            {
+                SetStatus("Didn't work (" + s_driver.Failure() + "): use the bottom screen (L+R)", BagFailedSay(), false);
                 s_flow.active = false;
             }
             s_wantTab = -1;
@@ -1196,6 +1684,7 @@ namespace OneScreen
     {
         s_frames++;
         LoadTmMoves(log);
+        s_look = BagLookFor(GetSettings().uiStyle, UI::Record::HostActive() && UI::Record::HostDrawsSlices());
         // The Party screen's Use item drives the Bag (Restore) itself.
         const bool inBag = scene == SceneBag && !PartyScreenUsingBag();
         s_game = inBag ? ReadBagGame(sceneManager) : BagGame();
@@ -1227,11 +1716,11 @@ namespace OneScreen
 
         // A screen inside the Bag that the plugin doesn't read: step aside.
         s_busyFrames = inBag && s_game.mode == BagMode::Busy ? s_busyFrames + 1 : 0;
-        static u32 s_emptyMenuFrames = 0;
-        // Stars Deluxe: a menu with no entries is the game's own screen (selling at a shop:
-        // its how-many counter is on the touch screen), so the game's screen takes over.
-        s_emptyMenuFrames = inBag && s_game.mode == BagMode::Menu && s_game.commands.empty() ? s_emptyMenuFrames + 1 : 0;
-        const bool emptyMenu = s_emptyMenuFrames >= 8 || (s_aside && s_game.mode == BagMode::Menu && s_game.commands.empty());
+        // Stars Deluxe: a menu with no entries is the game's own screen (selling at a shop: its how-many counter is on the touch
+        // screen), so the game's screen takes over; not while the item menu comes up, closes or was just chosen from (BagEmptyMenu).
+        static BagEmptyMenu s_emptyMenu;
+        const bool emptyRead = inBag && s_game.mode == BagMode::Menu && s_game.commands.empty();
+        const bool emptyMenu = s_emptyMenu.Update(emptyRead, s_driver.Goal(), LateBWaiting()) || (s_aside && emptyRead);
         // A Rare Candy: the card comes up as soon as the level goes up (the game then shows its
         // message and stats, Busy, which would otherwise keep the stale list up for 6 s).
         // The game's item menu back (Use / Give ...: commands listed) also ends it: after a
@@ -1393,15 +1882,20 @@ namespace OneScreen
 
         // The level-up card sits over the HD Bag, which stays drawn (as it was) but neither
         // follows the game nor takes input meanwhile.
-        const bool shown = s_enabled && !s_yield && (!s_aside || s_levelCard) && ((inBag && (s_game.Valid() || covering)) || (gap && covering));
-        const bool interactive = shown && !s_levelCard && s_game.Valid();
+        // Selling in Alola Edge / Honeycomb: its card is drawn over their Bag too (else ShopScreen.cpp's).
+        const bool sellCard = Styled() && s_sellCounter;
+        const bool shown = s_enabled && !s_yield && (!s_aside || s_levelCard || sellCard) && ((inBag && (s_game.Valid() || covering)) || (gap && covering));
+        const bool interactive = shown && !s_levelCard && !sellCard && s_game.Valid();
         if (shown && (!s_shown || s_covered) && s_game.Valid())
         {
             s_covered = false;
             UI::RequestAssets();    // the game's font and cursor (usually loaded at the first field already)
+            s_noTabs = 0;
             s_prevTab = -1;
             s_prevMode = BagMode::None;
             s_wantTab = -1;
+            s_turn.Reset();
+            for (int &i : s_tabIndex) i = -1;
             // Back from another screen or the panel: the flow goes on.
             if (!s_flow.active)
                 s_statusUntil = 0;
@@ -1410,8 +1904,19 @@ namespace OneScreen
                 s_settleUntil = s_frames + 45;
                 log.push_back("bag: back from " + s_handedTo);
             }
+            {
+                // It comes in, except when a flow only comes back from the game's own screen.
+                s_viewLock.Lock();
+                s_times = Times();
+                s_times.enter = s_flow.active ? 0 : osGetTime();
+                s_viewLock.Unlock();
+            }
             s_handedTo.clear();
+            s_walkUntil = 0;
+            s_lateBUntil = 0;
+            s_extra = BagExtra();
             s_repeatKey = 0;
+            s_drag.Reset();
             ReadPartyNow(sceneManager);
             log.push_back(Utils::Format("bag: shown (pocket %s, %u items)", s_game.tab >= 0 ? BagTabAt(s_game.tab).name : "?",
                                         (unsigned)s_game.items.size()));
@@ -1420,6 +1925,8 @@ namespace OneScreen
         else if (!shown && s_shown)
         {
             s_driver.Stop();
+            s_turn.Reset();
+            s_lateBUntil = 0;
             log.push_back("bag: hidden");
             log.push_back(UI::ScreenBuffer::HeapLog("bag hidden"));
         }
@@ -1436,17 +1943,53 @@ namespace OneScreen
         {
             if (s_frames - s_partyAt >= PartyEvery && !s_driver.Busy())
                 ReadPartyNow(sceneManager);
+            // A pocket change: over once the game has listed the new pocket (then FollowGame takes
+            // its cursor as before).
+            const BagTurn::Event turn = s_turn.Update(s_game, s_driver.Goal() == BagGoal::Tab, s_frames);
+            if (turn == BagTurn::Event::In)
+            {
+                log.push_back(Utils::Format("bag: pocket %s listed, %u items", BagTabAt(s_game.tab).name, (unsigned)s_game.items.size()));
+                CheckRows(log);
+            }
+            else if (turn == BagTurn::Event::Lost)
+                log.push_back("bag: pocket change given up, showing the game's list");
             FollowGame(sceneManager, log);
             RunDriver(sceneManager, log);
         }
+        else if (s_turn.Active() || s_turn.Holding())
+            s_turn.Reset();
 
+        // The Link Cable's Clamperl question stands over the Bag with a capture of its own, and its
+        // end ends the capture: the Bag takes no key meanwhile, nor the press that answered it, and
+        // begins its own again after.
+        static bool s_asked = false;
+        const bool asking = LinkCableAsking(), answered = s_asked && !asking;
+        s_asked = asking;
+        if (asking || answered)
+            s_capturing = false;
         // Input: ours while the Bag shows; the action layer captures
         // everything while it runs and gives ours back afterwards.
-        if (interactive && ActionRunning() && s_driver.Following())
+        if (interactive && !asking && !answered && ActionRunning() && s_driver.Following())
             s_pressedDuringFollow |= CaptureRealPressed() & (Key::A | Key::B);
-        s_takesTaps = interactive && UI::Record::HostTapsOnPicture();
+        // B while a press of a walk runs: the walk stops (StopWalk; HandleInput does it between the presses).
+        if (interactive && !asking && !answered && ActionRunning() && s_driver.Walking() && (CaptureRealPressed() & Key::B))
+            StopWalk(log);
+        // B while the row tap runs: kept for the item menu (LateB; HandleInput takes it while the menu comes up).
+        if (interactive && !asking && !answered && ActionRunning() && s_driver.Opening() && (CaptureRealPressed() & Key::B))
+            LateB(log);
+        // Left / Right while the tab tap runs (the action layer has the keys): held as in HandleInput.
+        if (interactive && !asking && !answered && ActionRunning() && (s_turn.Active() || s_driver.Goal() == BagGoal::Tab))
+        {
+            const u32 p = CaptureRealPressed();
+            const int d = (p & (MoveLeft | Key::L)) ? -1 : (p & (MoveRight | Key::R)) ? 1 : 0;
+            if (d != 0 && s_turn.Hold(d, s_frames))
+                log.push_back(std::string("bag: ") + (d < 0 ? "left" : "right") + " held until the pocket is in");
+        }
+        s_takesTaps = interactive && !asking && UI::Record::HostTapsOnPicture();
         CursorHideTouch(32, shown && UI::Record::HostTapsOnPicture());
-        if (interactive && !ActionRunning())
+        FollowFinger(interactive && !asking && !answered, log);
+        if (asking || answered) {}
+        else if (interactive && !ActionRunning())
         {
             if (!s_capturing)
             {
@@ -1463,9 +2006,15 @@ namespace OneScreen
 
         if (shown && s_game.Valid())
             Publish();
+
+        const bool cardTaps = Styled() && shown && !interactive && s_game.Valid() && UI::Record::HostTapsOnPicture();
+        if (cardTaps)
+            s_takesTaps = true;
+        CardTaps(cardTaps, log);
     }
 
-    bool BagSellCounterActive(void) { return s_sellCounter; }
+    // The sell card is ShopScreen.cpp's to draw.
+    bool BagSellCounterActive(void) { return s_sellCounter && !(Styled() && s_shown); }
 
     bool BagCommandLine(const std::string &args, u32 sceneManager, std::vector<std::string> &log)
     {

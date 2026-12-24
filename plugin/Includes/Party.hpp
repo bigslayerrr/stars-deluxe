@@ -56,6 +56,12 @@ namespace OneScreen
 
     // Slot `index` of a pocket (index < capacity). Empty slots have item 0.
     BagSlot ReadBagSlot(const BagState &bag, Pocket pocket, u32 index);
+    // A whole pocket at once: its bag.capacity[pocket] slot words into `out`, with one check of the
+    // range (2 system calls) instead of one ReadBagSlot call each. False, and `out` untouched, if it
+    // can't be read (ReadBagSlot then reads each slot as 0 or what it can). The Items pocket is the
+    // largest: BagPocketMaxSlots words.
+    static const u16 BagPocketMaxSlots = 427;
+    bool CopyBagPocket(const BagState &bag, Pocket pocket, u32 *out);
 
     const char *PocketName(Pocket pocket);
 

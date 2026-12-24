@@ -45,6 +45,16 @@ namespace UI
             n += sizeof(std::string) + s.capacity();
         for (const std::string &s : a.moveNames)
             n += sizeof(std::string) + s.capacity();
+        for (const std::string &s : a.abilityTexts)
+            n += sizeof(std::string) + s.capacity();
+        for (const std::string &s : a.characteristics)
+            n += sizeof(std::string) + s.capacity();
+        for (const std::string &s : a.placeNames)
+            n += sizeof(std::string) + s.capacity();
+        for (const std::string &s : a.clothesTypes)
+            n += sizeof(std::string) + s.capacity();
+        for (const std::string &s : a.photoLines)
+            n += sizeof(std::string) + s.capacity();
         return (u32)n;
     }
 
@@ -308,6 +318,13 @@ namespace UI
     {
         const GameAssets *a = Assets();
         const std::string name = a != nullptr ? a->MoveName(move) : "";
+        return name.empty() ? fallback : name;
+    }
+
+    std::string AssetAbilityName(u16 ability, const std::string &fallback)
+    {
+        const GameAssets *a = Assets();
+        const std::string name = a != nullptr ? a->AbilityName(ability) : "";
         return name.empty() ? fallback : name;
     }
 

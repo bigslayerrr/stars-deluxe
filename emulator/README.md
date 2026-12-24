@@ -9,6 +9,9 @@ cd azahar && git apply ../emulator/stars-deluxe.patch
 git -C externals/dynarmic apply ../../../emulator/dynarmic.patch
 mkdir -p src/android/app/src/main/assets/plugin       # the app installs the plugin it carries:
 cp ../plugin/usum-onescreen.3gx src/android/app/src/main/assets/plugin/   # build it first (plugin/)
+cp -R ../emulator/ui src/android/app/src/main/assets/ui   # the UI styles' panels, drawn by name (desktop: Resources/ui or ui/ beside the exe)
+mkdir -p src/android/app/src/main/assets/stars-ui      # the battle screens' D art (UI only, no game art):
+cp ../plugin/art/ui/battle-d/*.png ../plugin/art/ui/battle-e/*.png ../plugin/art/ui/common-d/*.png ../plugin/art/ui/menu-d/*.png ../plugin/art/ui/menu-e/*.png src/android/app/src/main/assets/stars-ui/
 cd src/android && ./gradlew assembleVanillaRelease      # JDK 17-21, NDK 27.3.13750724, CMake 3.25+
 ```
 
@@ -46,15 +49,15 @@ OpenGL ES (non-separable programs, no such block) gets a plain `invariant gl_Pos
 
 On Android with OpenGL ES on a Mali GPU, the vertex shader's temporaries and outputs
 (`reg_tmp*`, `vs_out_attr*`) are also declared `precise` (`GLSL::g_precise_vs`, set by the OpenGL
-driver check). Tester build test.11.4 had it on every Android GPU, and Adreno drivers closed the
-app compiling the first shaders, so it is Mali-only. Invariance alone wasn't enough on a Mali-G615 (Poco X6 Pro, OpenGL ES, Dec 2026):
+driver check). An earlier build had it on every Android GPU, and Adreno drivers (650 and 710, Vulkan and
+OpenGL ES, stock and Turnip) closed the app compiling the first shaders, so it is Mali-only. Invariance alone wasn't enough on a Mali-G615 (Poco X6 Pro, OpenGL ES, Dec 2026):
 the driver still fused multiply-adds differently between programs and left dark speckles. Accurate
 Multiplication hid them but stutters. `precise` only stops that contraction (core in `320 es` and
 Vulkan GLSL 450); it doesn't do Accurate Multiplication's extra checks.
 
 `InstallCIA` returns `ErrorInvalid` when the title it just copied can't be read as an NCCH (DSi titles
 aside). Upstream only checks for encryption there and reports success, and the desktop game list then
-hides the title and its "Installed Titles" row (brayzlb, Windows, beta.33).
+hides the title and its "Installed Titles" row.
 
 Notes: without `git-lfs`, check out `externals/teakra` with the LFS filter disabled
 (`git -c filter.lfs.smudge= -c filter.lfs.process= -c filter.lfs.required=false reset --hard`).
@@ -67,16 +70,18 @@ the full list. In short:
 
 - **New files** (GPLv2 or any later version, like Azahar):
   `overlay/` (StarsOverlayView, StarsTitle, StarsTitleMusic, StarsPlugin, StarsLogs, GameFontHd),
-  `utils/StarsPaths.kt`, `res/values/stars_styles.xml`, the launcher icon drawables and art,
-  `assets/title/`, the Nunito font (SIL OFL, licence beside it), and on the desktop
-  `src/citra_qt/stars_overlay.*`, `stars_title.*`, `stars_title_music.*`.
+  `utils/StarsPaths.kt`, `utils/StarsOnline.kt`, `utils/StarsRooms.kt`, `res/values/stars_styles.xml`,
+  the launcher icon drawables and art, `assets/title/`, the Nunito font (SIL OFL, licence beside it),
+  and on the desktop `src/citra_qt/stars_overlay.*`, `stars_title.*`, `stars_title_music.*`,
+  `multiplayer/stars_rooms.h`.
 - **Changed Android files**: `build.gradle.kts`, `AndroidManifest.xml`, `CitraApplication`,
   `NativeLibrary`, `EmulationActivity`, the settings model and presenter, the directory,
-  emulation, games, home-settings and setup fragments, `MainActivity`, `DirectoryInitialization`,
-  `DocumentsTree`, `EmulationMenuSettings`, `ThemeUtil`, `HomeViewModel`, `jni/config.cpp`,
-  `jni/native.cpp`, and layouts, menu, launcher, strings and themes resources.
+  emulation, games, home-settings and setup fragments, `NetPlayDialog`, `NetPlayManager`, `MainActivity`,
+  `DirectoryInitialization`, `DocumentsTree`, `EmulationMenuSettings`, `ThemeUtil`, `HomeViewModel`,
+  `jni/config.cpp`, `jni/native.cpp`, and layouts, menu, launcher, strings and themes resources.
 - **Changed desktop files**: `citra_qt.cpp/.h`, `main.ui`, `aboutdialog.ui`, the configure and
-  per-game dialogs, `user_data_migration.cpp`, both `CMakeLists.txt`.
+  per-game dialogs, `configuration/config.cpp`, `uisettings.h`, `multiplayer/state.cpp/.h`,
+  `user_data_migration.cpp`, both `CMakeLists.txt`.
 - **Changed core files**: `common/settings.cpp/.h`, `common/common_paths.h`, and the 3GX
   plugin loader `core/hle/service/plgldr/plgldr.cpp/.h` (the soft-reset fixes above).
 
@@ -169,14 +174,16 @@ an owned tool window of the main window, so it stays above the game picture and 
 when minimised. In full screen the window keeps a one-pixel border (Qt's `setHasBorderInFullScreen`,
 through the private `Qt6::GuiPrivate`): a borderless full-screen OpenGL/Vulkan window can be put
 into direct flip by Windows, and the overlay over it then disappeared until the game lost focus
-(tester, beta.3; depends on the GPU driver and monitor setup). Built with Visual Studio 2022 (Desktop C++ workload; its CMake
+(player, beta.3; depends on the GPU driver and monitor setup). Built with Visual Studio 2022 (Desktop C++ workload; its CMake
 and Ninja), Qt downloaded by Azahar's own CMake.
 
 `stars-deluxe-21x9.patch` (Windows only, applied after the Windows patch) adds ultrawide: the
 picture follows the plugin's `[display] aspect` in `usum-onescreen.ini`. `16:9` and `16:10`
 keep their shape. `21:9` (or any value over 2.0) fills the window, and the window's exact shape
 is sent to the plugin as `aspect <w/h>`, so 2560x1080, 3440x1440 and 3840x1600 all fill without
-bars. The docked HD boxes sit at the window's edges. While the game runs, the overlay checks the
+bars; in a window that isn't wider than 16:9 the picture is a 16:9 one and the plugin is told so.
+What belongs at the picture's edge is moved there by the plugin, as on Android. On a monitor wider
+than 16:9 the host sets flag 128, and Options offers Screen Shape. While the game runs, the overlay checks the
 ini's modified time (every 15 frames). When it changes, the new aspect is applied at once. The
 launcher's 21:9 switch uses this. The log line "picture aspect follows the plugin's aspect" is
 also how the launcher tells that a build has it.

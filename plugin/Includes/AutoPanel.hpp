@@ -39,6 +39,8 @@ namespace OneScreen
     void AutoPanelSetNativeScreen(bool on);
     // The clothing shop drawn in HD (KisekaeScreen): the panel stays off so the try-on model shows.
     void AutoPanelSetKisekae(bool on);
+    // Taking the Trainer Passport's photo (PortraitPhoto): the panel stays off so the player shows.
+    void AutoPanelSetPhoto(bool on);
 
     // An HD screen closed before its scene ended: ends the manual override, and the panel stays
     // off until the scene changes (3 s at most, PanelWait.hpp).

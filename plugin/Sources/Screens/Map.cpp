@@ -1,3 +1,4 @@
+#include <cmath>
 #include "Screens/Map.hpp"
 #include "UI/Record.hpp"
 
@@ -10,12 +11,17 @@
 #include "Actions.hpp"
 #include "AutoPanel.hpp"
 #include "Buttons.hpp"
+#include "Cursor.hpp"
 #include "Panel.hpp"
+#include "PhotoMode.hpp"
 #include "RomfsText.hpp"
 #include "Scene.hpp"
+#include "Screens/MapCloseTap.hpp"
+#include "Screens/MapStyled.hpp"
 #include "Screens/MapView.hpp"
 #include "Settings.hpp"
 #include "UI/Assets.hpp"
+#include "UI/Design.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/ScreenBuffer.hpp"
@@ -56,6 +62,11 @@ namespace OneScreen
     static volatile u32  s_viewVersion = 0;
     static volatile bool s_copyFailed = false;  // the GPU copy refused; the window shows the note instead
     static const char *const Owner = "map";     // UI::ScreenBuffer
+    // Alola Edge and Honeycomb: our panel lies over the app's large bottom screen (Screens/MapStyled.cpp).
+    static volatile bool s_styledUp = false;
+    // "B Close" (Screens/MapCloseTap.hpp), for a phone without a B on screen: held up by the plugin thread while the map shows
+    // large and taps land on the picture; s_chipShown while the callback has it on screen.
+    static volatile bool s_chipUp = false, s_chipStyled = false, s_chipShown = false;
 
     // --- Plugin thread ---
     static bool s_enabled = true;
@@ -82,10 +93,142 @@ namespace OneScreen
     static u32 s_drawnVersion = ~0u;
     static bool s_drawnGameFont = false;    // the game font was loaded when last drawn
 
+    static bool Styled(void) { return GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices(); }
+
+    // Our panel and the app's large bottom screen under it, in one go: the panel shows in exactly the frames where the
+    // app is told to show the map, and it is told right after, so it never reads one without the other.
+    static void StyledOnScreen(const Screen &screen)
+    {
+        static UI::Layer layer;
+        static bool was = false;
+        static u32 drawn = 0;
+        static MapView shown;
+        const bool up = s_styledUp && !PhotoModeActive();
+        if (!up && !was)
+            return;
+        if (!up || PanelHostDecide(true) != 3)
+        {
+            layer.Hide();
+            if (was && !PhotoModeActive())
+                PanelHostSend();
+            was = false;
+            return;
+        }
+        const UI::Surface fb = SurfaceFromScreen(screen);
+        const bool honey = GetSettings().uiStyle == UiStyle::Honeycomb;
+        // Again when something on it changes (not for every step), or the look, the font or the picture's shape.
+        const MapView view = s_views[s_viewSlot];
+        const u32 look = (honey ? 1u : 2u) + UI::Design::FontEpoch() * 4u + (u32)(UI::Design::PictureLeft() * 8.f + 8000.f) * 4096u;
+        bool redraw = !was || look != drawn || !Screens::MapDrawnSame(view, shown);
+        if (!layer.Matches(fb))
+        {
+            layer.Setup(fb, Screens::MapStyledBox(), 0, nullptr, 0);
+            redraw = true;
+        }
+        if (redraw)
+        {
+            UI::Canvas canvas = layer.Begin();
+            if (canvas.Recording())
+                Screens::DrawMapStyled(canvas, view, honey);
+            drawn = look;
+            shown = view;
+        }
+        layer.Present(fb);
+        PanelHostSend();
+        was = true;
+    }
+
+    // The same for the flying map: our frame in exactly the frames where the app is told to show the map in it.
+    static void FlyingOnScreen(const Screen &screen)
+    {
+        static UI::Layer layer;
+        static bool was = false;
+        static u32 drawn = 0;
+        const bool up = PanelHostDecide(false) == 4 && !PhotoModeActive();
+        if (!up)
+        {
+            if (was)
+            {
+                layer.Hide();
+                if (!PhotoModeActive())
+                    PanelHostSend();
+            }
+            was = false;
+            return;
+        }
+        const UI::Surface fb = SurfaceFromScreen(screen);
+        const bool honey = GetSettings().uiStyle == UiStyle::Honeycomb;
+        const u32 look = (honey ? 1u : 2u) + (u32)(UI::Design::PictureLeft() * 8.f + 8000.f) * 4u;
+        bool redraw = !was || look != drawn;
+        if (!layer.Matches(fb) || redraw)
+        {
+            layer.Setup(fb, Screens::FlyingMapStyledBox(), 0, nullptr, 0);
+            redraw = true;
+        }
+        if (redraw)
+        {
+            UI::Canvas canvas = layer.Begin();
+            if (canvas.Recording())
+                Screens::DrawFlyingMapStyled(canvas, honey);
+            drawn = look;
+        }
+        layer.Present(fb);
+        PanelHostSend();
+        was = true;
+    }
+
+    // "B Close": its own small layer over the map, in the frames where the app shows the map large and centred (after the two
+    // above, which have asked the panel this frame; drawn after our panel, so it lies on it).
+    static void ChipOnScreen(const Screen &screen)
+    {
+        static UI::Layer layer;
+        static u32 drawnAs = 0;
+        static bool presented = false;      // our layer is on screen (never in the styled looks)
+        const bool up = s_chipUp && !PhotoModeActive() && UI::Record::HostActive() && PanelHostDecide(false) == 3;
+        if (up && s_chipStyled)
+        {
+            // Alola Edge and Honeycomb: the styled map's own hint is the chip (StyledOnScreen draws it); nothing more here.
+            if (presented) layer.Hide();
+            presented = false;
+            s_chipShown = s_styledUp;
+            return;
+        }
+        if (!up)
+        {
+            if (presented)
+                layer.Hide();
+            presented = false;
+            s_chipShown = false;
+            return;
+        }
+        const bool styled = s_chipStyled;
+        const UI::Rect area = MapCloseTap::LayerBox(styled);
+        const UI::Surface fb = SurfaceFromScreen(screen);
+        const u32 as = (styled ? 1u : 2u) | (UI::Theme::UsingGameFont() ? 8u : 0u) | UI::Design::FontEpoch() << 4 | (u32)GetSettings().glyphs << 28;
+        const UI::Rect at = layer.Area();
+        const bool moved = !layer.Matches(fb) || at.x != area.x || at.y != area.y || at.w != area.w || at.h != area.h;
+        if (moved || !presented || as != drawnAs)
+        {
+            if (moved)
+                layer.Setup(fb, area, 0, nullptr, 0);
+            UI::Canvas canvas = layer.Begin();
+            if (canvas.Recording())
+                MapCloseTap::Draw(canvas, styled);
+            drawnAs = as;
+        }
+        layer.Present(fb);
+        presented = true;
+        s_chipShown = true;
+    }
+
     static bool MapOnScreen(const Screen &screen)
     {
         if (!screen.IsTop)
             return false;
+        PanelNoteTop(screen);
+        StyledOnScreen(screen);
+        FlyingOnScreen(screen);
+        ChipOnScreen(screen);
         if (!s_shown || UI::Record::HostActive())   // with the host: the game's map, large (MapUpdate)
         {
             s_layer.Hide();
@@ -234,6 +377,27 @@ namespace OneScreen
         }
     }
 
+    std::string MapPlaceName(void)
+    {
+        static std::string s_last;
+        std::vector<std::string> ignored;
+        LoadNames(ignored);                 // once, as the map does
+        const WhereState where = ReadWhere();
+        if (!where.valid)                   // through a door: keep the last one
+            return s_last;
+        // Back in the X menu from a screen, the field reads zone 0 until the menu closes ("Route 1" on
+        // Route 4 after the Pokedex, Thor 21 Dec). Zone 0 is also the real Route 1, so what tells is
+        // that the player hasn't moved since the last good reading.
+        static float s_x = 0.f, s_z = 0.f;
+        if (where.zone == 0 && where.entryZone != 0 && !s_last.empty()
+            && std::fabs(where.x - s_x) < 1.f && std::fabs(where.z - s_z) < 1.f)
+            return s_last;
+        s_x = where.x;
+        s_z = where.z;
+        s_last = MakeMapView(where, s_names, "").place;
+        return s_last;
+    }
+
     static u32 ReadPointer(u32 object, u32 offset = 0)
     {
         u32 value = 0;
@@ -316,8 +480,31 @@ namespace OneScreen
         Publish(s_view);
     }
 
+    // The chip up or away (plugin thread), with the place on the game's touch screen that is kept from the game.
+    static UI::Rect s_chipRect = { 0, 0, 0, 0 };
+    static MapCloseTap::Tap s_chipTap;
+    static void SetChip(bool up, bool styled)
+    {
+        // Styled: the hint's width follows the map key ("B ZR Close"), so its place does too.
+        static float s_chipW = 0.f;
+        const float w = up && styled ? Screens::MapHintWidth(s_view.key) : 0.f;
+        if (up == s_chipUp && (!up || (styled == s_chipStyled && w == s_chipW)))
+            return;
+        s_chipW = w;
+        if (up)
+        {
+            s_chipRect = MapCloseTap::OnTouchScreen(styled, w);
+            CursorKeepOut((u32)s_chipRect.x, (u32)s_chipRect.y, (u32)s_chipRect.w, (u32)s_chipRect.h);
+        }
+        else
+            CursorKeepOut(0, 0, 0, 0);
+        s_chipStyled = styled;
+        s_chipUp = up;
+    }
+
     static void Close(const char *why, std::vector<std::string> &log)
     {
+        SetChip(false, false);
         ClearGamePaneScaleX();
         s_paneMissing = false;
         if (!s_open)
@@ -355,7 +542,7 @@ namespace OneScreen
         // Keys: map_key toggles, B closes.
         const u32 mapKey = GetSettings().mapKey;
         u32 pressed = CaptureRealPressed();
-        if (mapKey != 0 && Controller::IsKeysPressed(mapKey))
+        if (mapKey != 0 && Controller::IsKeysPressed(mapKey) && !InputModalBlocks())
             pressed |= mapKey;
         if (s_frames - s_lastToggle >= ToggleGuard && s_enabled)
         {
@@ -366,10 +553,26 @@ namespace OneScreen
             case MapKeyResult::None:  break;
             }
         }
+        // A tap on "B Close": begun and lifted on it, while it is on screen. The same way out as B.
+        {
+            u32 tx = 0, ty = 0;
+            const bool touching = CaptureRealTouch(tx, ty);
+            if (s_chipTap.Step(s_open && s_chipUp && s_chipShown, touching, (int)tx, (int)ty, s_chipRect) && s_open)
+                Close("tap on Close", log);
+        }
 
         const bool shown = s_open && inField;
         if (shown && s_frames % ReadEvery == 0)
             Refresh(log);
+
+        // The app has stopped drawing (or never drew): our panel isn't up, and the game gets every touch again, beside the
+        // map's window and on the chip's place (it held them hidden while the styled map was up).
+        if (!UI::Record::HostActive())
+        {
+            s_styledUp = false;
+            CursorLimitTouch(nullptr);
+            SetChip(false, false);
+        }
 
         // Stars Deluxe: with the host drawing, the map is the game's own Rotom map (the field's
         // bottom screen), shown large by the host at display resolution: the copy into the
@@ -377,6 +580,20 @@ namespace OneScreen
         if (UI::Record::HostActive())
         {
             const PanelMode want = shown ? PanelMode::Full : PanelMode::Off;
+            // Our panel first, then the picture; the picture away first, then our panel. In between the callback
+            // shows neither. (In the X menu that one has taken the picture away; another scene picks its own.)
+            if (shown && Styled())
+                s_styledUp = true;
+            else if (s_styledUp)
+            {
+                if (!shown && !menu && (inField || scene.empty()))
+                    SetPanelMode(PanelMode::Off);
+                s_styledUp = false;
+            }
+            // Where a tap on the picture lands on the bottom screen under our panel, only its window takes it.
+            CursorLimitTouch(s_styledUp && UI::Record::HostTapsOnPicture() ? &Screens::MapTouch : nullptr);
+            // No B on screen: a chip to close it, in every look.
+            SetChip(shown && UI::Record::HostTapsOnPicture(), Styled());
             if (shown && GetPanelMode() != want)
             {
                 SetPanelMode(want);
@@ -446,7 +663,9 @@ namespace OneScreen
             log.push_back(UI::ScreenBuffer::HeapLog("map hidden"));
         }
 
-        UpdateBottomSqueeze(shown, log);
+        // Not under our panel: the app shows the bottom screen in its own shape, and squeezed for a wide picture the map
+        // would end inside our window.
+        UpdateBottomSqueeze(shown && !s_styledUp, log);
         s_shown = shown;
 
 

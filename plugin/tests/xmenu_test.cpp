@@ -4,6 +4,7 @@
 
 #include "hires_screen_smoke.hpp"
 #include "Screens/XMenuGrid.hpp"
+#include "Settings.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -160,8 +161,8 @@ static void TestDock(void)
         }
     }
     const unsigned all = ~0u;
-    // The online entries are not in the dock; the rest are packed two to a row, in the
-    // game's order, so down keeps the column and up comes back.
+    // The game's link entries (Quick Link, QR Scanner) are not in the dock; the rest are packed two
+    // to a row, in the game's order, so down keeps the column and up comes back.
     CHECK(!XMenuVisible(E("quick_link")) && !XMenuVisible(E("qr_scanner")));
     for (int i = 0; i < count; i++)
     {
@@ -644,6 +645,18 @@ int main(int argc, char **argv)
         moonPreview.insert(dot == std::string::npos ? moonPreview.size() : dot, "-moon");
     }
     TestDraw(argc > 1 ? moonPreview.c_str() : nullptr);
+    {
+        // An entry that isn't available names the buttons that show the bottom screen, as the player's pad has them.
+        XMenuView view;
+        view.enabled = 0;
+        CHECK(XMenuFooterMessage(view).find("(L+R)") != std::string::npos);
+        Settings pad = GetSettings();
+        pad.glyphs = GlyphFamily::PlayStation;
+        SetSettings(pad);
+        CHECK(XMenuFooterMessage(view).find("(L1+R1)") != std::string::npos);
+        pad.glyphs = GlyphFamily::ThreeDS;
+        SetSettings(pad);
+    }
     XMenuSetLayout(XMenuGameLayout());
     if (s_failures != 0)
     {

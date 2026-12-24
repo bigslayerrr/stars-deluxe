@@ -1,6 +1,10 @@
 #include "Screens/BattleVideo.hpp"
+#include "Lang.hpp"
 #include "UI/Record.hpp"
 
+#include "Screens/VideoStyled.hpp"
+#include "Settings.hpp"
+#include "UI/Design.hpp"
 #include "UI/Layout.hpp"
 #include "UI/Theme.hpp"
 
@@ -64,6 +68,9 @@ namespace OneScreen
 
     // --- The screen ---
 
+    static bool Styled(void) { return GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices(); }
+    static bool Honey(void) { return GetSettings().uiStyle == UiStyle::Honeycomb; }
+
     u32 VideoScreen::CaptureKeys(void) const
     {
         // Anything not checked: the game's own keys.
@@ -80,11 +87,51 @@ namespace OneScreen
         m_infoLines.clear();
         m_candidateCount = 0;
         m_opening = false;
+        m_seen = VideoState::Unknown;
+        m_seenPage = m_waiting = m_wasWaiting = m_changes = false;
+    }
+
+    // Alola Edge / Honeycomb: when it came up, and when it turned out empty.
+    void VideoScreen::Watch(void)
+    {
+        if (m_state == VideoState::Unknown) return;
+        const bool page = m_state != VideoState::Other && !m_infoLines.empty();
+        if (m_state == m_seen && page == m_seenPage) return;
+        if (m_seen == VideoState::Unknown || page != m_seenPage || !page)
+        {
+            m_shownAt = m_now;
+            m_changes = false;
+        }
+        else if (m_state == VideoState::Empty)
+        {
+            m_changes = true;
+            m_changedAt = m_now;
+            m_wasWaiting = m_waiting;
+        }
+        if (m_state != VideoState::Intro) m_waiting = false;
+        m_seen = m_state;
+        m_seenPage = page;
+    }
+
+    static Screens::VideoClock ClockAt(u32 now, u32 shown, bool waiting, u32 opened, bool changes, u32 changed)
+    {
+        Screens::VideoClock c;
+        c.reduced = GetSettings().reducedMotion;
+        c.still = GetSettings().menuMotion == 2;
+        // The two threads that set the time may be a little apart.
+        const auto since = [now](u32 at) { return (s32)(now - at) < 0 ? 0.f : (float)(now - at) / 1000.f; };
+        c.shown = since(shown);
+        if (waiting) c.opened = c.wait = since(opened);
+        if (changes) c.changed = since(changed);
+        return c;
     }
 
     void VideoScreen::Sampled(const Sample *samples, std::vector<std::string> &log)
     {
         const VideoState now = DecodeVideo(samples);
+        // The press did nothing: the option again.
+        m_introSince = now == VideoState::Intro && !m_opening ? m_introSince + 1 : 0;
+        if (m_waiting && m_introSince >= StillIntro) m_waiting = false;
         if (now == m_candidate)
             m_candidateCount++;
         else
@@ -96,6 +143,7 @@ namespace OneScreen
         if (m_candidateCount < needed || now == m_state)
             return;
         m_state = now;
+        Watch();
         if (now == VideoState::Empty)
             log.push_back("video: recorder empty (no Battle Videos)");
         else if (now == VideoState::Other)
@@ -115,9 +163,11 @@ namespace OneScreen
 
     const ActionDef *VideoScreen::Key(u32 key, std::vector<std::string> &log)
     {
-        if (key != ScreenKey::A || m_state != VideoState::Intro || m_opening)
+        // m_waiting: the press is done, but the game is still on its way there. Another A would already be for its list.
+        if (key != ScreenKey::A || m_state != VideoState::Intro || m_opening || m_waiting)
             return nullptr;
-        m_opening = true;
+        m_opening = m_waiting = true;
+        m_openedAt = m_now;
         log.push_back("video: open the Vs. Recorder");
         return &OpenAction();
     }
@@ -134,7 +184,24 @@ namespace OneScreen
         for (const std::string &l : m_infoLines)
             for (char c : l)
                 key = key * 31 + (u8)c;
+        if (!Styled()) return key;
+        const Screens::VideoClock clock = ClockAt(m_now, m_shownAt, m_waiting, m_openedAt, m_changes, m_changedAt);
+        const u32 more[] = { (u32)GetSettings().uiStyle, UI::Design::FontEpoch(), (u32)(s32)(UI::Design::PictureLeft() * 8.f), m_waiting ? 1u + (u32)Screens::VideoDot(clock) : 0u,
+                             Screens::VideoMoving(View(), clock) ? m_now : 0u };
+        for (u32 v : more) key = (key ^ v) * 16777619u;
+        for (char c : m_infoTitle) key = (key ^ (u8)c) * 16777619u;
         return key;
+    }
+
+    Screens::VideoView VideoScreen::View(void) const
+    {
+        Screens::VideoView v;
+        v.state = m_state;
+        v.title = &m_infoTitle;
+        v.lines = &m_infoLines;
+        v.opening = m_waiting;
+        v.wasOpening = m_wasWaiting;
+        return v;
     }
 
     static constexpr UI::Rect VideoInfoArea = { 2, 4, 396, 232 };   // over the game's whole page
@@ -145,6 +212,8 @@ namespace OneScreen
     {
         if (!UI::Record::HostActive())
             return VideoArea;
+        if (Styled())
+            return Screens::VideoBox(View());
         if ((m_state == VideoState::Intro || m_state == VideoState::Empty) && !m_infoLines.empty())
             return VideoInfoArea;
         // Only B Back is left when the recorder is empty: a small pill at the left.
@@ -154,6 +223,11 @@ namespace OneScreen
     void VideoScreen::Draw(UI::Canvas &canvas) const
     {
         using namespace UI::Theme;
+        if (Styled())
+        {
+            Screens::DrawVideo(canvas, View(), Honey(), ClockAt(m_now, m_shownAt, m_waiting, m_openedAt, m_changes, m_changedAt));
+            return;
+        }
         const UI::Rect area = Area();
         if (area.w == VideoInfoArea.w && area.h == VideoInfoArea.h && UI::Record::HostActive())
         {
@@ -186,7 +260,7 @@ namespace OneScreen
             {
                 const UI::Rect pill = { row.x + backW + 10, row.y, row.Right() - (row.x + backW + 10), row.h };
                 canvas.Group(80);
-                DrawRow(canvas, pill, RowKind::Option, m_opening ? std::string("Opening...") : UI::Theme::FormatPromptText("A  Open the Vs. Recorder"), !m_opening);
+                DrawRow(canvas, pill, RowKind::Option, m_opening ? std::string(TR("video.opening", "Opening...", "Battle Video screen: shown on the option while the Vs. Recorder opens. Max 16")) : UI::Theme::FormatPromptText(std::string("A  ") + TR("video.open", "Open the Vs. Recorder", "Battle Video screen: the option that opens the game's Vs. Recorder. Max 26")), !m_opening);
                 canvas.Group(0);
             }
             return;
@@ -205,7 +279,7 @@ namespace OneScreen
             if (intro)
             {
                 canvas.Group(80);
-                DrawRow(canvas, rest, RowKind::Option, m_opening ? std::string("Opening...") : UI::Theme::FormatPromptText("A  Open the Vs. Recorder"), !m_opening);
+                DrawRow(canvas, rest, RowKind::Option, m_opening ? std::string(TR("video.opening", "Opening...", "Battle Video screen: shown on the option while the Vs. Recorder opens. Max 16")) : UI::Theme::FormatPromptText(std::string("A  ") + TR("video.open", "Open the Vs. Recorder", "Battle Video screen: the option that opens the game's Vs. Recorder. Max 26")), !m_opening);
                 canvas.Group(0);
             }
             else
@@ -227,9 +301,9 @@ namespace OneScreen
         {
             // As the game: its message at the top, one big option with the
             // cursor across the middle of the screen.
-            DrawMessageWindow(canvas, inner, "Open the Vs. Recorder!");
+            DrawMessageWindow(canvas, inner, TR("video.intro", "Open the Vs. Recorder!", "Battle Video screen: the message at the top before the Vs. Recorder opens. Max 34"));
             const UI::Rect button = { area.x + 24, area.y + 92, area.w - 48, 32 };
-            DrawRow(canvas, button, RowKind::Option, m_opening ? "Opening..." : "Open the Vs. Recorder", !m_opening);
+            DrawRow(canvas, button, RowKind::Option, m_opening ? TR("video.opening", "Opening...", "Battle Video screen: shown on the option while the Vs. Recorder opens. Max 16") : TR("video.open", "Open the Vs. Recorder", "Battle Video screen: the option that opens the game's Vs. Recorder. Max 26"), !m_opening);
             std::vector<ScreenPrompt> right;
             if (!m_opening)
                 right.push_back(ScreenPrompt{ Button::A, "Open" });
@@ -255,11 +329,17 @@ namespace OneScreen
 
     bool VideoScreen::TakesTaps(void) const
     {
-        return m_state == VideoState::Intro && !m_opening;
+        return m_state == VideoState::Intro && !m_opening && !m_waiting;
     }
 
     u32 VideoScreen::Tap(s32 x, s32 y, std::vector<std::string> &log)
     {
+        if (Styled())
+        {
+            if (!Screens::VideoOnBar((float)x, (float)y, View(), Honey())) return 0;
+            log.push_back("video: tap on Open the Vs. Recorder");
+            return ScreenKey::A;
+        }
         const UI::Rect area = Area();
         const s32 backRight = area.x + 12 + UI::Theme::PromptWidth(UI::Theme::Button::B, "Back");
         // The gold "Open the Vs. Recorder" bar: right of Back, on the bottom row (or the small card).

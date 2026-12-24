@@ -6,6 +6,12 @@
 
 #include "ActionQueue.hpp"
 #include "AutoPanel.hpp"
+#include "Lang.hpp"
+#include "Screens/ClothesEnds.hpp"
+#include "Screens/ClothesStyled.hpp"
+#include "Screens/DrawnTaps.hpp"
+#include "Settings.hpp"
+#include "UI/Design.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Record.hpp"
@@ -56,8 +62,15 @@ namespace OneScreen
     static Mutex s_lock;
     static bool s_dirty = false;
     static int s_missing = 0;
+    static Screens::ClothesEnds s_ends;     // main loop only
     static const char *const Owner = "kisekae";
     static UI::Layer s_list, s_card, s_ask, s_keys, s_help;
+    // Taps (phones, Mac, Windows): this screen took none, so nobody without buttons could leave the shop. Under s_lock: what each layer
+    // drew last, in the layers' order above.
+    static constexpr u32 TouchOwner = 1u << 23;     // CursorHideTouch (LinkCable has 1 << 22)
+    static DrawnTaps s_taps(TouchOwner);
+    static TapSheet s_sheets[5];
+    static_assert(Screens::TapTab == TapsTab, "one number for a tab");
     // The model stands at about x 150-245: the list right of it, the cards left of it.
     static constexpr UI::Rect ListArea = { 248, 8, 144, 224 };
     // The fitting room: the game names what is worn along the top screen's bottom edge.
@@ -76,13 +89,102 @@ namespace OneScreen
     // glasses, bow), when all eight show (the shops). Other counts get no name.
     static const char *const TabNames[8] = { "Tops", "Bottoms", "Socks", "Shoes", "Bags", "Hats", "Eyewear", "Accessories" };
 
-    static std::string Digits(const std::string &text)
+    // --- Alola Edge / Honeycomb (ClothesStyled.cpp) ---
+
+    static bool Styled(void) { return GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices(); }
+
+    // Under s_lock, as s_draw: what is up, what was before the card and the question changed places, and when (osGetTime).
+    static Screens::ClothesView s_view, s_before;
+    static u32 s_shownMs = 0, s_movedMs = 0, s_tabMs = 0, s_swapMs = 0;
+    static int s_movedFrom = -1;
+    static bool s_tabbed = false, s_swapped = false;
+    static std::string s_mirror;            // the Y button's last words ("Check mirror"): the mirror's title
+
+    static Screens::ClothesView ViewOf(const Kisekae &s)
     {
-        std::string out;
-        for (char c : text)
-            if ((c >= '0' && c <= '9') || c == ',' || c == '.') out += c;
-        return out;
+        Screens::ClothesView v;
+        v.rows = s.rows; v.cursor = s.cursor; v.tab = s.tab; v.tabs = s.tabs; v.choice = s.choice;
+        v.message = s.message; v.empty = s.empty; v.mirrorTitle = s_mirror;
+        if (!s.dimY) v.buttonY = s.buttonY;
+        if (!s.dimX) v.buttonX = s.buttonX;
+        v.question = s.line2.empty() ? s.line1 : s.line1 + " " + s.line2;
+        v.choices = s.choices; v.help = s.help;
+        v.above = s.above; v.below = s.below; v.dressing = s.dressing;
+        return v;
     }
+
+    // `was`: the screen was up already.
+    static void NextView(const Kisekae &now, bool was)
+    {
+        using Screens::ClothesPart;
+        if (!now.on) return;
+        const Screens::ClothesView next = ViewOf(now);
+        const u32 ms = (u32)osGetTime();
+        if (!was)
+        {
+            s_shownMs = ms;
+            s_movedFrom = -1;
+            s_tabbed = s_swapped = false;
+        }
+        else
+        {
+            const int from = Screens::ClothesPlace(s_view), to = Screens::ClothesPlace(next);
+            if (next.tab != s_view.tab || next.dressing != s_view.dressing)
+            {
+                s_tabMs = ms;
+                s_tabbed = true;
+                s_movedFrom = -1;
+            }
+            else if (from != to)
+            {
+                s_movedMs = ms;
+                s_movedFrom = from;
+            }
+            if (Screens::ClothesShows(next, ClothesPart::Ask) != Screens::ClothesShows(s_view, ClothesPart::Ask))
+            {
+                s_swapMs = ms;
+                s_swapped = true;
+                s_before = s_view;
+            }
+        }
+        s_view = next;
+    }
+
+    static Screens::ClothesClock StyledClock(void)
+    {
+        Screens::ClothesClock c;
+        c.reduced = GetSettings().reducedMotion;
+        if (GetSettings().menuMotion == 2) return c;
+        const u32 now = (u32)osGetTime();
+        c.shown = (float)(now - s_shownMs) / 1000.f;
+        c.moved = (float)(now - s_movedMs) / 1000.f;
+        c.from = s_movedFrom;
+        if (s_tabbed) c.tab = (float)(now - s_tabMs) / 1000.f;
+        if (s_swapped) c.swap = (float)(now - s_swapMs) / 1000.f;
+        return c;
+    }
+
+    // A price's digits, grouped as every other number of ours (Lang::Thousands; French spaces no longer drop out).
+    static std::string Digits(const std::string &text) { return Lang::Regroup(text); }
+
+    static void Taps(void)
+    {
+        TapSheet all;
+        s_lock.Lock();
+        for (TapSheet &s : s_sheets) all.Add(s);
+        s_lock.Unlock();
+        TapCursor at;
+        at.atOnce = !s_now.choices.empty();
+        at.row = at.atOnce ? s_now.choice : s_now.cursor;
+        at.rows = (int)(at.atOnce ? s_now.choices.size() : s_now.rows.size());
+        at.tab = at.atOnce ? -1 : s_now.tab;
+        at.tabs = at.atOnce ? 0 : s_now.tabs;
+        u32 question = (s_now.dressing ? 1u : 0u) | (s_now.help.empty() || !s_now.rows.empty() ? 0u : 2u);
+        for (const std::string &c : s_now.choices) question = TapGuard::Of(c, question);
+        if (at.atOnce) question = TapGuard::Of(s_now.line1 + s_now.line2, question);
+        s_taps.Frame(s_now.on, all, question, at);
+    }
+    bool KisekaeTakesTaps(void) { return s_taps.Takes(); }
 
     void KisekaeUpdate(const std::string &scene)
     {
@@ -102,6 +204,7 @@ namespace OneScreen
             now.message = text.message;
             now.buttonY = text.buttonY;
             now.buttonX = text.buttonX;
+            if (!text.buttonY.empty()) s_mirror = text.buttonY;
             now.dimY = text.dimY;
             now.dimX = text.dimX;
             now.help = text.help;
@@ -109,6 +212,7 @@ namespace OneScreen
             bool priced = false;
             for (const KisekaeRow &r : now.rows) priced |= !r.price.empty() || r.bought;
             now.dressing = !priced && (!now.buttonY.empty() || !now.buttonX.empty());
+            s_ends.Look(text, now.dressing);
             now.above = text.above;
             now.below = text.below;
             SellMessage(now.line1, now.line2);
@@ -125,19 +229,33 @@ namespace OneScreen
         {
             now = s_now;   // a page turn or a tab change: the rows come back in a few frames
         }
+        // The game's own turn sign (L, a camera, R) lies under our list at the top right, and a sliver of it shows above.
+        // Shop and fitting room have it under the same name.
+        const bool sign = in && now.on && Styled();
+        static bool s_signHidden = false;
+        if (sign != s_signHidden)
+        {
+            static const char *const names[] = { "CameraIcon" };
+            SetHiddenPanes(names, sign ? 1 : 0, 2);
+            s_signHidden = sign;
+        }
         // The panel stays off while the screen is up (and while the scene is, a moment longer:
         // the list loads after the scene does). Without a list it falls back to the panel.
         AutoPanelSetKisekae(in && (now.on || s_missing < 60));
         if (in && !now.on) s_missing++;
         if (!in) s_missing = 0;
+        if (!in) s_ends = Screens::ClothesEnds();
 
         if (!(now == s_now))
         {
             s_lock.Lock();
+            NextView(now, s_draw.on);
             s_draw = s_now = now;
             s_dirty = true;
+            if (!now.on) for (TapSheet &s : s_sheets) s.Clear();
             s_lock.Unlock();
         }
+        if (in || s_taps.Holds()) Taps();
     }
 
     static void Coin(UI::Canvas &canvas, s32 x, s32 y, s32 size, bool onGold = false)
@@ -162,6 +280,12 @@ namespace OneScreen
         head.size = T::TextSize::Small;
         head.color = T::WindowText;
         head.align = UI::Align::Center;
+        if (s.choices.empty())
+        {
+            const s32 third = ListArea.w / 3;
+            if (s.tab > 0) T::AddRowHit(UI::Rect{ ListArea.x, ListArea.y, third, HeaderH }, TapsTab + s.tab - 1);
+            if (s.tab >= 0 && s.tab + 1 < s.tabs) T::AddRowHit(UI::Rect{ ListArea.Right() - third, ListArea.y, third, HeaderH }, TapsTab + s.tab + 1);
+        }
         const std::string name = s.tabs == 8 && s.tab >= 0 && s.tab < 8 ? TabNames[s.tab]
                                  : s.tab >= 0 ? "Type " + std::to_string(s.tab + 1) : "";
         T::DrawText(canvas, name, UI::Rect{ ListArea.x + 20, ListArea.y + 3, ListArea.w - 40, 16 }, head);
@@ -186,6 +310,7 @@ namespace OneScreen
             const KisekaeRow &r = s.rows[i];
             const bool on = i == s.cursor;
             const UI::Rect row = { ListArea.x + 6, ListArea.y + HeaderH + 5 + k * RowPitch, ListArea.w - 12, RowH };
+            if (s.choices.empty()) T::AddRowHit(row, i);
             canvas.Group((u16)(80 + k));
             if (on)
             {
@@ -363,7 +488,11 @@ namespace OneScreen
         const int n = std::min((int)s.choices.size(), 3);
         const s32 w = 104, x = AskArea.x + (AskArea.w - w) / 2;
         for (int i = 0; i < n; i++)
-            T::DrawRow(canvas, UI::Rect{ x, y + i * 26, w, 24 }, T::RowKind::Option, s.choices[i], i == s.choice);
+        {
+            const UI::Rect row = { x, y + i * 26, w, 24 };
+            T::AddRowHit(row, i);
+            T::DrawRow(canvas, row, T::RowKind::Option, s.choices[i], i == s.choice);
+        }
         y += n * 26 - 26;
         // The item being bought, under the choices.
         // (Only on the price question: "put on your latest purchases?" is about more than one.)
@@ -378,10 +507,10 @@ namespace OneScreen
         }
     }
 
-    static void Show(UI::Layer &layer, const UI::Surface &fb, const UI::Rect &area, u8 *pixels, bool fresh, bool want,
+    static void Show(UI::Layer &layer, TapSheet &sheet, const UI::Surface &fb, const UI::Rect &area, u8 *pixels, bool fresh, bool want,
                      void (*draw)(UI::Canvas &, const Kisekae &))
     {
-        if (!want) { layer.Hide(); return; }
+        if (!want) { layer.Hide(); sheet.Clear(); return; }
         if (fresh || !layer.Matches(fb))
         {
             if (!layer.Setup(fb, area, 0, pixels, UI::ScreenBuffer::Bytes)) return;
@@ -390,9 +519,49 @@ namespace OneScreen
         if (fresh)
         {
             UI::Canvas canvas = layer.Begin();
+            const TapSheet::Pen pen(sheet);
             if (canvas.Recording()) draw(canvas, s_draw);
         }
         layer.Present(fb);
+    }
+
+    // Alola Edge / Honeycomb: every frame while something moves, then once at rest; again when the look, the font or the
+    // picture's shape changes. `again`: the layers aren't ours any more.
+    static void ShowStyled(const UI::Surface &fb, u8 *pixels, bool again)
+    {
+        using Screens::ClothesPart;
+        static const std::pair<UI::Layer *, ClothesPart> Parts[5] = { { &s_list, ClothesPart::List }, { &s_card, ClothesPart::Card },
+            { &s_ask, ClothesPart::Ask }, { &s_keys, ClothesPart::Keys }, { &s_help, ClothesPart::Mirror } };
+        static u32 s_look = 0;
+        static bool s_moved = false;
+        const Screens::ClothesClock clock = StyledClock();
+        const bool moving = Screens::ClothesMoving(clock), honey = GetSettings().uiStyle == UiStyle::Honeycomb;
+        const u32 look = (u32)GetSettings().uiStyle | UI::Design::FontEpoch() << 3 | (u32)(UI::Design::PictureLeft() * 8.f + 8000.f) << 12
+                         | (UI::Theme::UsingGameFont() ? 4u : 0u);
+        again = again || look != s_look;
+        const bool redraw = again || s_dirty || moving || s_moved;
+        s_look = look;
+        s_moved = moving;
+        TapSheet *sheet = s_sheets;
+        for (const auto &p : Parts)
+        {
+            TapSheet &taps = *sheet++;
+            UI::Layer &layer = *p.first;
+            const bool up = s_draw.on && Screens::ClothesShows(s_view, p.second);
+            const bool leaving = s_draw.on && !up && p.second != ClothesPart::List && p.second != ClothesPart::Mirror && Screens::ClothesSwapping(clock)
+                                 && Screens::ClothesShows(s_before, p.second);
+            if (!up && !leaving) { layer.Hide(); taps.Clear(); continue; }
+            const bool set = again || !layer.Matches(fb);
+            if (set && !layer.Setup(fb, Screens::ClothesBox(p.second), 0, pixels, UI::ScreenBuffer::Bytes)) continue;
+            if (set || redraw)
+            {
+                UI::Canvas canvas = layer.Begin();
+                const TapSheet::Pen pen(taps);
+                if (canvas.Recording()) Screens::DrawClothes(canvas, p.second, leaving ? s_before : s_view, honey, clock, leaving);
+            }
+            if (leaving) taps.Clear();
+            layer.Present(fb);
+        }
     }
 
     bool KisekaeOnScreen(const Screen &screen)
@@ -412,17 +581,27 @@ namespace OneScreen
             if (pixels != nullptr)
             {
                 const UI::Surface fb = SurfaceFromScreen(screen);
-                const bool redraw = s_dirty || fresh;
+                static bool s_styled = false;
+                const bool styled = Styled(), redraw = s_dirty || fresh || styled != s_styled;
+                if (styled)
+                {
+                    ShowStyled(fb, pixels, fresh || styled != s_styled);
+                    s_styled = true;
+                    s_dirty = false;
+                    s_lock.Unlock();
+                    return false;
+                }
+                s_styled = false;
                 const bool mirror = s_draw.rows.empty() && !s_draw.help.empty();
-                Show(s_list, fb, s_draw.dressing ? ListShort : ListArea, pixels, redraw, s_draw.on && !mirror, DrawList);
-                Show(s_help, fb, HelpArea, pixels, redraw, s_draw.on && mirror, DrawHelp);
+                Show(s_list, s_sheets[0], fb, s_draw.dressing ? ListShort : ListArea, pixels, redraw, s_draw.on && !mirror, DrawList);
+                Show(s_help, s_sheets[4], fb, HelpArea, pixels, redraw, s_draw.on && mirror, DrawHelp);
                 const bool ask = s_draw.on && !s_draw.choices.empty() && !s_draw.line1.empty();
                 // The fitting room has no card: its list holds names only, the game names what is worn.
-                Show(s_card, fb, CardArea, pixels, redraw,
+                Show(s_card, s_sheets[1], fb, CardArea, pixels, redraw,
                      s_draw.on && !ask && !mirror && (!s_draw.message.empty() || (s_draw.cursor >= 0 && !s_draw.dressing)), DrawCard);
-                Show(s_ask, fb, AskArea, pixels, redraw, ask, DrawAsk);
+                Show(s_ask, s_sheets[2], fb, AskArea, pixels, redraw, ask, DrawAsk);
                 const bool keys = (!s_draw.buttonY.empty() && !s_draw.dimY) || (!s_draw.buttonX.empty() && !s_draw.dimX);
-                Show(s_keys, fb, s_draw.dressing && s_draw.message.empty() ? KeysTop : KeysArea, pixels, redraw, s_draw.on && !ask && !mirror && keys, DrawKeys);
+                Show(s_keys, s_sheets[3], fb, s_draw.dressing && s_draw.message.empty() ? KeysTop : KeysArea, pixels, redraw, s_draw.on && !ask && !mirror && keys, DrawKeys);
                 s_dirty = false;
             }
             s_lock.Unlock();

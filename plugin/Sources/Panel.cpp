@@ -1,7 +1,13 @@
 #include "LinkCable.hpp"
 #include "Screens/Dialogue.hpp"
 #include "Screens/BattleTree.hpp"
+#include "Screens/OnlineFlow.hpp"
+#include "Screens/OnlinePlaza.hpp"
 #include "Screens/Notice.hpp"
+#include "Screens/DesignTest.hpp"
+#include "Screens/SetupScreen.hpp"
+#include "Screens/SkipHint.hpp"
+#include "Screens/StarsMenu.hpp"
 #include "UI/Record.hpp"
 #include "Panel.hpp"
 #include "PhotoMode.hpp"
@@ -35,6 +41,10 @@ namespace OneScreen
 
     static volatile bool s_centerLarge = false;
     void PanelSetCenterLarge(bool on) { s_centerLarge = on; }
+    static volatile bool s_flyingMap = false;
+    void PanelSetFlyingMap(bool on) { s_flyingMap = on; }
+    static volatile bool s_pelago = false;
+    void PanelSetPelago(bool on) { s_pelago = on; }
 
     using namespace CTRPluginFramework;
 
@@ -728,6 +738,101 @@ namespace OneScreen
 
     static volatile bool s_battleCovered = false;
 
+    // What the host's panel is this frame. Worked out once: the map's own panel (Screens/Map.cpp) comes and goes with
+    // it, so it asks first and DrawPanel, later in the same frame, sends the same answer.
+    static bool s_hostDecided = false;
+    static u8 s_hostPanel = 0;
+
+    static bool s_topBlack = false;
+    void PanelNoteTop(const Screen &screen)
+    {
+        bool black = s_flyingMap && screen.IsTop && screen.LeftFramebuffer != 0 && (screen.Format & 7) == (int)Rgb8;
+        const u8 *fb = reinterpret_cast<const u8 *>(screen.LeftFramebuffer);
+        for (u32 iy = 1; iy <= 3 && black; iy++)
+            for (u32 ix = 1; ix <= 4 && black; ix++)
+            {
+                const u8 *p = fb + (TopWidth * ix / 5) * screen.Stride + (ScreenHeight * iy / 4) * 3;
+                black = p[0] < 12 && p[1] < 12 && p[2] < 12;
+            }
+        s_topBlack = black;
+    }
+
+    u8 PanelHostDecide(bool centred)
+    {
+        if (s_hostDecided)
+            return s_hostPanel;
+        // Nothing to show: the game's bottom screen is black (it is during a Fly, a fade),
+        // or a corner panel would sit on the HD dialogue box.
+        static int s_blackBottom = 0;
+        bool black = s_bottomFb != 0 && s_mode != PanelMode::Off;
+        if (black)
+        {
+            const u8 *fb = reinterpret_cast<const u8 *>(s_bottomFb);
+            for (u32 iy = 1; iy <= 3 && black; iy++)
+                for (u32 ix = 1; ix <= 4 && black; ix++)
+                {
+                    const u8 *p = fb + (BottomWidth * ix / 5) * s_bottomStride + (ScreenHeight * iy / 4) * 3;
+                    black = p[0] < 12 && p[1] < 12 && p[2] < 12;
+                }
+        }
+        s_blackBottom = black ? s_blackBottom + 1 : 0;
+        // Our frame round the flying map goes with the map's first black frame, not one later.
+        const bool flying = s_flyingMap && UI::Record::HostPlacesFlyingMap();
+        std::string l1, l2, nm;
+        const bool talk = s_mode == PanelMode::Panel && FieldDialogueLines(l1, l2, nm);
+        // Nor under an HD battle page: the game's screen showed through the move list's
+        // gaps (Spanish tester, beta.8, with the small panel on).
+        const bool covered = s_mode == PanelMode::Panel && s_battleCovered;
+        // Nor over Mantine Surf's score card: the corner window hid the total (a player,
+        // Windows beta.11). It comes back for the next ride.
+        const bool surfScore = s_mode == PanelMode::Panel && SurfResultShown();
+        // Nor under an HD Yes / No that takes clicks: while the corner window shows, the host
+        // sends clicks to it, so the pill over it could not be clicked (a player, Windows
+        // beta.25: the Poke Finder's "end the session early?" question).
+        const bool choice = s_mode == PanelMode::Panel && FieldChoiceTakesTaps();
+        // Nor any window under the Stars menu, where a finger is on the picture: while one shows, the host puts the finger on
+        // that window's 320 x 240, and the menu took it for a place on the whole picture (another row, another setting).
+        const bool stars = StarsMenuShowing() && UI::Record::HostTapsOnPicture();
+        u8 shown = s_blackBottom >= (flying ? 1 : 2) || (flying && s_topBlack) || talk || covered || surfScore || choice || stars ? (u8)PanelMode::Off : (u8)s_mode;
+        // Full-size game screens that are the whole activity (Pokémon Refresh, the Photo
+        // Album, the Town Map, the field map, Festival Plaza): centred (3), not at the right
+        // edge like the large pages that sit beside the game's own picture (owner, 29 Nov).
+        if (shown == (u8)PanelMode::Full && (s_centerLarge || centred))
+            shown = flying ? 4 : 3;
+        // Poké Pelago: Mohn's speech bubble is on the top screen, and the large window lay over half of it.
+        else if (shown == (u8)PanelMode::Full && s_pelago && UI::Record::HostPlacesPelago())
+            shown = 5;
+        // A centred screen is over, and the panel's mode follows a moment later: until then the app put its empty rim
+        // at the right edge for a few frames (the town map, back to the field).
+        static bool s_centredMode = false;
+        static int s_centredOver = 0;
+        if (s_mode != PanelMode::Full)
+            s_centredMode = false;
+        else if (s_centerLarge || centred)
+        {
+            s_centredMode = true;
+            s_centredOver = 0;
+        }
+        else if (s_centredMode && ++s_centredOver <= 20)
+            shown = (u8)PanelMode::Off;
+        if (s_menuHold)
+        {
+            if (Process::IsPaused())
+                shown = (u8)PanelMode::Off;
+            else
+                s_menuHold = false;
+        }
+        s_hostDecided = true;
+        return s_hostPanel = shown;
+    }
+
+    void PanelHostSend(void)
+    {
+        u32 cx = 0, cy = 0;
+        const bool touching = CursorGet(cx, cy);
+        UI::Record::SetPanel(PanelHostDecide(false), touching, (s32)cx, (s32)cy);
+    }
+
     static bool DrawPanel(const Screen &screen)
     {
         if (!screen.IsTop)
@@ -745,62 +850,8 @@ namespace OneScreen
         // Stars Deluxe: the host shows the bottom screen itself, at display resolution.
         if (UI::Record::HostActive())
         {
-            u32 cx = 0, cy = 0;
-            const bool touching = CursorGet(cx, cy);
-            // Nothing to show: the game's bottom screen is black (it is during a Fly, a fade),
-            // or a corner panel would sit on the HD dialogue box.
-            static int s_blackBottom = 0;
-            bool black = s_bottomFb != 0 && s_mode != PanelMode::Off;
-            if (black)
-            {
-                const u8 *fb = reinterpret_cast<const u8 *>(s_bottomFb);
-                for (u32 iy = 1; iy <= 3 && black; iy++)
-                    for (u32 ix = 1; ix <= 4 && black; ix++)
-                    {
-                        const u8 *p = fb + (BottomWidth * ix / 5) * s_bottomStride + (ScreenHeight * iy / 4) * 3;
-                        black = p[0] < 12 && p[1] < 12 && p[2] < 12;
-                    }
-            }
-            s_blackBottom = black ? s_blackBottom + 1 : 0;
-            std::string l1, l2, nm;
-            const bool talk = s_mode == PanelMode::Panel && FieldDialogueLines(l1, l2, nm);
-            // Nor under an HD battle page: the game's screen showed through the move list's
-            // gaps (Spanish tester, beta.8, with the small panel on).
-            const bool covered = s_mode == PanelMode::Panel && s_battleCovered;
-            // Nor over Mantine Surf's score card: the corner window hid the total (PuggyPup,
-            // Windows beta.11). It comes back for the next ride.
-            const bool surfScore = s_mode == PanelMode::Panel && SurfResultShown();
-            // Nor under an HD Yes / No that takes clicks: while the corner window shows, the host
-            // sends clicks to it, so the pill over it could not be clicked (PuggyPup, Windows
-            // beta.25: the Poke Finder's "end the session early?" question).
-            const bool choice = s_mode == PanelMode::Panel && FieldChoiceTakesTaps();
-            u8 shown = s_blackBottom >= 2 || talk || covered || surfScore || choice ? (u8)PanelMode::Off : (u8)s_mode;
-            // Full-size game screens that are the whole activity (Pokémon Refresh, the Photo
-            // Album, the Town Map, the field map, Festival Plaza): centred (3), not at the right
-            // edge like the large pages that sit beside the game's own picture (owner, 29 Nov).
-            if (shown == (u8)PanelMode::Full && s_centerLarge)
-                shown = 3;
-            // A centred screen is over, and the panel's mode follows a moment later: until then the app put its empty
-            // rim at the right edge for a few frames (the town map, back to the field).
-            static bool s_centredMode = false;
-            static int s_centredOver = 0;
-            if (s_mode != PanelMode::Full)
-                s_centredMode = false;
-            else if (s_centerLarge)
-            {
-                s_centredMode = true;
-                s_centredOver = 0;
-            }
-            else if (s_centredMode && ++s_centredOver <= 20)
-                shown = (u8)PanelMode::Off;
-            if (s_menuHold)
-            {
-                if (Process::IsPaused())
-                    shown = (u8)PanelMode::Off;
-                else
-                    s_menuHold = false;
-            }
-            UI::Record::SetPanel(shown, touching, (s32)cx, (s32)cy);
+            PanelHostSend();
+            s_hostDecided = false;
             return false;
         }
 
@@ -885,16 +936,23 @@ namespace OneScreen
         drew |= DialogueOnScreen(screen);
         drew |= PlaceBannerOnScreen(screen);
         drew |= TitleScreenOnScreen(screen);
+        drew |= SetupScreenOnScreen(screen);
         drew |= NoticeOnScreen(screen);
+        drew |= SkipHintOnScreen(screen);
         drew |= LinkCableOnScreen(screen);
+        drew |= StarsMenuOnScreen(screen);   // nothing unless SD_SETTINGS_MENU opened it
         drew |= FieldChoiceOnScreen(screen);
         drew |= ShopOnScreen(screen);
         drew |= SellOnScreen(screen);
         drew |= KisekaeOnScreen(screen);
+        drew |= PortraitPhotoOnScreen(screen);
         drew |= BoxDetailsOnScreen(screen);
         drew |= DexEntryOnScreen(screen);
         drew |= DexSearchOnScreen(screen);
         drew |= BattleTreeOnScreen(screen);
+        drew |= OnlinePlazaOnScreen(screen);    // invite, wait, ending, error cards (level 1, above)
+        drew |= OnlineFlowOnScreen(screen);     // the game's own prompts in a link flow (level 1)
+        drew |= DesignTestOnScreen(screen);     // `design test on`: style D engine check
         drew |= UI::GpuQuadOnScreen(screen);   // always false: GPU only
         drew |= ShotOnScreen(screen);
         return drew;
@@ -937,7 +995,8 @@ namespace OneScreen
         s_cycles++;
         switch (s_mode)
         {
-        case PanelMode::Off:   SetPanelMode(PanelMode::Panel); break;
+        // The corner window is held back under an HD battle page (PanelHostDecide): the large one at once, or nothing came up.
+        case PanelMode::Off:   SetPanelMode(s_battleCovered && UI::Record::HostActive() ? PanelMode::Full : PanelMode::Panel); break;
         case PanelMode::Panel: SetPanelMode(PanelMode::Full);  break;
         case PanelMode::Full:  SetPanelMode(PanelMode::Off);   break;
         }

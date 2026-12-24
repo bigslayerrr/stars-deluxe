@@ -73,7 +73,7 @@ namespace OneScreen
     }
 
     // The pointers in the C library's own state: the list array, the cached powers of 5 and
-    // the last result. PuggyPup (Windows beta.25, 15 Dec): the list array pointer itself held
+    // the last result. A player (Windows beta.25, 15 Dec): the list array pointer itself held
     // text (00740066, UTF-16 "ft"); once the game's field code was loaded there, the library
     // wrote into it and the game stopped on an undefined instruction. Such a pointer is never
     // followed: it is logged and dropped (the library makes a new array).
@@ -194,7 +194,7 @@ namespace OneScreen
 
     void HeapGuardBreakPointerForTest(void)
     {
-        // As PuggyPup's log: the list array pointer overwritten with UTF-16 text.
+        // As a player's log: the list array pointer overwritten with UTF-16 text.
         _REENT_MP_FREELIST(_REENT) = (struct _Bigint **)(uintptr_t)0x00740066u;
     }
 

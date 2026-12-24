@@ -1,9 +1,11 @@
 #include "PhotoMode.hpp"
 #include "InputCapture.hpp"
+#include "LinkGuard.hpp"
 #include "PcAnywhereRules.hpp"
 #include "Settings.hpp"
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 using namespace OneScreen;
@@ -34,6 +36,7 @@ int main()
     // Every refusal leaves the state untouched; clearing it permits entry.
     bool PhotoSafety::*fields[] = { &PhotoSafety::saving, &PhotoSafety::action,
         &PhotoSafety::pcPending, &PhotoSafety::fieldBusy, &PhotoSafety::alreadyPaused,
+        &PhotoSafety::link,
         &PhotoSafety::gpuTest };
     for (auto field : fields)
     {
@@ -50,6 +53,38 @@ int main()
     PhotoSafety loading;
     loading.supportedScene = false;
     CHECK(!PhotoEnter(state, loading, 1));
+
+    // Festival Plaza or a link started from it: pausing would drop the link. Safety() sets `link` as
+    // !LinkGuard::AllowPause(...) of the Festival Plaza watch. The notice reads "Photo mode: refused - in Festival Plaza".
+    // With online play built in, of the Plaza's session.
+    const char *linkWhy = "not during online play";
+    {
+        LinkGuard::PlazaWatch watch;
+        const auto passes = [&watch](const char *scene, int n, bool plaza) {
+            for (int i = 0; i < n; i++) if (watch.Due(scene)) watch.Looked(plaza);
+        };
+        passes("FieldRo", 30, true);                    // into the Plaza
+        // A link battle started there (Battle: a scene photo mode works in).
+        passes("Battle", 600, false);
+        PhotoSafety battle;
+        battle.link = !LinkGuard::AllowPause(watch.active);
+        CHECK(battle.link && std::strcmp(PhotoRefusal(battle), linkWhy) == 0);
+        CHECK(!PhotoEnter(state, battle, 7) && !state.active);
+        // The trade's scene (no photo scene): the link is the reason given.
+        PhotoSafety trade;
+        trade.supportedScene = false;
+        trade.link = !LinkGuard::AllowPause(watch.active);
+        CHECK(std::strcmp(PhotoRefusal(trade), linkWhy) == 0);
+        // Back in the field out of the Plaza: two looks without it, then photo mode may start.
+        passes("FieldRo", 30, false);
+        PhotoSafety field;
+        field.link = !LinkGuard::AllowPause(watch.active);
+        CHECK(field.link && !PhotoEnter(state, field, 8));
+        passes("FieldRo", 30, false);
+        field.link = !LinkGuard::AllowPause(watch.active);
+        CHECK(!field.link && !*PhotoRefusal(field));
+        CHECK(PhotoEnter(state, field, 9) && PhotoExit(state));
+    }
 
     const u32 chord = KeyBits::R | KeyBits::Select;
     PcComboState combo;

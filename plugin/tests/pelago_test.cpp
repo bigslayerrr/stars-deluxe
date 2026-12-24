@@ -154,6 +154,12 @@ static void Keys()
     std::vector<std::string> log;
     CHECK(IsPelago(PelagoScene, true));
     CHECK(!IsPelago(PelagoScene, false)); CHECK(!IsPelago("FieldRo", true));
+    // The window's place above Mohn's speech bubble: held while Pelago closes, never taken by a ride's help page
+    // (the same scene without Pelago's parts) or another scene.
+    CHECK(PelagoPlace(false, PelagoScene, true));
+    CHECK(PelagoPlace(true, PelagoScene, false)); CHECK(PelagoPlace(true, "", false));
+    CHECK(!PelagoPlace(true, "FieldRo", false));
+    CHECK(!PelagoPlace(false, PelagoScene, false)); CHECK(!PelagoPlace(false, "", false));
     PelagoScreen screen; screen.Begin(log);
     CHECK(!screen.Ready()); CHECK(screen.CaptureKeys() == 0);
     const auto isle = Isle();
@@ -195,7 +201,7 @@ static void Keys()
     ask[8] = ask[9] = {220,255,255}; // a third menu pill is not Yes/No
     CHECK(DecodePelago(ask.data()) == PelagoView::Other);
     CHECK(!PelagoClear(ask.data()));
-    // Mohn's menu: three pills and the game's back arrow. B taps the arrow (Tinin, beta.9: B did
+    // Mohn's menu: three pills and the game's back arrow. B taps the arrow (a player, beta.9: B did
     // nothing and the menu could not be left).
     std::vector<Sample> menu(ask.begin(), ask.begin() + PelagoBottomSampleCount);
     menu = Full(menu, ArrowBright);

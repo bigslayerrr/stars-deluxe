@@ -62,4 +62,23 @@ namespace OneScreen
         if (lifted)
             state.suppressed = false;
     }
+
+    void LimitTouchSamples(TouchAreaState &state, const TouchArea *area, TouchSample *samples, s32 count)
+    {
+        if (samples == nullptr || count <= 0)
+            return;
+        // The newest sample comes first.
+        for (s32 i = count - 1; i >= 0; i--)
+        {
+            TouchSample &s = samples[i];
+            const bool touching = s.touching != 0;
+            if (!touching)
+                state.hidden = false;
+            else if (!state.touching)
+                state.hidden = area != nullptr && (s.x < area->x || s.y < area->y || s.x >= area->x + area->w || s.y >= area->y + area->h);
+            state.touching = touching;
+            if (state.hidden)
+                s.touching = 0;
+        }
+    }
 }

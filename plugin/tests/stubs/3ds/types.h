@@ -1,6 +1,6 @@
 #pragma once
 
-// Host stand-in for libctru's <3ds/types.h> (tests/online_battle_draw_test.cpp).
+// Host stand-in for libctru's <3ds/types.h>, for host tests of code that includes it.
 #include <cstdint>
 
 typedef uint8_t u8;

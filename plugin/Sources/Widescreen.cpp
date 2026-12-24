@@ -1,12 +1,16 @@
 #include "Widescreen.hpp"
 #include "BattleWidescreen.hpp"
+#include "FieldNpc.hpp"
 #include "ReadablePages.hpp"
 #include "PaneHideMemo.hpp"
+#include "PhotoPanes.hpp"
 #include "SidePanels.hpp"
 #include "Game.hpp"
 #include "PcAnywhere.hpp"
 #include "Settings.hpp"
+#include "UI/Design.hpp"
 #include "Screens/Map.hpp"
+#include "Screens/OnlinePlaza.hpp"
 #include <atomic>
 
 #include <CTRPluginFramework.hpp>
@@ -68,7 +72,7 @@ namespace OneScreen
     // Stars Deluxe: panes of the game's own 2D that the HD overlay replaces. A pane whose
     // name starts with one of these is made invisible (alpha 0) after its matrix is built,
     // which also hides its children. Set from the plugin thread, read by the game hook.
-    static constexpr unsigned HideMax = 8, HideGroups = 2;   // group 0: battle, 1: field dialogue
+    static constexpr unsigned HideMax = 8, HideGroups = 3;   // group 0: battle, 1: field dialogue, 2: clothing shops
     static char s_hide[HideGroups * HideMax][24] = {};
     static volatile unsigned s_hideCount = 0;                // slots in use, across the groups
     static unsigned s_groupCount[HideGroups] = {};
@@ -91,7 +95,7 @@ namespace OneScreen
             }
         }
         s_groupCount[group] = count;
-        s_hideCount = s_groupCount[0] || s_groupCount[1] ? HideGroups * HideMax : 0;
+        s_hideCount = s_groupCount[0] || s_groupCount[1] || s_groupCount[2] ? HideGroups * HideMax : 0;
         __sync_synchronize();
         s_hideGeneration = s_hideGeneration + 1;   // answers worked out before (or during) this are stale
     }
@@ -200,7 +204,7 @@ namespace OneScreen
     // 15 in bag, 16 description, 17-18 counter amount and total.
     // The clothing shop (scene Kisekae): one slot per list row, keyed by the row part's root pane.
     static constexpr int KiseSlots = 8, KiseChars = 40;
-    struct KiseSlot { u32 key; u16 text[3][KiseChars]; float y; u32 seen[3]; bool shown[3]; bool full; u32 boughtSeen, newSeen, boxSeen, tickSeen; };
+    struct KiseSlot { u32 key; u16 text[3][KiseChars]; float y; u32 seen[3]; bool shown[3]; bool full, spare; u32 boughtSeen, newSeen, boxSeen, tickSeen, setAt; };   // spare: only the row itself is hidden; setAt: when the name came
     static KiseSlot s_kise[KiseSlots];
     static volatile bool s_kiseOn = false;
     static volatile float s_kiseCurY = 0, s_kiseSliderY = 0, s_kiseBarY = 0, s_kiseBarH = 0;
@@ -213,6 +217,19 @@ namespace OneScreen
     static volatile u32 s_kiseMsgSeen = 0, s_kiseBtnSeen[2] = {};
     static volatile bool s_kiseBtnDim[2] = {};
     void SetKisekaeCapture(bool on) { s_kiseOn = on; }
+    // A text of a row, as the game has it now (field: 0 name, 1 colour, 2 price). shown: with everything round it; inRow: as far as the row goes.
+    static void KiseRowText(KiseSlot &k, int field, const u16 *text, bool shown, bool inRow, float y, u8 alpha)
+    {
+        if (field == 0 && (k.setAt == 0 || std::memcmp(k.text[0], text, 2 * KiseChars - 2) != 0)) k.setAt = s_tick;
+        std::memcpy(k.text[field], text, 2 * KiseChars - 2);
+        k.text[field][KiseChars - 1] = 0;
+        k.shown[field] = shown;
+        k.seen[field] = s_tick;
+        if (field != 0) return;
+        k.y = y;
+        k.full = alpha >= 200;
+        k.spare = !shown && inRow;
+    }
     static constexpr int ShopSlots = 19, ShopChars = 160;
     static u16 s_shopText[ShopSlots][ShopChars];
     static volatile u32 s_shopSeen[ShopSlots] = {};
@@ -546,7 +563,7 @@ namespace OneScreen
     // holds the game's "Able!" / "Unable!" (shown only for items that check it).
     static u16 s_ableText[6][24];
     static volatile u32 s_ableSeen[6] = {};
-    bool BagAbleLabel(int slot, std::string &out)
+    bool BagAbleLabel(int slot, std::string &out, bool accents)
     {
         out.clear();
         if (slot < 0 || slot >= 6 || s_tick - s_ableSeen[slot] > 3)
@@ -555,9 +572,19 @@ namespace OneScreen
         std::memcpy(copy, s_ableText[slot], sizeof(copy));
         copy[23] = 0;
         // Keep the words: the game's colour codes (0x10 escapes) come out as junk.
-        for (const char c : Utf8(copy, 24))
+        const std::string text = Utf8(copy, 24);
+        for (size_t i = 0; i < text.size(); i++)
+        {
+            const char c = text[i];
             if (std::isalpha((unsigned char)c) || c == '!' || c == ' ' || c == '\'')
                 out += c;
+            // U+00A1 and U+00C0..U+00FF: the letters of the game's western languages.
+            else if (accents && i + 1 < text.size() && ((unsigned char)c == 0xC3 || ((unsigned char)c == 0xC2 && (unsigned char)text[i + 1] == 0xA1)))
+            {
+                out += c;
+                out += text[++i];
+            }
+        }
         while (!out.empty() && out[0] == ' ') out.erase(0, 1);
         return !out.empty();
     }
@@ -644,6 +671,12 @@ namespace OneScreen
         return Utf8(copy, n + 1);
     }
 
+    // The layout's digit placeholder: starts with "123" or full-width "１２３" (EF BC 91..93).
+    static bool RegPlaceholder(const std::string &t)
+    {
+        return t.compare(0, 3, "123") == 0 || t.compare(0, 9, "\xEF\xBC\x91\xEF\xBC\x92\xEF\xBC\x93") == 0;
+    }
+
     bool RegulationSelectRead(RegulationView &out)
     {
         out = RegulationView();
@@ -660,7 +693,10 @@ namespace OneScreen
         {
             const std::string top = Utf8(s_regRow[r][0], 32), main = Utf8(s_regRow[r][1], 32);
             // The list's spare rows (above and below the shown ones) read "??????????", faded.
-            if (main.empty() || main[0] == '?' || s_regRowAlpha[r] < 200) continue;
+            // In a link battle's rules list (three formats) the spare row keeps the layout's
+            // digit placeholder ("1234567890", ASCII or full-width) at full alpha (Thor, 17 Dec).
+            if (main.empty() || main[0] == '?' || s_regRowAlpha[r] < 200 || RegPlaceholder(top) || RegPlaceholder(main))
+                continue;
             if (out.rows >= 6) break;
             out.rowTop[out.rows] = top;
             out.rowMain[out.rows] = main;
@@ -678,9 +714,11 @@ namespace OneScreen
         {
             if (s_treeSeen[i] == 0 || now - s_treeSeen[i] > 20) continue;
             PickTileView &t = out.tiles[i];
-            t.shown = true;
             t.name = Utf8(s_tree[i].name, 16);
             t.level = Utf8(s_tree[i].lv, 6);
+            // The layout's placeholder tile (Lv. 123) is never a real one, hidden flag or not.
+            if (std::atoi(t.level.c_str()) > 100) { t = PickTileView(); continue; }
+            t.shown = true;
             t.hp.clear();
             for (int k = 0; k < 8; k++)
             {
@@ -1007,30 +1045,66 @@ namespace OneScreen
     {
         const u32 now = s_tick;
         out = KisekaeText();
+        float ends[KiseSlots];                  // the rows past the ends of the list
+        int endCount = 0;
+        KisekaeRow spare[KiseSlots];            // the rows the game has filled and doesn't show
+        u32 spareAt[KiseSlots], oldest = now;
+        int spareCount = 0;
         for (int i = 0; i < KiseSlots; i++)
         {
             const KiseSlot &k = s_kise[i];
-            if (k.key == 0 || now - k.seen[0] > 3 || !k.shown[0]) continue;
+            if (k.key == 0 || now - k.seen[0] > 3 || !(k.shown[0] || k.spare)) continue;
             KisekaeRow r;
             u16 copy[KiseChars];
             std::string *f[3] = { &r.name, &r.colour, &r.price };
             for (int j = 0; j < 3; j++)
             {
-                if (now - k.seen[j] > 3 || !k.shown[j]) continue;
+                if (now - k.seen[j] > 3 || !(k.shown[j] || k.spare)) continue;
                 std::memcpy(copy, k.text[j], sizeof(copy));
                 copy[KiseChars - 1] = 0;
                 *f[j] = Utf8(copy, KiseChars);
             }
             // The rows past the ends of the list hold "???..." (and the layout's sample text).
-            if (r.name.empty() || r.name.find_first_not_of('?') == std::string::npos || r.price == "123456789") continue;
+            if (r.name.empty() || r.name.find_first_not_of('?') == std::string::npos || r.price == "123456789")
+            {
+                if (!r.name.empty() && k.shown[0]) ends[endCount++] = k.y;
+                continue;
+            }
             r.y = k.y;
             r.full = k.full;
             r.bought = now - k.boughtSeen <= 3;
             r.fresh = now - k.newSeen <= 3;
             if (now - k.boxSeen <= 3) r.check = now - k.tickSeen <= 3 ? 1 : 0;
-            out.rows.push_back(r);
+            if (k.shown[0])
+            {
+                out.rows.push_back(r);
+                if (now - k.setAt > now - oldest) oldest = k.setAt;
+            }
+            else
+            {
+                spareAt[spareCount] = k.setAt;
+                spare[spareCount++] = r;
+            }
         }
         std::sort(out.rows.begin(), out.rows.end(), [](const KisekaeRow &a, const KisekaeRow &b) { return a.y > b.y; });
+        if (out.rows.size() >= 2)
+        {
+            const float pitch = out.rows[0].y - out.rows[1].y;
+            auto beside = [&](float y, float place) { return std::fabs(y - place) < pitch * 0.4f; };
+            // Our panel has five places, the game shows four rows at the top of its list. The fifth if it is there already: filled
+            // no earlier than the rows shown (else it is a row of another category).
+            for (int i = 0; i < spareCount && out.rows.size() < 5; i++)
+                if (beside(spare[i].y, out.rows.back().y - pitch) && now - spareAt[i] <= now - oldest)
+                {
+                    out.rows.push_back(spare[i]);
+                    break;
+                }
+            for (int i = 0; i < endCount; i++)
+            {
+                if (beside(ends[i], out.rows.front().y + pitch)) out.first = true;
+                if (beside(ends[i], out.rows.back().y - pitch)) out.last = true;
+            }
+        }
         if (now - s_kiseCurSeen <= 3)
         {
             float best = 30.f;
@@ -1152,6 +1226,9 @@ namespace OneScreen
                 i += 1 + text[i + 1];
                 continue;
             }
+            // A line break joins with a space ("...offer Popplio" / "for trade." read
+            // "Poppliofor", gate 18 Dec).
+            if (c == 0x000A) { if (!out.empty() && out.back() != ' ') out += ' '; continue; }
             if (c < 0x20) continue;
             // The game's button symbols (3DS private use area): no glyph in the HD font, so
             // they vanished ("If you dash with !"). Written as the button's name.
@@ -1648,10 +1725,14 @@ namespace OneScreen
     static void FieldPerspectiveHook(Matrix34or44 *out, u32 pivot, float fovy,
                                      float aspect, float near, float far)
     {
+        // [field] npc_radius (FieldNpc.cpp): the camera's aspect field may hold our wider
+        // value between builds; the picture is always built from the game's own 5:3.
+        aspect = FieldNpcIncomingAspect((u32)out, fovy, aspect);
         const float scaled = FieldFovY(fovy, s_fieldScale.load(std::memory_order_relaxed), aspect);
         if (scaled != fovy && std::isfinite(fovy))
             s_fovRewritten.fetch_add(1, std::memory_order_relaxed);
         PerspectiveHook(out, pivot, scaled, aspect, near, far);
+        FieldNpcAfterBuild((u32)out, fovy, aspect, scaled, PerspectiveAspect(aspect, s_aspect));
     }
 
     // Every pane, every frame, has its name compared with ~270 names below; without a JIT each
@@ -1662,7 +1743,212 @@ namespace OneScreen
         return *static_cast<const u8 *>(name) != (u8)literal[0] ? 1 : std::memcmp(name, literal, n);
     }
 
+    // The screens' pane watch (Widescreen.hpp SetPaneWatch). Keys are set on the plugin
+    // thread and read here on the game's: a group's count goes to 0 while its keys change.
+    static char s_pwName[PaneWatchGroups][PaneWatchKeys][24];
+    static char s_pwParent[PaneWatchGroups][PaneWatchKeys][16];
+    static char s_pwGrand[PaneWatchGroups][PaneWatchKeys][16];
+    static volatile unsigned s_pwCount[PaneWatchGroups] = {};
+    static u16 s_pwText[PaneWatchGroups][PaneWatchKeys][64];
+    static volatile u32 s_pwSeen[PaneWatchGroups][PaneWatchKeys] = {};
+    static volatile float s_pwY[PaneWatchGroups][PaneWatchKeys] = {};
+
+    void SetPaneWatch(unsigned group, const PaneKey *keys, unsigned count)
+    {
+        if (group >= PaneWatchGroups) return;
+        if (count > PaneWatchKeys) count = PaneWatchKeys;
+        bool same = s_pwCount[group] == count;
+        for (unsigned k = 0; same && k < count; k++)
+            same = std::strncmp(s_pwName[group][k], keys[k].name ? keys[k].name : "", 23) == 0
+                && std::strncmp(s_pwParent[group][k], keys[k].parent ? keys[k].parent : "", 15) == 0
+                && std::strncmp(s_pwGrand[group][k], keys[k].grand ? keys[k].grand : "", 15) == 0;
+        if (same) return;
+        s_pwCount[group] = 0;
+        for (unsigned k = 0; k < count; k++)
+        {
+            std::strncpy(s_pwName[group][k], keys[k].name ? keys[k].name : "", 23);
+            s_pwName[group][k][23] = 0;
+            std::strncpy(s_pwParent[group][k], keys[k].parent ? keys[k].parent : "", 15);
+            s_pwParent[group][k][15] = 0;
+            std::strncpy(s_pwGrand[group][k], keys[k].grand ? keys[k].grand : "", 15);
+            s_pwGrand[group][k][15] = 0;
+            s_pwSeen[group][k] = 0;
+        }
+        s_pwCount[group] = count;
+    }
+
+    bool PaneWatchText(unsigned group, unsigned key, std::string &text, float *y)
+    {
+        text.clear();
+        if (group >= PaneWatchGroups || key >= s_pwCount[group]) return false;
+        const u32 seen = s_pwSeen[group][key];
+        if (seen == 0 || s_tick - seen > 3) return false;
+        u16 copy[64];
+        std::memcpy(copy, s_pwText[group][key], sizeof(copy));
+        copy[63] = 0;
+        text = Utf8(copy, 64);
+        if (y) *y = s_pwY[group][key];
+        return true;
+    }
+
+    static void WatchPane(const u8 *pane)
+    {
+        for (unsigned g = 0; g < PaneWatchGroups; g++)
+        {
+            const unsigned count = s_pwCount[g];
+            for (unsigned k = 0; k < count; k++)
+            {
+                // "@Name": any pane (a cursor, a picture): only where it is, no text.
+                const bool where = s_pwName[g][k][0] == '@';
+                const char *name = s_pwName[g][k] + (where ? 1 : 0);
+                if (pane[PaneName] != (u8)name[0] || std::strncmp(reinterpret_cast<const char *>(pane + PaneName), name, 24 - (where ? 1 : 0)) != 0)
+                    continue;
+                if ((pane[PaneFlags] & 1) == 0 || pane[0x46] == 0) continue;
+                // The parent (and grandparent) must be the named ones and shown too: the NBR
+                // layout keeps some panes (ButtonS_02 "Can't participate") under a hidden button.
+                const u8 *up = pane;
+                bool ok = true;
+                for (int level = 0; ok && level < 2; level++)
+                {
+                    const char *want = level == 0 ? s_pwParent[g][k] : s_pwGrand[g][k];
+                    if (want[0] == 0 && (level == 1 || s_pwGrand[g][k][0] == 0)) break;    // nothing more to check
+                    up = reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(up + 0xC));
+                    ok = up != nullptr && Process::CheckAddress((u32)up + PaneName + 16, MEMPERM_READ);
+                    if (ok && want[0] != 0)
+                        ok = std::strncmp(reinterpret_cast<const char *>(up + PaneName), want, 16) == 0
+                             && (up[PaneFlags] & 1) != 0 && up[0x46] != 0;
+                }
+                // Every pane further up must be shown too: the NBR lobby's menu group (with
+                // ButtonS_02 "Can't participate") stays laid out, its visible bit off, after the battle.
+                for (int level = 0; ok && level < 10; level++)
+                {
+                    up = reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(up + 0xC));
+                    if (up == nullptr) break;
+                    ok = Process::CheckAddress((u32)up + PaneFlags, MEMPERM_READ) && (up[PaneFlags] & 1) != 0;
+                }
+                if (!ok) continue;
+                if (where)
+                {
+                    s_pwText[g][k][0] = 0;
+                    s_pwY[g][k] = *reinterpret_cast<const float *>(pane + PaneGlobalY);
+                    s_pwSeen[g][k] = s_tick;
+                    continue;
+                }
+                if (!Process::CheckAddress((u32)pane + TextBoxString + 3, MEMPERM_READ)) continue;
+                const u32 str = *reinterpret_cast<const u32 *>(pane + TextBoxString);
+                if (str < 0x08000000 || str >= 0x40000000 || (str & 1) != 0
+                    || !Process::CheckAddress(str, MEMPERM_READ) || !Process::CheckAddress(str + 127, MEMPERM_READ))
+                    continue;
+                // The layouts' placeholders (full-width digits, "ああ...") never replace real text
+                // seen in the same frame by a twin pane of the same name.
+                const u16 first = *reinterpret_cast<const u16 *>(str);
+                if (first == 0xFF11 || first == 0x3042) continue;
+                // "ここにメッセージを..." (message windows' placeholder, Message_L10 in 09).
+                if (first == 0x3053 && *reinterpret_cast<const u16 *>(str + 2) == 0x3053) continue;
+                std::memcpy(s_pwText[g][k], (const void *)str, 126);
+                s_pwText[g][k][63] = 0;
+                s_pwY[g][k] = *reinterpret_cast<const float *>(pane + PaneGlobalY);
+                s_pwSeen[g][k] = s_tick;
+            }
+        }
+    }
+
+    // The Trainer Passport's photo (PhotoPanes.hpp). Set on the plugin's thread, used on the game's.
+    static volatile bool s_photoWatch = false, s_photoMove = false;
+    static volatile float s_photoX = 0.f, s_photoY = 0.f;
+    static volatile u32 s_photoSeen = 0, s_photoWaits = 0;
+
+    void SetPassportPhoto(bool watch, bool move, float x, float y)
+    {
+        s_photoX = x;
+        s_photoY = y;
+        s_photoMove = watch && move;
+        if (!watch) s_photoSeen = s_photoWaits = 0;
+        s_photoWatch = watch;
+    }
+    bool PassportPhotoThere(void)
+    {
+        const u32 now = s_tick;
+        return s_photoWatch && s_photoSeen != 0 && now - s_photoSeen <= 3 && (s_photoWaits == 0 || now - s_photoWaits > 3);
+    }
+
+    struct PaneMemory
+    {
+        u32 Word(uintptr_t at) const { return *reinterpret_cast<const u32 *>(at); }
+        u8 Byte(uintptr_t at) const { return *reinterpret_cast<const u8 *>(at); }
+        float &Number(uintptr_t at) const { return *reinterpret_cast<float *>(at); }
+        const char *Name(uintptr_t pane) const { return reinterpret_cast<const char *>(pane + PaneName); }
+    };
+
+    // The photo screen's texts (scene TrainerPhoto): every one that is shown, so its step can be told by the game's own words.
+    static constexpr unsigned PhotoTextSlots = 16;
+    struct PhotoText { volatile u32 pane, seen; u16 text[80]; };
+    static PhotoText s_photoText[PhotoTextSlots] = {};
+    static volatile bool s_photoTexts = false;
+
+    void SetPhotoScreenCapture(bool on)
+    {
+        if (on == s_photoTexts) return;
+        if (on)
+            for (PhotoText &t : s_photoText) t.pane = t.seen = 0;
+        s_photoTexts = on;
+    }
+    void PhotoScreenTexts(std::vector<std::string> &out)
+    {
+        out.clear();
+        const u32 now = s_tick;
+        for (const PhotoText &t : s_photoText)
+        {
+            if (t.seen == 0 || now - t.seen > 3) continue;
+            u16 copy[80];
+            std::memcpy(copy, t.text, sizeof(copy));
+            copy[79] = 0;
+            const std::string text = Utf8(copy, 80);
+            if (!text.empty()) out.push_back(text);
+        }
+    }
+
+    static void WatchPhotoText(const u8 *pane)
+    {
+        if ((PaneNameCmp(pane + PaneName, "Text", 4) != 0 && PaneNameCmp(pane + PaneName, "label", 5) != 0)
+            || (pane[PaneFlags] & 1) == 0 || pane[0x46] == 0 || !Process::CheckAddress((u32)pane + TextBoxString + 3, MEMPERM_READ))
+            return;
+        const u8 *up = pane;
+        for (int level = 0; level < 12; level++)
+        {
+            up = reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(up + 0xC));
+            if (up == nullptr) break;
+            if (!Process::CheckAddress((u32)up + 0x46, MEMPERM_READ) || (up[PaneFlags] & 1) == 0 || up[0x46] == 0) return;
+        }
+        const u32 str = *reinterpret_cast<const u32 *>(pane + TextBoxString);
+        if (str < 0x08000000 || str >= 0x40000000 || (str & 1) != 0 || !Process::CheckAddress(str, MEMPERM_READ)) return;
+        // Its buffer can end inside the page it starts on.
+        const unsigned most = Process::CheckAddress(str + 157, MEMPERM_READ) ? 79u : (0x1000u - (str & 0xFFF)) / 2;
+        PhotoText *slot = nullptr;
+        for (PhotoText &t : s_photoText)
+        {
+            if (t.pane == (u32)pane) { slot = &t; break; }
+            if (slot == nullptr && (t.seen == 0 || s_tick - t.seen > 3)) slot = &t;
+        }
+        if (slot == nullptr) return;
+        const u16 *from = reinterpret_cast<const u16 *>(str);
+        unsigned n = 0;
+        for (; n < most && n < 79u && from[n] != 0; n++) slot->text[n] = from[n];
+        slot->text[n] = 0;
+        slot->pane = (u32)pane;
+        slot->seen = s_tick;
+    }
+
     struct DrawInfo;
+
+    // Can this ancestor of a pane be read? Asked several times for every pane in every layout pass
+    // (200 panes in a shop, ~1100 on the battle Bag's item page), one system call each: ~1500 calls a
+    // frame, 5 ms of the game's 33 with the CPU at 100% (lighter phones). Now once a page and frame.
+    static bool PaneReadable(u32 address)
+    {
+        static ReadablePages s_pages;
+        return s_pages.Readable(address, s_tick, [](u32 a) { return Process::CheckAddress(a, MEMPERM_READ); });
+    }
 
     static void CalculateMtxHook(u8 *pane, const DrawInfo *info, u32 dirty)
     {
@@ -1700,7 +1986,19 @@ namespace OneScreen
                 *reinterpret_cast<const float *>(pane+0x3C),
                 *reinterpret_cast<const float *>(pane+0x40));
         if (fitBattle) { pane[PaneFlags] |= PaneMatrixDirty; dirty = 1; }
+        const bool passport = s_photoWatch && *reinterpret_cast<const u32 *>(pane) == 0x646B28
+            && SidePanelsTopRoot(reinterpret_cast<const char *>(pane + PaneName), *reinterpret_cast<const u32 *>(pane + 0xC),
+                                 *reinterpret_cast<const float *>(pane + 0x3C), *reinterpret_cast<const float *>(pane + 0x40));
+        if (passport) { pane[PaneFlags] |= PaneMatrixDirty; dirty = 1; }
         HookContext::GetCurrent().OriginalFunction<void>(pane, info, dirty);
+        if (passport)
+        {
+            PaneMemory memory;
+            const PhotoPanes::Found found = PhotoPanes::Look(memory, (uintptr_t)pane, s_photoMove, s_photoX, s_photoY);
+            if (found.photo) s_photoSeen = s_tick;
+            if (found.waits) s_photoWaits = s_tick;
+            pane[PaneFlags] |= PaneMatrixDirty;     // everything back in its place with the next frame
+        }
         if (fitBattle)
         {
             ++s_hudRoots;
@@ -1709,6 +2007,9 @@ namespace OneScreen
         }
         if (s_textWatch && Process::CheckAddress((u32)pane + TextBoxString + 3, MEMPERM_READ))
             WatchTextPane(pane);
+        if (s_photoTexts) WatchPhotoText(pane);
+        if ((s_pwCount[0] | s_pwCount[1]) != 0)
+            WatchPane(pane);        // names first; addresses are checked only for a match
         if (s_seenFrames > 0 && s_seenCount < 384
             && (!s_seenTextOnly || PaneNameCmp(pane + PaneName, "Text", 4) == 0 || PaneNameCmp(pane + PaneName, "label", 5) == 0)
             && !SkipPane(reinterpret_cast<const char *>(pane + PaneName)))
@@ -1754,7 +2055,7 @@ namespace OneScreen
             }
         }
         // Mantine Surf's score card (the "panes" dump on the Mac, 8 Dec): the corner window
-        // steps aside while it shows (it hid the total, PuggyPup, Windows beta.11).
+        // steps aside while it shows (it hid the total, a player, Windows beta.11).
         if (pane[PaneName] == 's' && PaneNameCmp(pane + PaneName, "surf_result_00", 15) == 0
             && (pane[PaneFlags] & 1) && pane[0x46] != 0)
         {
@@ -1806,7 +2107,7 @@ namespace OneScreen
                 // "\u3042234567890..." (a restaurant counter's Yes/No showed it in the HD box;
                 // tester, Windows beta.10): not a line of dialogue, so the real window's stays.
                 // Some windows have it with full-width digits, "\u3042\uFF12\uFF13\uFF14..."
-                // (Kichou, beta.14: Po Town grunt's "Sounds good, yo / No thanks, yo" and other
+                // (a player, beta.14: Po Town grunt's "Sounds good, yo / No thanks, yo" and other
                 // two-answer questions), so both forms count.
                 if (text != 0 && Process::CheckAddress(text + 7, MEMPERM_READ))
                 {
@@ -1839,7 +2140,7 @@ namespace OneScreen
         {
             const char *name = reinterpret_cast<const char *>(pane + PaneName);
             const u8 *parent = reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(pane + 0xC));
-            if (parent != nullptr && Process::CheckAddress((u32)parent + PaneName + 23, MEMPERM_READ))
+            if (parent != nullptr && PaneReadable((u32)parent + PaneName + 23))
             {
                 const char *up = reinterpret_cast<const char *>(parent + PaneName);
                 if (PaneNameCmp(name, "text_0", 6) == 0 && name[6] >= '0' && name[6] <= '2' && name[7] == 0
@@ -1863,11 +2164,14 @@ namespace OneScreen
         {
             const char *name = reinterpret_cast<const char *>(pane + PaneName);
             const u8 *parent = reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(pane + 0xC));
-            const bool parentOk = parent != nullptr && Process::CheckAddress((u32)parent + PaneName + 23, MEMPERM_READ);
+            const bool parentOk = parent != nullptr && PaneReadable((u32)parent + PaneName + 23);
             const char *up = parentOk ? reinterpret_cast<const char *>(parent + PaneName) : "";
             const u8 *grand = parentOk ? reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(parent + 0xC)) : nullptr;
-            const bool grandOk = grand != nullptr && Process::CheckAddress((u32)grand + PaneName + 23, MEMPERM_READ);
+            const bool grandOk = grand != nullptr && PaneReadable((u32)grand + PaneName + 23);
             const char *up2 = grandOk ? reinterpret_cast<const char *>(grand + PaneName) : "";
+            // The online screens' texts (Screens/OnlinePlaza.cpp; mockups 01-03, 12, 17): text boxes only.
+            if (name[0] == 'T')
+                OnlinePanesVisit(pane, name, up, up2);
             // The logo itself is only recalculated while it moves; the flares around it animate
             // every frame for as long as the logo is up.
             if ((PaneNameCmp(name, "TitleLogo_0", 11) == 0 || PaneNameCmp(name, "Flare_", 6) == 0
@@ -1939,7 +2243,7 @@ namespace OneScreen
                 }
             }
             // The Battle Tree's team select (see TeamSelectRead).
-            if (parentOk && grandOk && pane[0x46] >= 200)
+            if (parentOk && grandOk && pane[0x46] >= 200 && name[0] == 'T')     // all four names below
             {
                 const u32 text = *reinterpret_cast<const u32 *>(pane + TextBoxString);
                 const bool readable = text != 0 && Process::CheckAddress(text, MEMPERM_READ) && Process::CheckAddress(text + 127, MEMPERM_READ);
@@ -1978,9 +2282,14 @@ namespace OneScreen
                 // The tile (Parts_0N, 0-5; Parts_OK 6) a pane is in, up to six levels up.
                 int tile = -1;
                 const u8 *at = parent;
-                for (int depth = 0; depth < 6 && at != nullptr && Process::CheckAddress((u32)at + PaneName + 12, MEMPERM_READ); depth++)
+                // Whether the pane and every pane up to its tile are visible: a party of fewer
+                // than six leaves the spare tiles hidden, still holding the layout's placeholders
+                // ("ああああああ", Lv. 123, HP 999; a link single battle, 17 Dec).
+                bool tileShown = (pane[PaneFlags] & 1) != 0;
+                for (int depth = 0; depth < 6 && at != nullptr && PaneReadable((u32)at + PaneName + 12); depth++)
                 {
                     const char *n = reinterpret_cast<const char *>(at + PaneName);
+                    tileShown = tileShown && (at[PaneFlags] & 1) != 0;
                     if (PaneNameCmp(n, "Parts_0", 7) == 0 && n[7] >= '0' && n[7] <= '5' && n[8] == 0) { tile = n[7] - '0'; break; }
                     if (PaneNameCmp(n, "Parts_OK", 9) == 0) { tile = 6; break; }
                     at = reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(at + 0xC));
@@ -1990,7 +2299,7 @@ namespace OneScreen
                 if (tile >= 0 && tile < 6)
                 {
                     PickTile &t = s_tree[tile];
-                    if (readable && name[9] == '0' && name[10] == 0 && parentOk && PaneNameCmp(up, "Main", 5) == 0)
+                    if (readable && tileShown && name[9] == '0' && name[10] == 0 && parentOk && PaneNameCmp(up, "Main", 5) == 0)
                     {
                         std::memcpy(t.name, (const void *)text, 30); t.name[15] = 0;
                         t.nameX = *reinterpret_cast<const float *>(pane + 0x54);
@@ -2089,7 +2398,7 @@ namespace OneScreen
             // Not the door/camera-cut still (cross_fade > cross_texture, the game's copy of the last
             // frame): it already covers the whole screen. Stretching the group and the copy inside
             // it made the picture 14% too wide for the moment a door opened, until the wipe
-            // (Thruma0212 on Windows, 8 Dec; measured on the Thor: 1.140, then 1.000 without).
+            // (a player on Windows, 8 Dec; measured on the Thor: 1.140, then 1.000 without).
             const bool crossStill = parentOk && PaneNameCmp(up, "cross_fade", 11) == 0;
             if (parentOk && s_aspect != 0.0f && PaneNameCmp(up, "RootPane", 9) == 0
                 && *reinterpret_cast<const float *>(parent + 0x3C) == 400.f
@@ -2225,7 +2534,7 @@ namespace OneScreen
                 const u8 *at = pane;
                 for (int depth = 0; depth < 4 && at != nullptr; depth++)
                 {
-                    if (!Process::CheckAddress((u32)at + PaneName + 23, MEMPERM_READ)) break;
+                    if (!PaneReadable((u32)at + PaneName + 23)) break;
                     if (PaneNameCmp(at + PaneName, "win_00", 7) == 0)
                     {
                         const u8 *root = reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(at + 0xC));
@@ -2580,7 +2889,7 @@ namespace OneScreen
                     for (int depth = 0; depth < 6 && at != nullptr; depth++)
                     {
                         if ((u32)at == all) { pane[0x46] = 0; break; }
-                        if (!Process::CheckAddress((u32)at + 0xF, MEMPERM_READ)) break;
+                        if (!PaneReadable((u32)at + 0xF)) break;
                         at = reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(at + 0xC));
                     }
                 }
@@ -2683,18 +2992,8 @@ namespace OneScreen
                 {
                     const u32 text = *reinterpret_cast<const u32 *>(pane + TextBoxString);
                     if (text != 0 && Process::CheckAddress(text, MEMPERM_READ) && Process::CheckAddress(text + 2 * KiseChars - 1, MEMPERM_READ))
-                    {
-                        KiseSlot &k = s_kise[slotFor((u32)grand)];
-                        std::memcpy(k.text[field], (const void *)text, 2 * KiseChars - 2);
-                        k.text[field][KiseChars - 1] = 0;
-                        k.shown[field] = shownChain(pane, 4);
-                        k.seen[field] = s_tick;
-                        if (field == 0)
-                        {
-                            k.y = gy;
-                            k.full = pane[0x46] >= 200;
-                        }
-                    }
+                        KiseRowText(s_kise[slotFor((u32)grand)], field, reinterpret_cast<const u16 *>(text), shownChain(pane, 4),
+                                    shownChain(pane, 3), gy, pane[0x46]);
                 }
                 else if (parentOk && PaneNameCmp(name, "BoughtMark", 11) == 0 && PaneNameCmp(up, "Main", 5) == 0)
                 {
@@ -3117,6 +3416,7 @@ namespace OneScreen
         if (aspect <= 400.0f / 240.0f)
             ClearGamePaneScaleX();
         s_aspect = aspect;
+        UI::Design::SetPictureAspect(aspect);
         const std::string status = aspect == 0.0f ? "widescreen: off"
             : Utils::Format("widescreen: aspect %.7g", (double)aspect);
         return status + "\n" + PatchLayoutTemplates(halfWidth);

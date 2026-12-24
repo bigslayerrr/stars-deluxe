@@ -6,6 +6,7 @@
 #include "UI/Layout.hpp"
 #include "UI/Record.hpp"
 #include "UI/Theme.hpp"
+#include "Screens/SettingsMenuView.hpp"
 
 namespace OneScreen
 {
@@ -58,17 +59,44 @@ namespace OneScreen
     // 16:9 picture, or filling a wider screen. Only where the host follows [display] aspect (host
     // flag 16, the Android app); elsewhere a wide aspect would squeeze the picture.
     void (*g_optionsSetScreenShape)(bool fill) = nullptr;
-    static constexpr int ShapeRow = FirstLookRow + LookRows;
+    // The Menu Motion row (owner, 13 Dec: menu animations with a reduced-motion toggle): screens
+    // chosen in the X menu open from their button with a zoom, or with a plain fade. Full,
+    // Reduced and Off: 0, 1, 2. Off is no motion at all, the
+    // fade included.
+    void (*g_optionsSetMenuMotion)(int mode) = nullptr;
+    static constexpr int MotionRow = FirstLookRow + LookRows;
+    static const char *const MotionLabel = "Menu Motion";
+    static const char *const MotionValues[3] = { "Full", "Reduced", "Off" };
+    static int MotionValue(void) { return GetSettings().menuMotion > 2 ? 0 : GetSettings().menuMotion; }
+    // The Cutscene Skip row (owner, 13 Dec): hold Y to skip a scene, press Y (accessibility), or off.
+    void (*g_optionsSetCutsceneSkip)(int mode) = nullptr;
+    static constexpr int SkipRow = MotionRow + 1;
+    static const char *const SkipLabel = "Cutscene Skip";
+    static const char *const SkipValues[3] = { "Hold", "Press", "Off" };
+    static int SkipValue(void) { return GetSettings().cutsceneSkip > 2 ? 0 : GetSettings().cutsceneSkip; }
+    // The Following Pokémon row (owner, 14 Dec): the party's lead walking behind you, on or off.
+    void (*g_optionsSetFollower)(bool on) = nullptr;
+    static constexpr int FollowRow = SkipRow + 1;
+    static const char *const FollowLabel = "Following Pokémon";
+    static int FollowValue(void) { return GetSettings().follower ? 0 : 1; }
+    // The Font row (owner, 17 Dec): Nunito (default, the mockups) or the game's own font on the
+    // redesigned screens. ini key ui_font.
+    void (*g_optionsSetGameFont)(bool original) = nullptr;
+    static constexpr int FontRow = FollowRow + 1;
+    static const char *const FontLabel = "Font";
+    static const char *const FontValues[2] = { "Nunito", "Original" };
+    static int FontValue(void) { return GetSettings().gameFont ? 1 : 0; }
+    static constexpr int ShapeRow = FontRow + 1;
     static const char *const ShapeLabel = "Screen Shape";
     static const char *const ShapeValues[2] = { "16:9", "Fill" };
     static int ShapeValue(void) { return GetSettings().aspect > 2.0f ? 1 : 0; }
-    // Our own rows after the game's: 1 Battle Size, 2 Menu Size, 3 Rotom, 4-7 the shiny looks,
-    // 8 Screen Shape (where offered).
-    static int ExtraRows(void) { return ShapeRow - 1 + (UI::Record::HostFollowsAspect() ? 1 : 0); }
-    static int ExtraValue(int extra) { return extra == ShapeRow ? ShapeValue() : IsLookRow(extra) ? LookValue(extra) : extra == 3 ? RotomValue() : extra == 2 ? MenuSizeValue() : BattleSizeValue(); }
-    static int ExtraCount(int extra) { return extra == ShapeRow || IsLookRow(extra) ? 2 : extra == 3 ? 3 : extra == 2 ? MenuSizeCount : BattleSizeCount; }
-    static const char *ExtraName(int extra, int v) { return extra == ShapeRow ? ShapeValues[v] : IsLookRow(extra) ? LookValues[v] : extra == 3 ? RotomValues[v] : extra == 2 ? MenuSizeValues[v] : BattleSizeValues[v]; }
-    static const char *ExtraLabel(int extra) { return extra == ShapeRow ? ShapeLabel : IsLookRow(extra) ? LookLabels[extra - FirstLookRow] : extra == 3 ? RotomLabel : extra == 2 ? MenuSizeLabel : BattleSizeLabel; }
+    // Our own rows after the game's: 1 Battle Size, 2 Menu Size, 3 Rotom, 4-8 the shiny looks,
+    // 9 Menu Motion, 10 Cutscene Skip, 11 Following Pokemon, 12 Font, 13 Screen Shape (where offered).
+    static int ExtraRows(void) { return ShapeRow - 1 + (UI::Record::HostOffersShape() ? 1 : 0); }
+    static int ExtraValue(int extra) { return extra == FontRow ? FontValue() : extra == FollowRow ? FollowValue() : extra == SkipRow ? SkipValue() : extra == MotionRow ? MotionValue() : extra == ShapeRow ? ShapeValue() : IsLookRow(extra) ? LookValue(extra) : extra == 3 ? RotomValue() : extra == 2 ? MenuSizeValue() : BattleSizeValue(); }
+    static int ExtraCount(int extra) { return extra == SkipRow || extra == MotionRow ? 3 : extra == ShapeRow || extra == FollowRow || extra == FontRow || IsLookRow(extra) ? 2 : extra == 3 ? 3 : extra == 2 ? MenuSizeCount : BattleSizeCount; }
+    static const char *ExtraName(int extra, int v) { return extra == FontRow ? FontValues[v] : extra == FollowRow ? LookValues[v] : extra == SkipRow ? SkipValues[v] : extra == MotionRow ? MotionValues[v] : extra == ShapeRow ? ShapeValues[v] : IsLookRow(extra) ? LookValues[v] : extra == 3 ? RotomValues[v] : extra == 2 ? MenuSizeValues[v] : BattleSizeValues[v]; }
+    static const char *ExtraLabel(int extra) { return extra == FontRow ? FontLabel : extra == FollowRow ? FollowLabel : extra == SkipRow ? SkipLabel : extra == MotionRow ? MotionLabel : extra == ShapeRow ? ShapeLabel : IsLookRow(extra) ? LookLabels[extra - FirstLookRow] : extra == 3 ? RotomLabel : extra == 2 ? MenuSizeLabel : BattleSizeLabel; }
 
     // --- What the Options screen shows, in our menus' language (Lang.hpp). The game's own rows
     // keep their English in s_rows for the log; these are only for drawing. ---
@@ -105,6 +133,10 @@ namespace OneScreen
     }
     static const char *ShownExtraLabel(int extra)
     {
+        if (extra == MotionRow) return TR("options.row.menu_motion", "Menu Motion", "Options row: how screens open from the X menu. Max 22");
+        if (extra == SkipRow) return TR("options.row.cutscene_skip", "Cutscene Skip", "Options row: how a cut-scene is skipped. Max 22");
+        if (extra == FontRow) return TR("options.row.font", "Font", "Options row: the font of the redesigned HD screens (Nunito or the game's own). Max 22");
+        if (extra == FollowRow) return TR("options.row.following", "Following Pokémon", "Options row: the party's first Pokemon walks behind the player. Max 22");
         if (extra == ShapeRow) return TR("options.row.screen_shape", "Screen Shape", "Options row (ours). Max 22");
         if (IsLookRow(extra))
             switch (extra - FirstLookRow)
@@ -121,8 +153,16 @@ namespace OneScreen
     }
     static const char *ShownExtraName(int extra, int v)
     {
+        if (extra == SkipRow)
+            return v == 0 ? TR("options.value.hold", "Hold", "Options value (Cutscene Skip): hold the button. Max 12")
+                 : v == 1 ? TR("options.value.press", "Press", "Options value (Cutscene Skip): one press. Max 12")
+                          : TR("options.value.off", "Off", "Options value: switched off. Max 12");
+        if (extra == MotionRow) return v == 0 ? TR("options.value.full", "Full", "Options value (Menu Motion): all animations. Max 12")
+                                     : v == 1 ? TR("options.value.reduced", "Reduced", "Options value (Menu Motion): fewer animations. Max 12")
+                                              : TR("options.value.off", "Off", "Options value: switched off. Max 12");
         if (extra == ShapeRow) return v == 0 ? "16:9" : TR("options.value.fill", "Fill", "Options value (Screen Shape): fill a wide screen. Max 12");
-        if (IsLookRow(extra)) return v == 0 ? TR("options.value.on", "On", "Options value: switched on. Max 12") : TR("options.value.off", "Off", "Options value: switched off. Max 12");
+        if (extra == FontRow) return v == 0 ? TR("options.value.font.nunito", "Nunito", "Options value: the rounded HD font (a font name; keep it). Max 12") : TR("options.value.font.original", "Original", "Options value: the game's own font. Max 12");
+        if (IsLookRow(extra) || extra == FollowRow) return v == 0 ? TR("options.value.on", "On", "Options value: switched on. Max 12") : TR("options.value.off", "Off", "Options value: switched off. Max 12");
         if (extra == 3)
             return v == 0 ? TR("options.value.game_art", "Game art", "Options value (Rotom): the game's own art. Max 12")
                  : v == 1 ? TR("options.value.vector", "Vector", "Options value (Rotom): smooth drawn art. Max 12")
@@ -137,6 +177,23 @@ namespace OneScreen
     // The description of an extra row's value, "\n" between its two lines.
     static const char *ExtraDescription(int extra, int v)
     {
+        if (extra == SkipRow)
+            switch (v)
+            {
+            case 0: return TR("options.desc.cutscene_skip.hold", "Hold Y for a moment in a cut-scene to skip it.\nChoices and battles stay yours.", "Options description box, two lines split by \\n. Max 46 per line. Y is the button");
+            case 1: return TR("options.desc.cutscene_skip.press", "One press of Y skips a cut-scene. Choices\nand battles stay yours.", "Options description box, two lines split by \\n. Max 46 per line. Y is the button");
+            default: return TR("options.desc.cutscene_skip.off", "Cut-scenes play in full; Y does nothing in\nthem.", "Options description box, two lines split by \\n. Max 46 per line. Y is the button");
+            }
+        if (extra == MotionRow)
+            return v == 0 ? TR("options.desc.menu_motion.full", "Screens open from their X menu button with a\nzoom, in the button's colour.", "Options description box, two lines split by \\n. Max 46 per line")
+                 : v == 1 ? TR("options.desc.menu_motion.reduced", "Screens open with a plain fade: no zoom or\nsliding.", "Options description box, two lines split by \\n. Max 46 per line")
+                          : TR("options.desc.menu_motion.off", "Screens appear and go at once, with no zoom,\nfade or sliding.", "Options description box, two lines split by \\n. Max 46 per line");
+        if (extra == FollowRow)
+            return v == 0 ? TR("options.desc.following.on", "Your party's first Pokémon walks behind you\nin the field. If it runs slow, set 60 FPS off.", "Options description box, two lines split by \\n. Max 46 per line")
+                          : TR("options.desc.following.off", "No Pokémon follows you. Uses less memory;\ntry it on a slow phone.", "Options description box, two lines split by \\n. Max 46 per line");
+        if (extra == FontRow)
+            return v == 0 ? TR("options.desc.font.nunito", "The new screens use a rounded HD font,\nas designed.", "Options description box, two lines split by \\n. Max 46 per line")
+                          : TR("options.desc.font.original", "The new screens use the game's own font.", "Options description box, two lines split by \\n. Max 46 per line");
         if (extra == ShapeRow)
             switch (v)
             {
@@ -355,6 +412,70 @@ namespace OneScreen
 
     // --- The screen ---
 
+    UI::Rect OptionsScreen::Area(void) const
+    {
+        return SD_SETTINGS_MENU ? UI::Rect{ 0, 0, 400, 240 } : OptionsArea;
+    }
+
+#if SD_SETTINGS_MENU
+    // --- The tabbed menu ---
+
+    void OptionsScreen::MenuValues(int values[SettingsMenu::RowCount]) const
+    {
+        namespace SM = SettingsMenu;
+        const Settings &s = GetSettings();
+        for (int r = 0; r < SM::RowCount; r++)
+        {
+            const SM::RowDef &d = SM::Def((SM::Row)r);
+            values[r] = SM::IsGame((SM::Row)r) ? m_shown.values[d.gameRow] : SM::Get(s, (SM::Row)r);
+        }
+    }
+
+    std::vector<SettingsMenu::Item> OptionsScreen::MenuItems(void) const
+    {
+        const std::vector<SettingsMenu::Tab> tabs = SettingsMenu::Tabs(SettingsMenu::Menu::Options);
+        return SettingsMenu::Items(SettingsMenu::Menu::Options, tabs[m_menu.tab], UI::Record::HostOffersShape());
+    }
+
+    bool OptionsScreen::OnLanguageTab(void) const
+    {
+        return SettingsMenu::Tabs(SettingsMenu::Menu::Options)[m_menu.tab] == SettingsMenu::Tab::Language;
+    }
+
+    const ActionDef *OptionsScreen::MenuResult(const SettingsMenu::Result &r, std::vector<std::string> &log)
+    {
+        namespace SM = SettingsMenu;
+        if (r.did == SM::Did::TabChanged)
+            SM::EnterTab(m_menu, MenuItems());
+        if (r.did == SM::Did::Picked)
+        {
+            // The Language tab (the only list Options has with picks): the menus' language, at once.
+            if (SM::g_language) SM::g_language(r.value);
+            log.push_back(std::string("options: language ") + (r.value == 0 ? "auto" : SM::LanguageCode(r.value)));
+            return nullptr;
+        }
+        if (r.did != SM::Did::Changed)
+            return nullptr;
+        const SM::RowDef &d = SM::Def(r.row);
+        if (!SM::IsGame(r.row))
+        {
+            if (SM::g_apply) SM::g_apply(r.row, r.value);
+            log.push_back(std::string("options: ") + d.id + " " + d.values[r.value]);
+            return nullptr;
+        }
+        // The game's own row: its cursor walks there, then one Left / Right (the game has no wrap
+        // either, so one step is the model's one step).
+        const u32 key = r.value < m_shown.values[d.gameRow] ? ScreenKey::Left : ScreenKey::Right;
+        m_extra = 0;
+        if (m_shown.row == d.gameRow)
+            return &ScreenPressAction(key == ScreenKey::Left ? "options-left" : "options-right", Scene(), key, 4);
+        m_tapRow = d.gameRow;
+        m_tapKey = key;
+        log.push_back(std::string("options: to the game's row ") + s_rows[d.gameRow].label);
+        return nullptr;
+    }
+#endif
+
     u32 OptionsScreen::CaptureKeys(void) const
     {
         // L and R too: with Button Mode L=A the game reads L as A.
@@ -368,7 +489,15 @@ namespace OneScreen
         m_candidateCount = 0;
         m_confirming = m_confirmEnded = false;
         m_loggedSave = false;
+        m_frames = m_cursorFrame = 0;   // the entrance plays from here
+        m_lastSel = m_lastTab = -1;
         m_extra = 0;
+        m_tapRow = m_tapAnswer = -1;
+#if SD_SETTINGS_MENU
+        m_menu = SettingsMenu::State();
+        m_menu.menu = SettingsMenu::Menu::Options;
+        SettingsMenu::EnterTab(m_menu, MenuItems());
+#endif
         if (m_saveValid)
         {
             int values[OptionRows];
@@ -384,6 +513,7 @@ namespace OneScreen
     void OptionsScreen::Sampled(const Sample *samples, std::vector<std::string> &log)
     {
         const OptionsShown now = DecodeOptions(samples);
+        m_frames++;   // Menu Motion clock (TODO(device): Sampled runs once a frame at 60 Hz?)
         if (SameShown(now, m_candidate))
             m_candidateCount++;
         else
@@ -408,6 +538,10 @@ namespace OneScreen
             // The question covers part of the list: keep the values and
             // row from before it.
             if (first)
+                return;
+            // The same question and cursor: nothing new (the list values read under it differ from
+            // the kept ones, so SameShown above never matches here).
+            if (m_shown.dialog && m_shown.choice == now.choice)
                 return;
             const bool wasDialog = m_shown.dialog;
             OptionsShown kept = m_shown;
@@ -483,6 +617,29 @@ namespace OneScreen
                           + DescribeOptions(m_shown.values));
             return &AnswerAction();
         }
+#if SD_SETTINGS_MENU
+        const bool walk = m_walk;       // PendingKey's: for the game's own list, not for our menu
+        m_walk = false;
+        if (!walk)
+        {
+            namespace SM = SettingsMenu;
+            // A confirms and leaves (the game's), except on the Language tab: there it picks the language.
+            if (key == ScreenKey::A && !OnLanguageTab())
+            {
+                m_confirming = true;
+                log.push_back("options: confirm: " + DescribeOptions(m_shown.values));
+                return &ConfirmAction();
+            }
+            const SM::Key k = key == ScreenKey::A ? SM::Key::A : key == ScreenKey::Up ? SM::Key::Up : key == ScreenKey::Down ? SM::Key::Down
+                            : key == ScreenKey::Left ? SM::Key::Left : key == ScreenKey::Right ? SM::Key::Right
+                            : key == ScreenKey::L ? SM::Key::L : key == ScreenKey::R ? SM::Key::R : SM::Key::B;
+            if (k == SM::Key::B) return nullptr;   // B and Start: the game's
+            int values[SM::RowCount];
+            MenuValues(values);
+            const std::vector<SM::Item> items = MenuItems();
+            return MenuResult(SM::Press(m_menu, k, items, values, SM::ListGeometry(UI::MenuKit::FromSetting((u8)GetSettings().uiStyle))), log);
+        }
+#endif
         const int row = m_shown.row;
         const int value = m_shown.values[row];
         const OptionRow &r = s_rows[row];
@@ -515,6 +672,14 @@ namespace OneScreen
                     g_optionsSetMenuSize((MenuSize)next);
                 if (m_extra == 3 && g_optionsSetRotomStyle != nullptr)
                     g_optionsSetRotomStyle(next);
+                if (m_extra == MotionRow && g_optionsSetMenuMotion != nullptr)
+                    g_optionsSetMenuMotion(next);
+                if (m_extra == SkipRow && g_optionsSetCutsceneSkip != nullptr)
+                    g_optionsSetCutsceneSkip(next);
+                if (m_extra == FollowRow && g_optionsSetFollower != nullptr)
+                    g_optionsSetFollower(next == 0);
+                if (m_extra == FontRow && g_optionsSetGameFont != nullptr)
+                    g_optionsSetGameFont(next == 1);
                 if (m_extra == ShapeRow && g_optionsSetScreenShape != nullptr)
                     g_optionsSetScreenShape(next == 1);
                 if (IsLookRow(m_extra) && g_optionsSetShinyLook != nullptr)
@@ -570,6 +735,62 @@ namespace OneScreen
     {
         if (!TakesTaps())
             return 0;
+#if SD_SETTINGS_MENU
+        {
+            namespace SM = SettingsMenu;
+            SM::View v;
+            v.look = UI::MenuKit::FromSetting((u8)GetSettings().uiStyle);   // D and E lay out differently
+            v.st = m_menu;
+            v.items = MenuItems();
+            v.confirm = m_shown.dialog;
+            const SM::Hit h = SM::HitTest(v, x, y);
+            if (m_shown.dialog)
+            {
+                // Yes / No: the game's cursor walks there, then A (PendingKey).
+                if (h.kind == SM::Hit::Answer)
+                {
+                    m_tapAnswer = h.index;
+                    log.push_back(std::string("options: tap on ") + (h.index == 0 ? "Yes" : "No"));
+                }
+                return 0;
+            }
+            if (h.kind == SM::Hit::Tab && h.index != m_menu.tab)
+            {
+                m_menu.tab = h.index;
+                SM::EnterTab(m_menu, MenuItems());
+            }
+            else if (h.kind == SM::Hit::Language)
+            {
+                m_menu.sel = h.index;
+                int values[SM::RowCount];
+                MenuValues(values);
+                MenuResult(SM::Press(m_menu, SM::Key::A, v.items, values, SM::ListGeometry(v.look)), log);
+            }
+            else if (h.kind == SM::Hit::Entry || h.kind == SM::Hit::ValueLeft || h.kind == SM::Hit::ValueRight)
+            {
+                m_menu.sel = h.index;
+                m_menu.first = SM::Scroll(v.items, m_menu.first, h.index, SM::ListGeometry(v.look));
+                if (h.kind != SM::Hit::Entry)
+                {
+                    int values[SM::RowCount];
+                    MenuValues(values);
+                    const SM::Result r = SM::Press(m_menu, h.kind == SM::Hit::ValueLeft ? SM::Key::Left : SM::Key::Right, v.items, values, SM::ListGeometry(v.look));
+                    // A game row's press goes through PendingKey (MenuResult sets the walk; a direct press
+                    // can't be returned from a tap); our rows apply at once.
+                    if (r.did == SM::Did::Changed && SM::IsGame(r.row))
+                    {
+                        const SM::RowDef &d = SM::Def(r.row);
+                        m_tapRow = d.gameRow;
+                        m_tapKey = r.value < m_shown.values[d.gameRow] ? ScreenKey::Left : ScreenKey::Right;
+                        m_extra = 0;
+                    }
+                    else
+                        MenuResult(r, log);
+                }
+            }
+            return 0;
+        }
+#endif
         const UI::Rect area = OptionsArea;
         const s32 pitch = 23, rowH = 21, split = 168;   // seven rows in view of the game's five and our three
         const int cur0 = m_extra ? OptionRows + m_extra - 1 : (m_shown.row < 0 ? 0 : m_shown.row);
@@ -597,14 +818,55 @@ namespace OneScreen
         return 0;
     }
 
+    float OptionsScreen::DragPitch(s32 x, s32 y)
+    {
+#if SD_SETTINGS_MENU
+        namespace SM = SettingsMenu;
+        SM::View v;
+        v.look = UI::MenuKit::FromSetting((u8)GetSettings().uiStyle);
+        v.st = m_menu;
+        v.items = MenuItems();
+        v.confirm = m_shown.dialog;
+        const SM::Hit::Kind on = SM::HitTest(v, x, y).kind;
+        return m_shown.dialog || on == SM::Hit::Tab || on == SM::Hit::Language ? 0.f : SM::DragPitch(v.look);
+#else
+        (void)x; (void)y;
+        return 0.f;
+#endif
+    }
+
+    bool OptionsScreen::Drag(int rows)
+    {
+#if SD_SETTINGS_MENU
+        return !m_shown.dialog && SettingsMenu::ScrollBy(m_menu, MenuItems(), rows, SettingsMenu::ListGeometry(UI::MenuKit::FromSetting((u8)GetSettings().uiStyle)));
+#else
+        (void)rows;
+        return false;
+#endif
+    }
+
     u32 OptionsScreen::PendingKey(void)
     {
+        if (m_shown.dialog)
+        {
+            // The list's values read under the question aren't the kept ones: its cursor alone decides.
+            m_tapRow = -1;
+            if (m_tapAnswer < 0 || m_confirming || m_candidateCount < StableSamples + 2 || !m_candidate.valid
+                || !m_candidate.dialog || m_candidate.choice != m_shown.choice)
+                return 0;
+            if (m_shown.choice != m_tapAnswer)
+                return m_tapAnswer == 1 ? ScreenKey::Down : ScreenKey::Up;
+            m_tapAnswer = -1;
+            return ScreenKey::A;
+        }
+        m_tapAnswer = -1;
         if (m_tapRow < 0 || !TakesTaps())
             return 0;
         // Settled: the latest reading has held and is the one shown.
         if (m_candidateCount < StableSamples + 2 || !SameShown(m_candidate, m_shown))
             return 0;
         const int cur = m_extra ? OptionRows + m_extra - 1 : m_shown.row;
+        m_walk = true;
         if (cur < m_tapRow) return ScreenKey::Down;
         if (cur > m_tapRow) return ScreenKey::Up;
         m_tapRow = -1;
@@ -626,7 +888,35 @@ namespace OneScreen
         key = key * 3 + (u32)RotomValue();
         for (int look = 0; look < LookRows; look++)
             key = key * 3 + (u32)LookValue(FirstLookRow + look);
-        key = key * 3 + (u32)ShapeValue() + (UI::Record::HostFollowsAspect() ? 1u : 0u) * 7u;
+        key = key * 3 + (u32)ShapeValue() + (UI::Record::HostOffersShape() ? 1u : 0u) * 7u;
+        key = key * 3 + (u32)MotionValue();
+        // Every other extra row's value too (Cutscene Skip, Following Pokémon and the rows between
+        // kept showing their old value after a change until something else redrew the screen).
+        for (int extra = SkipRow; extra <= FontRow; extra++)
+            key = key * 3 + (u32)ExtraValue(extra);
+#if SD_SETTINGS_MENU
+        {
+            int values[SettingsMenu::RowCount];
+            MenuValues(values);
+            for (int v : values) key = key * 9 + (u32)(v + 1);
+            key = key * 31 + (u32)(m_menu.tab * 997 + m_menu.sel * 31 + m_menu.first);
+            key = key * 3 + (u32)GetSettings().uiStyle;
+            key = key * 11 + (u32)(SettingsMenu::LanguageIndex(GetSettings().language) + 1);
+            // A cursor or tab move restarts the bloom; while anything moves, every frame redraws.
+            if (m_menu.sel != m_lastSel || m_menu.tab != m_lastTab)
+            {
+                m_cursorFrame = m_frames;
+                m_lastSel = m_menu.sel;
+                m_lastTab = m_menu.tab;
+            }
+            SettingsMenu::View a;
+            a.look = UI::MenuKit::FromSetting((u8)GetSettings().uiStyle);
+            a.motion = (uint8_t)MotionValue();
+            a.openS = MenuOpenS();
+            a.cursorS = MenuCursorS();
+            if (SettingsMenu::Animating(a)) key = key * 131 + m_frames;
+        }
+#endif
         return key;
     }
 
@@ -644,6 +934,25 @@ namespace OneScreen
 
     void OptionsScreen::Draw(UI::Canvas &canvas) const
     {
+#if SD_SETTINGS_MENU
+        {
+            namespace SM = SettingsMenu;
+            SM::View v;
+            v.look = UI::MenuKit::FromSetting((u8)GetSettings().uiStyle);
+            v.st = m_menu;
+            v.st.menu = SM::Menu::Options;
+            v.items = MenuItems();
+            MenuValues(v.values);
+            v.language = std::max(0, SM::LanguageIndex(GetSettings().language));
+            v.confirm = m_shown.dialog;
+            v.confirmChoice = m_shown.choice == 1 ? 1 : 0;
+            v.motion = (uint8_t)MotionValue();
+            v.openS = MenuOpenS();
+            v.cursorS = MenuCursorS();
+            SM::Draw(canvas, v);
+            return;
+        }
+#endif
         using namespace UI::Theme;
         const UI::Rect area = OptionsArea;
         DrawWaterBackground(canvas, area);

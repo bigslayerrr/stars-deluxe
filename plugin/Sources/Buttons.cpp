@@ -28,8 +28,12 @@ namespace OneScreen
     // Capture request, written by the plugin thread with one store. Only the
     // hook touches s_capture, so ending capture can't race with its update.
     static volatile u32 s_captureRequest = 0;
+    static u32 s_captureHolder = 0;            // CaptureOwner of the request (plugin thread)
     static volatile u32 s_captureLetGo = 0;    // InputCaptureEndLetGo: not hidden after the end
     static PadCaptureState s_capture;
+    // InputModalOpen: the other screens' request meanwhile, and whether the caller is the modal's.
+    static volatile bool s_modal = false, s_modalClosing = false, s_modalScope = false;
+    static volatile u32 s_modalSaved = 0;
 
     // The latest read before masking (real input plus injected), for plugin menus.
     static volatile u32 s_realHeld = 0, s_realPrevHeld = 0, s_realPressed = 0;
@@ -284,6 +288,7 @@ namespace OneScreen
         const u32 real = s_realHeld;
         s_realPressed = real & ~s_realPrevHeld;
         s_realPrevHeld = real;
+        s_modalClosing = false;
     }
 
     void ButtonsStick(s32 x, s32 y, u32 frames)
@@ -352,6 +357,12 @@ namespace OneScreen
         return s_gameSaw;
     }
 
+    void ButtonsGameStick(s16 &x, s16 &y)
+    {
+        x = s_realStickX;
+        y = s_realStickY;
+    }
+
     u32 ButtonsXPresses(void)
     {
         return s_xPresses;
@@ -362,43 +373,74 @@ namespace OneScreen
         return s_aPresses;
     }
 
-    void InputCaptureBegin(u32 keys, bool captureStick, bool captureTouch)
+    InputModalScope::InputModalScope() { s_modalScope = true; }
+    InputModalScope::~InputModalScope() { s_modalScope = false; }
+    bool InputModalBlocks(void) { return (s_modal || s_modalClosing) && !s_modalScope; }
+
+    void InputModalOpen(void)
     {
+        if (s_modal) return;
+        s_modalSaved = s_captureRequest;
+        s_modal = true;
         s_captureLetGo = 0;
-        s_captureRequest = (keys & ~(CaptureStickBits | CaptureTouchBit))
-                           | (captureStick ? CaptureStickBits : 0)
-                           | (captureTouch ? CaptureTouchBit : 0);
+        s_captureRequest = ~0u;
     }
 
-    void InputCaptureEnd(void)
+    void InputModalClose(void)
     {
+        if (!s_modal) return;
+        s_captureLetGo = 0;
+        s_captureRequest = s_modalSaved;
+        s_modal = false;
+        s_modalClosing = true;      // to the next ButtonsUpdate: the press that closed it is nobody else's
+    }
+
+    void InputCaptureBegin(u32 keys, bool captureStick, bool captureTouch, u32 owner)
+    {
+        s_captureHolder = owner;
+        const u32 request = (keys & ~(CaptureStickBits | CaptureTouchBit))
+                            | (captureStick ? CaptureStickBits : 0)
+                            | (captureTouch ? CaptureTouchBit : 0);
+        if (s_modal) { s_modalSaved = request; return; }
+        s_captureLetGo = 0;
+        s_captureRequest = request;
+    }
+
+    void InputCaptureEnd(u32 owner)
+    {
+        if (!CaptureEndEnds(s_captureHolder, owner)) return;
+        s_captureHolder = CaptureAnyone;
+        if (s_modal) { s_modalSaved = 0; return; }
         s_captureLetGo = 0;
         s_captureRequest = 0;
     }
 
     void InputCaptureEndLetGo(u32 keys)
     {
+        s_captureHolder = CaptureAnyone;
+        if (s_modal) { s_modalSaved = 0; return; }
         s_captureLetGo = keys;
         s_captureRequest = 0;
     }
 
     u32 InputCaptureRequest(void)
     {
-        return s_captureRequest;
+        return s_modal ? s_modalSaved : s_captureRequest;
     }
 
     u32 CaptureRealHeld(void)
     {
-        return s_realHeld;
+        return InputModalBlocks() ? 0 : s_realHeld;
     }
 
     u32 CaptureRealPressed(void)
     {
-        return s_realPressed;
+        return InputModalBlocks() ? 0 : s_realPressed;
     }
 
     void CaptureRealStick(s32 &x, s32 &y)
     {
+        if (InputModalBlocks()) { x = y = 0; return; }
         x = s_realStickX;
         y = s_realStickY;
     }

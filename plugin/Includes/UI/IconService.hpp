@@ -25,6 +25,14 @@ namespace Icons
     void Lock(void);
     void Unlock(void);
     const PokeIcon *Find(u16 index);
+    // Room for `count` icons (10 by default; at most MaxIcons). Plugin thread. A
+    // screen that shows more (a trade box: 30 + party + card) asks while it shows and
+    // gives the room back (Reserve(0)) once nothing of it can still be on screen.
+    static constexpr u32 DefaultIcons = 10, MaxIcons = 40;
+    void Reserve(u32 count);
+    // Decode cost, for the icons status command (svcGetSystemTick ticks; 0 on the host).
+    struct Stats { u32 capacity, size, decoded, failed; uint64_t ticksTotal, ticksWorstFrame; };
+    Stats GetStats(void);
 }
 }
 }

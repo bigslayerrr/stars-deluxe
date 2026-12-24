@@ -1,4 +1,5 @@
 #include "Screens/Keyboard.hpp"
+#include "Lang.hpp"
 
 #include <deque>
 #include <new>
@@ -14,7 +15,10 @@
 #include "Panel.hpp"
 #include "Scene.hpp"
 #include "Screens/KeyboardGrid.hpp"
+#include "Screens/KeyboardStyled.hpp"
+#include "Settings.hpp"
 #include "UI/Assets.hpp"
+#include "UI/Design.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Record.hpp"
@@ -75,6 +79,10 @@ namespace OneScreen
     static volatile u32  s_viewVersion = 0;
     static volatile bool s_shown = false;
     static const char *const Owner = "keyboard"; // UI::ScreenBuffer
+    // Alola Edge / Honeycomb: when the keyboard came up and its cursor moved (osGetTime), written under s_viewLock.
+    static volatile u32  s_shownMs = 0, s_moveMs = 0;
+    static volatile int  s_moveFrom = -1;
+    static bool Styled(void) { return GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices(); }
 
     // --- Plugin thread ---
     struct GamePath
@@ -99,6 +107,7 @@ namespace OneScreen
     static u32  s_messageUntil = 0;
     static u32  s_repeatKey = 0, s_repeatAt = 0;
     static KeyboardView s_published;
+    static bool s_opened = false;               // came up, nothing handed over yet
 
     // --- Reading the game ---
 
@@ -273,6 +282,21 @@ namespace OneScreen
     static UI::Layer s_layer;
     static u32 s_drawnVersion = ~0u;
     static bool s_drawnGameFont = false;    // the game font was loaded when last drawn
+    static volatile bool s_drawnStyled = false;     // what a tap lands on
+    static Mutex s_promptLock;                      // the button hints as last drawn (for taps)
+    static std::vector<UI::Theme::PromptHit> s_prompts;
+
+    static Screens::KeyboardClock StyledClock(void)
+    {
+        Screens::KeyboardClock c;
+        c.reduced = GetSettings().reducedMotion;
+        if (GetSettings().menuMotion == 2) return c;
+        const u32 now = (u32)osGetTime();
+        c.shown = (float)(now - s_shownMs) / 1000.f;
+        c.moved = (float)(now - s_moveMs) / 1000.f;
+        c.from = s_moveFrom;
+        return c;
+    }
 
     static bool KeyboardOnScreen(const Screen &screen)
     {
@@ -298,10 +322,18 @@ namespace OneScreen
         // with them from then on).
         const bool gameFont = UI::Theme::UsingGameFont();
         bool redraw = s_viewVersion != s_drawnVersion || gameFont != s_drawnGameFont;
-        if (fresh || !s_layer.Matches(fb))
+        // Alola Edge / Honeycomb: a layer of its own size, every frame while something moves, then once at rest; again
+        // when the look, the font or the picture's shape changes.
+        static u32 s_drawnLook = 0;
+        static bool s_moved = false;
+        const bool styled = Styled(), other = styled != s_drawnStyled;
+        const u32 look = !styled ? 0 : (u32)GetSettings().uiStyle | UI::Design::FontEpoch() << 3 | (u32)(UI::Design::PictureLeft() * 8.f + 8000.f) << 12;
+        redraw = redraw || look != s_drawnLook || s_moved || (styled && Screens::KeyboardStyledMoving(StyledClock()));
+        if (fresh || other || !s_layer.Matches(fb))
         {
-            if (!s_layer.SetupHiRes(fb, KeyboardArea, KeyboardRadius, UI::MenuSlot, pixels, UI::ScreenBuffer::Bytes))
+            if (!s_layer.SetupHiRes(fb, styled ? Screens::KeyboardStyledArea : KeyboardArea, styled ? 0 : KeyboardRadius, UI::MenuSlot, pixels, UI::ScreenBuffer::Bytes))
                 return false;
+            s_drawnStyled = styled;
             redraw = true;
         }
         // Never wait for the plugin thread here (this is the game's frame):
@@ -310,7 +342,24 @@ namespace OneScreen
         {
             const u32 version = s_viewVersion;
             UI::Canvas canvas = s_layer.Begin();
-            DrawKeyboard(canvas, s_view);
+            std::vector<UI::Theme::PromptHit> hits;
+            if (styled)
+            {
+                const Screens::KeyboardClock clock = StyledClock();     // under the lock: it goes with this view
+                s_moved = Screens::KeyboardStyledMoving(clock);
+                UI::Theme::CapturePrompts(&hits);
+                Screens::DrawKeyboardStyled(canvas, s_view, GetSettings().uiStyle == UiStyle::Honeycomb, clock);
+                UI::Theme::CapturePrompts(nullptr);
+            }
+            else
+            {
+                s_moved = false;
+                DrawKeyboard(canvas, s_view);
+            }
+            s_promptLock.Lock();
+            s_prompts = hits;
+            s_promptLock.Unlock();
+            s_drawnLook = look;
             s_drawnVersion = version;
             s_drawnGameFont = gameFont;
             s_viewLock.Unlock();
@@ -327,6 +376,8 @@ namespace OneScreen
 
     static void Publish(void)
     {
+        const bool opened = s_opened;
+        s_opened = false;
         KeyboardView view;
         // Keys not typed yet show at once (KeyboardEcho): the running tap until the game's text
         // or shift changes, then the queue.
@@ -343,7 +394,7 @@ namespace OneScreen
         view.cursor = s_cursor;
         view.message = s_frames < s_messageUntil ? s_message : nullptr;
         if (!s_game.qwerty)
-            view.message = "Switching the game's keyboard back to QWERTY...";
+            view.message = TR("kb.switching", "Switching the game's keyboard back to QWERTY...", "Name keyboard, for a moment. Max 52");
         bool same = view.cursor == s_published.cursor && view.message == s_published.message
                     && view.game.length == s_published.game.length && view.game.max == s_published.game.max
                     && view.game.shift == s_published.game.shift && view.game.qwerty == s_published.game.qwerty;
@@ -353,6 +404,13 @@ namespace OneScreen
             return;
         s_published = view;
         s_viewLock.Lock();
+        // A keyboard that has just come up starts on its first key: no crossfade from where the last one ended.
+        if (opened) s_moveFrom = -1;
+        else if (s_view.cursor != view.cursor)
+        {
+            s_moveMs = (u32)osGetTime();
+            s_moveFrom = s_view.cursor;
+        }
         s_view = view;
         s_viewVersion = s_viewVersion + 1;
         s_viewLock.Unlock();
@@ -400,7 +458,7 @@ namespace OneScreen
         switch (KeyboardPressKey(index, s_game, chars, deletes))
         {
             case KeyboardPress::Full:
-                Say("The name is full: B deletes, START goes to OK");
+                Say(TR("kb.full", "The name is full: B deletes, START goes to OK", "Name keyboard; B and START are the buttons, keep them. Max 52"));
                 log.push_back(Utils::Format("keyboard: %s refused, full (%d of %d)", KeyName(index),
                                             s_game.length + chars - deletes, s_game.max));
                 return;
@@ -423,6 +481,41 @@ namespace OneScreen
         log.push_back(Utils::Format("keyboard: cursor %s", KeyName(index)));
     }
 
+    static void PressButtons(u32 pressed, std::vector<std::string> &log)
+    {
+        if (pressed & Key::A)
+            Press(s_cursor, log);
+        if (pressed & Key::B)
+            Press(KeyboardFind("delete"), log);
+        if (pressed & Key::Y)
+            Press(KeyboardFind("shift"), log);
+        if (pressed & Key::X)
+            Press(KeyboardFind("space"), log);
+        if (pressed & Key::Start)
+            MoveTo(KeyboardFind("ok"), log);
+    }
+
+    // A tap on Alola Edge's or Honeycomb's keys types the key, as below; one on a button hint does what the button does.
+    static void HandleStyledTouch(u32 tx, u32 ty, float fx, float fy, std::vector<std::string> &log)
+    {
+        UI::Theme::Button button;
+        s_promptLock.Lock();
+        const bool hint = UI::Theme::HitPrompt(s_prompts, (s32)fx, (s32)fy, button);
+        s_promptLock.Unlock();
+        const int key = hint ? -1 : Screens::KeyboardStyledTap(fx, fy);
+        log.push_back(Utils::Format("keyboard: touch %lu,%lu -> %d,%d %s", (unsigned long)tx, (unsigned long)ty, (int)fx, (int)fy,
+                                    hint ? "hint" : key >= 0 ? KeyName(key) : "none"));
+        using UI::Theme::Button;
+        if (hint)
+            PressButtons(button == Button::A ? Key::A : button == Button::B ? Key::B : button == Button::X ? Key::X
+                         : button == Button::Y ? Key::Y : button == Button::Start ? Key::Start : 0, log);
+        else if (key >= 0)
+        {
+            MoveTo(key, log);
+            Press(key, log);
+        }
+    }
+
     // A tap on the HD keyboard (phones; Mac clicks): the game's touch screen spans the whole
     // picture with the panel off, so a tap reached the game's own key under it, which sits lower
     // and narrower than ours (testers had to touch below a key). The touch is captured while the
@@ -439,6 +532,7 @@ namespace OneScreen
             return;
         float fx, fy;
         TouchToLayer(tx, ty, fx, fy);
+        if (s_drawnStyled) { HandleStyledTouch(tx, ty, fx, fy, log); return; }
         const int ox = (int)fx, oy = (int)fy;
         const int n = (int)KeyboardKeys().size();
         int best = -1, bestD = 1 << 30;
@@ -488,16 +582,7 @@ namespace OneScreen
         else if (dir == MoveLeft)  MoveTo(KeyboardMove(s_cursor, -1, 0), log);
         else if (dir == MoveRight) MoveTo(KeyboardMove(s_cursor, 1, 0), log);
 
-        if (pressed & Key::A)
-            Press(s_cursor, log);
-        if (pressed & Key::B)
-            Press(KeyboardFind("delete"), log);
-        if (pressed & Key::Y)
-            Press(KeyboardFind("shift"), log);
-        if (pressed & Key::X)
-            Press(KeyboardFind("space"), log);
-        if (pressed & Key::Start)
-            MoveTo(KeyboardFind("ok"), log);
+        PressButtons(pressed, log);
     }
 
     // Starts the next queued tap once the last one is done.
@@ -602,6 +687,8 @@ namespace OneScreen
         {
             UI::RequestAssets();        // the game's font (normally loaded at the field already)
             s_shownAt = s_frames;
+            s_shownMs = (u32)osGetTime();
+            s_opened = true;
             s_cursor = 0;               // the game's own cursor starts on "!" too
             s_queue.clear();
             s_repeatKey = 0;
@@ -635,10 +722,11 @@ namespace OneScreen
                 InputCaptureBegin(CaptureKeys, true, s_touchMapped);
                 s_capturing = true;
             }
-            if (s_capturing && !ActionRunning())
+            // Both also while a key's tap runs (about 0.2 s): the press waits in the queue.
+            if (s_capturing)
                 HandleInput(log);
             if (s_capturing && s_touchMapped)
-                HandleTouch(log);       // also while a key's tap runs (the press is queued)
+                HandleTouch(log);
             RunQueue(sceneManager, log);
         }
         else if (s_capturing && !ActionRunning())

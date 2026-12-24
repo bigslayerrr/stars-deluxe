@@ -1,18 +1,17 @@
 #pragma once
 
-// Host stand-in for the bits of libctrpf the online screens use, so tests can build
-// Screens/OnlineBattle.cpp on the PC (tests/online_battle_draw_test.cpp). Nothing here touches
-// a 3DS: game memory reads fail, the mutex is a no-op.
+// Host stand-in for the bits of libctrpf the screens use, so tests can build whole screens
+// on the PC. Nothing here touches a 3DS: game memory reads fail, the mutex is a no-op.
 #include <3ds/types.h>
 
 #include <cstdio>
 #include <string>
 
-// libctru's clock (ms), which the real CTRPluginFramework.hpp brings in: OnlineTrade.cpp's 09
-// handshake bar (Job 26) times its phases with it. Host builds see a clock that stands still unless a test moves s_stubMs
-// (the double-tap guards, Screens/PromptTaps.hpp, wait for a page to stand 0.4 s).
+// libctru's clock (ms), which the real CTRPluginFramework.hpp brings in: the screens' timed bars
+// and motion take it. Host builds see a clock that stands still, unless a test sets it.
 inline u64 s_stubMs = 0;
 inline u64 osGetTime(void) { return s_stubMs; }
+inline bool s_stubBusy = true;      // what TryLock gives (0: it's ours): a test that draws a frame sets it to false
 
 namespace CTRPluginFramework
 {
@@ -20,7 +19,7 @@ namespace CTRPluginFramework
     {
     public:
         void Lock(void) {}
-        bool TryLock(void) { return true; }
+        bool TryLock(void) { return s_stubBusy; }
         void Unlock(void) {}
     };
 

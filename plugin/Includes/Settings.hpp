@@ -28,10 +28,19 @@ namespace OneScreen
     const char *GlyphFamilyName(GlyphFamily family);
 
     enum class CursorSource : uint8_t { CStick, DPad, CirclePad };
-    enum class ScreenFilter : uint8_t { Off, Warm, Cool, Vignette };
+    // World: not a setting; a world's own wash while the player is there (SetWorldTint).
+    // Edge: not a setting either; only the field's edge fade ([field] npc_fade, SetEdgeFade).
+    enum class ScreenFilter : uint8_t { Off, Warm, Cool, Vignette, World, Edge };
     bool ParseScreenFilter(const std::string &value, ScreenFilter &out);
     const char *ScreenFilterName(ScreenFilter filter);
-    ScreenFilter GetScreenFilter(void); // atomic snapshot for the render hook
+    ScreenFilter GetScreenFilter(void); // atomic snapshot for the render hook (World while a world tint is set)
+    // Stars Deluxe: a full-screen source-over wash, 0xAABBGGRR, in place of the chosen filter
+    // while it is set (0: none).
+    void SetWorldTint(uint32_t colour);
+    // [field] npc_fade: darken the outer `bandPx` columns of each side of the top screen,
+    // strongest at the edge (`fade` 1..100; 0 or a band under 2 px: none). Drawn after the chosen
+    // filter's quads (none with vignette, which already darkens the edges). From the plugin thread.
+    void SetEdgeFade(float bandPx, int fade);
     // Constant TEV colour (R in low byte), and unsqueezed 400x240 rectangles.
     struct FilterQuad { int x, y, w, h; uint32_t colour; };
     uint32_t ScreenFilterQuadCount(ScreenFilter filter);
@@ -59,6 +68,12 @@ namespace OneScreen
     enum class MenuSize : uint8_t { Medium, Small, Minimal };
     const char *MenuSizeName(MenuSize size);       // "medium", "small", "minimal"
 
+    // Battle/UI Style ([battle] ui_style): the look of the redesigned screens. Current keeps today's
+    // look; AlolaEdge is style D, Honeycomb style E (UI/StyleD.hpp). Only the screens built from the
+    // D/E mockups read it (the switch prompt).
+    enum class UiStyle : uint8_t { Current, AlolaEdge, Honeycomb };
+    const char *UiStyleName(UiStyle style);   // "current", "alola_edge", "honeycomb"
+
     enum class BattleSpeed : uint8_t { Normal, Fast, Instant };
     bool ParseBattleSpeed(const std::string &value, BattleSpeed &out);
     const char *BattleSpeedName(BattleSpeed speed);
@@ -66,6 +81,7 @@ namespace OneScreen
 
     struct Settings
     {
+        bool         setupShown = false;                // the first-time setup was there (Play or Skip): it never comes by itself again
         uint32_t     panelKey = KeyBits::L | KeyBits::R;   // cycles off / panel / full
         uint32_t     touchKey = KeyBits::ZL;            // cursor touches while held
         uint32_t     mapKey = KeyBits::ZR;              // opens / closes the native map (Screens/Map.hpp)
@@ -82,6 +98,9 @@ namespace OneScreen
         Pillarbox    pillarbox = Pillarbox::Tint;
         SidePanelMode sidePanels = SidePanelMode::Off;
         float        fieldFov = 1.0f;                  // overworld fovy multiplier, 0.8..1.5
+        // [field] (FieldNpcRules.hpp): pop-in at the edges of the widened field view.
+        float        npcRadius = 0.0f;                 // npc_radius: 0 off (default), 1.0..1.25 (on = 1.10)
+        int          npcFade = 0;                      // npc_fade: 0 off (default), 1..100 (on = 60)
         bool         edgeBlur = true;                  // edge_blur = off: skip the game's screen-edge blur (experimental, opt-in)
         bool         fps60PlayerSteady = false;        // fps60_player = steady: the player's limbs at 30 Hz too (no 60 fps glitches)
         bool         fps60 = true;                     // Stars Deluxe: 60 fps while free-roaming (needs the
@@ -98,13 +117,41 @@ namespace OneScreen
         bool         lavenderSlowpoke = true;       // shiny Slowpoke in lavender after hex (built-in recolour), owner, 6 Dec
         bool         purpleGarchomp = true;         // shiny Garchomp in purple after hex (built-in recolour), owner, 6 Dec
         uint8_t      rotomStyle = 0;                // Rotom pop-up: 0 the game's own Rotom Dex art, 1 vector, 2 pixel (owner, 5 Dec)
+        bool         reducedMotion = false;         // menu_motion = reduced or off: screens open with a plain fade, no zoom (owner, 13 Dec)
+        uint8_t      menuMotion = 0;                // menu_motion: 0 full, 1 reduced, 2 off (the screens' entrances, UI/Entrance.hpp; off: no fade either); reducedMotion = menuMotion != 0
+        bool         tolerantChecks = true;         // [display] tolerant_checks: the Plaza / Pelago / Ride Pager / Mega-Z-Burst screen checks accept scaled, filtered screens and use game state where it exists (Z list, held item, learned Pager flag); off = the exact 1x pixels, as before
+        bool         gameFont = false;              // ui_font = nunito/original: HD screens in the game's own font (owner 17 Dec; default Nunito)
+        bool         follower = false;              // follower = on/off: the party's lead follows you (owner 17 Dec: off by default until followers are signed off)
+        bool         followerSafety = true;         // follower_safety: undo stale follower flags, Festival Plaza back-off
+        bool         followerBall = false;          // follower_ball: into its ball before a lead change, out of it on every appearance
+        bool         followerSkipFainted = false;   // follower_fainted = walk/skip: skip a fainted lead
+        uint8_t      cutsceneSkip = 0;              // cutscene_skip: 0 hold Y, 1 press Y (accessibility), 2 off (owner, 13 Dec)
         char         language[12] = {};             // our menus' language: "" follows the game (Lang.hpp)
         bool         quickReset = true;             // soft reset straight back to Continue (TitleScreen)
         unsigned     shinyOdds = 4096;              // shiny odds per roll: 1 in this (ShinyOdds.hpp)
         uint8_t      ultraSpace = 0;                // Ultra Space legendaries / UBs: 0 mixed, 1 Ultra Sun only, 2 Ultra Moon only (Encounters)
+        bool         wildExtras = false;            // a sprinkle of Pokémon Ultra Sun has no wild slot for, and every region's starters (WildExtras)
         bool         instantText = false;
+        // The redesigned Options / Stars menu. ui_style: 0 current, 1 D (Alola Edge),
+        // 2 E (Hau'oli Honeycomb); screens without a current look of their own (the new menus) draw D for
+        // "current". ui_font is gameFont above (one key, one field).
+        // The menus' ui_style and [battle] ui_style are one key and this one field
+        // (same 0 / 1 / 2 values); the Options row and the battle screens both read it.
+        UiStyle      uiStyle = UiStyle::AlolaEdge;      // ui_style: d (alola_edge, the default), honeycomb (e) or current
+        bool         opponentParty = false;          // opponent_party: the other Trainer's party in battle (off)
+        bool         switchPrompt = false;              // switch_prompt: the HD "Will you switch your Pokemon?" (off until tested on a device)
+        // [battle] fast_input (the HD battle menu taps the game's menu as soon as it
+        // is input-ready; default off for A/B on a device) and the menu objects' input-ready bytes,
+        // "OFFSET=VALUE" or "OFFSET&MASK=VALUE" (Screens/BattleFastInput.hpp; empty: not known yet,
+        // the old still-frame wait decides).
+        bool         fastInput = false;
+        std::string  fastReadyCommand, fastReadyMoves;
         BattleSpeed  battleMessages = BattleSpeed::Normal;
         BattleSpeed  battleBars = BattleSpeed::Normal;
+        // [perf] (PerfGate.hpp): skip framebuffer reads nothing uses. Off until measured.
+        bool         probeGate = false;             // probe_gate = on: bottom-screen probes only where used
+        bool         blackGate = false;             // black_check = gated: battle fade check only with a battle layer up
+        bool         battleGate = false;            // battle_gate = on: in battle, both only when they can matter
 
         // Mode per scene ID (SceneModule() names). Later entries win.
         // "FieldRo.xmenu" is the X menu overlay inside FieldRo; "default" is

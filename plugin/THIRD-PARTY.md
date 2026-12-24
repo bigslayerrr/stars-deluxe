@@ -2,6 +2,7 @@
 
 | Component | How it's used | Licence |
 |---|---|---|
+| [USUM One Screen](https://github.com/tylergraydev/usum-onescreen) (tylergraydev) | The original plugin Stars Deluxe is based on: imported at commit `dad0939e` (see `UPSTREAM`), its code still the plugin's base | GPL-3.0 |
 | [Gen6CTRPFrameworkOverhauled](https://github.com/samaBR85/Gen6CTRPFrameworkOverhauled) (samaBR85), a fork of [Gen6CTRPluginFramework](https://github.com/biometrix76/Gen6CTRPluginFramework) (biometrix76) | `3gx.ld` copied; `Makefile` and `usum-onescreen.plgInfo` adapted | GPL-3.0 |
 | [CTRPluginFramework](https://gitlab.com/thepixellizeross/ctrpluginframework) (The Pixellizer Group) | Statically linked into the `.3gx` (`libctrpf`) | [CTRPluginFramework licence](https://gitlab.com/thepixellizeross/ctrpluginframework/-/blob/develop/LICENSE.txt): binaries must be free of charge or come with their source |
 | [libctru](https://github.com/devkitPro/libctru) (devkitPro) | Statically linked into the `.3gx` | zlib |

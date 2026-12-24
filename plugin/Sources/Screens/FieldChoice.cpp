@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "ActionQueue.hpp"
+#include "UI/Design.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Record.hpp"
@@ -15,6 +16,8 @@
 #include "Cursor.hpp"
 #include "Screens/BattleScreen.hpp"
 #include "Screens/Boxes.hpp"
+#include "Screens/ChoiceStyled.hpp"
+#include "Settings.hpp"
 
 namespace OneScreen
 {
@@ -27,19 +30,46 @@ namespace OneScreen
     struct Choice { std::vector<std::string> labels; int cursor = -1; std::string money; bool shop = false; bool above = false, below = false; };
     static Choice s_now, s_draw;        // plugin thread; s_draw under s_lock
     static Mutex s_lock;
-    static bool s_dirty = false, s_hidden = false;
+    static bool s_dirty = false, s_hidden = false, s_held = false;
     static UI::Layer s_listLayer, s_moneyLayer;
     // The list stands at the right, its bottom just above the dialogue box (which starts
     // at y 172 with its speaker tag); the money at the top right.
     static constexpr UI::Rect ListArea = { 112, 4, 280, 166 };
     // In the shop the right side is its list: the question goes under the money instead.
     static constexpr UI::Rect ShopListArea = { 8, 40, 154, 130 };
-    static UI::Rect s_listAt = {};
+    static UI::Rect s_listAt = {}, s_moneyAt = {};
     static constexpr UI::Rect MoneyArea = { 260, 8, 132, 28 };
     // The rows as last drawn (400 x 240), for taps: first row, pitch, count.
-    static volatile s32 s_rowX = 0, s_rowY = 0, s_rowW = 0, s_rowH = 0, s_rowPitch = 0, s_rowCount = 0;
+    static volatile float s_rowX = 0.f, s_rowY = 0.f, s_rowW = 0.f, s_rowPitch = 0.f;
+    static volatile s32 s_rowCount = 0;
+    // Alola Edge / Honeycomb: when the list came up and its cursor moved, under s_lock.
+    static u32 s_listMs = 0, s_moveMs = 0;
+    static int s_moveFrom = -1;
+    static bool Styled(void) { return GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices(); }
+    static bool s_drawn = false;        // OSD callback
     static bool s_takesTaps = false;
     bool FieldChoiceTakesTaps(void) { return s_takesTaps; }
+
+    bool FieldChoiceNow(std::vector<std::string> &labels, int &cursor, bool &above, bool &below, bool &held)
+    {
+        labels = s_now.labels;
+        cursor = s_now.cursor;
+        above = s_now.above;
+        below = s_now.below;
+        held = s_held;
+        return !labels.empty();
+    }
+
+    int FieldChoiceHitTest(int x, int y, int &row)
+    {
+        row = -1;
+        const float bottom = s_rowY + (float)s_rowCount * s_rowPitch;
+        if (!s_drawn || s_rowCount <= 0 || s_rowPitch <= 0.f || x < s_rowX || x >= s_rowX + s_rowW || y < s_rowY - 16.f || y >= bottom + 16.f) return 0;
+        if (y < s_rowY) return -1;
+        if (y >= bottom) return 1;
+        row = (int)(((float)y - s_rowY) / s_rowPitch);
+        return 0;
+    }
 
     // Taps on the field's HD list (phones, Mac; host flag 8): the game's touch screen spans the
     // picture there and would get the tap (the Rotom Dex under it), so it is hidden from the game
@@ -51,7 +81,8 @@ namespace OneScreen
                      AnswerTap::PressFrames);
     }
 
-    // `held`: the game's list is gone and ours only stays drawn a moment longer: a tap on it is for nothing.
+    // `held`: the game's list is gone and ours only stays drawn a moment longer. A tap on it is for
+    // nothing (it pressed Up / Down and A on whatever came next).
     static void ChoiceTaps(bool listUp, bool held, int cursor, int count)
     {
         static bool s_was = false;
@@ -67,7 +98,8 @@ namespace OneScreen
         else if (s_after > 0) s_after--;
         s_takesTaps = take;
         CursorHideTouch(1, take || s_after > 0);
-        if (!listUp || held) s_answered = 0;
+        // Also over the moment without a list: the next question often has the same Yes and No, and counts as the same list then.
+        if (!listUp) s_answered = 0;
         else if (s_answered > 0) s_answered--;
         if (held || s_answered > 0)
         {
@@ -99,15 +131,21 @@ namespace OneScreen
         const bool touching = CaptureRealTouch(tx, ty);
         const bool began = touching && !s_was;
         s_was = touching;
+        // A list that just came up takes no tap for a moment: the shop's Yes / No stands where its amount box was,
+        // so the second tap of a double tap on the amount answered "Yes" and bought. A touch
+        // that begins in this time stays the player's until lifted (s_was), it never counts later.
+        static constexpr u32 FreshMs = 400;
+        if (take && began && s_listMs != 0 && (u32)osGetTime() - s_listMs < FreshMs)
+            return;
         if (!take || !began || cursor < 0 || s_rowCount <= 0 || s_rowPitch <= 0)
             return;
         float fx, fy;
         TouchToLayer(tx, ty, fx, fy);
-        const s32 ox = (s32)fx, oy = (s32)fy;
+        const float ox = fx, oy = fy;
         if (ox < s_rowX || ox >= s_rowX + s_rowW)
             return;
         // Just above or below the rows (the scroll arrows of a long list): one step that way.
-        const s32 bottom = s_rowY + s_rowCount * s_rowPitch;
+        const float bottom = s_rowY + (float)s_rowCount * s_rowPitch;
         if (oy < s_rowY && oy >= s_rowY - 16) { s_step = -1; return; }
         if (oy >= bottom && oy < bottom + 16) { s_step = 1; return; }
         if (oy < s_rowY || oy >= bottom)
@@ -122,6 +160,30 @@ namespace OneScreen
         s_answer.Start(row, count <= 3 || row == cursor);
     }
 
+    // Buy -> the buy page -> "Is there anything else...": the game takes its money window away and brings it back a few
+    // frames beside the page. While the page is up the window has the page's money, and it stays for a few frames
+    // without either, so the money never goes out in between. (ShopPageFrame says which of the two is drawn.)
+    static void KeepMoney(Choice &now, const ShopText &shop)
+    {
+        static constexpr u32 Hold = 10;
+        static u32 s_gone = Hold;
+        if (now.shop && !shop.money.empty()) now.money = shop.money;
+        if (!now.money.empty()) s_gone = 0;
+        else if (s_gone < Hold) { s_gone++; now.money = s_now.money; }
+    }
+
+    // A new game's questions ("So, you go by ...?"): the look picker, the name entry and the intro. Only a Yes / No under a
+    // line of text: the other lists there stay the game's. DialogueUpdate runs first; its line is empty in Poke Pelago, which
+    // shares the intro's scene.
+    static bool IntroQuestion(const std::string &scene, Choice &now)
+    {
+        if (scene != "HeroSelect" && scene != "StrInput" && scene != "main:0064787C") return false;
+        std::string line1, line2;
+        if (DialogueNow(line1, line2) && FieldChoices(now.labels, now.cursor) && now.labels.size() == 2 && now.cursor >= 0) return true;
+        now = Choice();
+        return false;
+    }
+
     void FieldChoiceUpdate(const std::string &scene)
     {
         const bool catchQuestion = BattleScreenCatchQuestion();
@@ -134,6 +196,7 @@ namespace OneScreen
         int evoCursor = -1;
         const bool evoQuestion = UI::Record::HostActive() && scene == "Evolution" && ButtonChoices(evoLabels, evoCursor);
         const bool buttons = catchQuestion || evoQuestion;
+        const bool intro = UI::Record::HostActive() && !buttons && IntroQuestion(scene, now);
         if (catchQuestion)
             ButtonChoices(now.labels, now.cursor);
         else if (evoQuestion)
@@ -150,6 +213,7 @@ namespace OneScreen
             ShopMoney(now.money);
             ShopText shop;
             now.shop = ShopScreenText(shop);
+            if (Styled()) KeepMoney(now, shop);
         }
         // A list that drops out for a few frames (the PC's slot menu reads as no menu while
         // its cursor moves) stays up instead of vanishing and fading back in.
@@ -162,28 +226,47 @@ namespace OneScreen
             s_seenScene = scene;
         }
         bool grace = false;
+        // The buy page comes or goes: the list before it (Buy / Sell) would stand on the page.
+        const bool turned = Styled() && scene == SceneField && now.shop != s_now.shop;
         // The PC's slot menu isn't laid out again every frame, so its rows can read as gone for
         // a while: while the box screen says its menu is up, the last list stays.
         if (now.labels.empty() && !s_now.labels.empty() && scene == s_seenScene
-            && (s_frame - s_seenAt <= 30 || boxMenu))
+            && (s_frame - s_seenAt <= 30 || boxMenu) && !turned)
         {
+            const std::string money = now.money;
             now = s_now;
+            if (Styled()) now.money = money;    // the money is read on: a purchase, or the window gone
             grace = true;
         }
+        s_held = grace;
         if (now.labels != s_now.labels || now.cursor != s_now.cursor || now.money != s_now.money || now.shop != s_now.shop
             || now.above != s_now.above || now.below != s_now.below)
         {
             s_lock.Lock();
+            if (now.labels != s_now.labels)
+            {
+                // Another list slides in. A long one that scrolls (as many rows, some of them the same) just changes.
+                bool same = false;
+                for (const std::string &l : now.labels)
+                    same = same || std::find(s_now.labels.begin(), s_now.labels.end(), l) != s_now.labels.end();
+                if (!same || now.labels.size() != s_now.labels.size()) s_listMs = (u32)osGetTime();
+                s_moveFrom = -1;
+            }
+            else if (now.cursor != s_now.cursor)
+            {
+                s_moveMs = (u32)osGetTime();
+                s_moveFrom = s_now.cursor;
+            }
             s_draw = s_now = now;
             s_dirty = true;
             s_lock.Unlock();
         }
         // Field lists, and the catch / evolution questions (same list; tester: the nickname Yes / No
         // took no taps). In the shop too: its Yes / No under the money (clicks did nothing there,
-        // PuggyPup, Windows beta.11).
-        ChoiceTaps(UI::Record::HostActive() && (buttons || (host && scene == SceneField)) && !now.labels.empty(), grace, now.cursor,
+        // a player, Windows beta.11).
+        ChoiceTaps(UI::Record::HostActive() && (buttons || intro || (host && scene == SceneField)) && !now.labels.empty(), grace, now.cursor,
                    (int)now.labels.size());
-        const bool hide = host || grace;     // the game's own list stays hidden through the gap
+        const bool hide = host || intro || grace;     // the game's own list stays hidden through the gap
         if (hide != s_hidden)
         {
             SetFieldChoiceHidden(hide);
@@ -245,26 +328,66 @@ namespace OneScreen
         T::DrawText(canvas, money, UI::Rect{ box.x + 24, box.y + 5, box.w - 28, 16 }, text);
     }
 
+    // The same list in Alola Edge and Honeycomb. True while it moves.
+    static bool DrawStyledList(UI::Canvas *canvas, const Choice &c)
+    {
+        Screens::ChoiceView v;
+        v.labels = c.labels;
+        v.cursor = c.cursor;
+        v.above = c.above;
+        v.below = c.below;
+        v.shop = c.shop;
+        Screens::ChoiceClock clock;
+        clock.reduced = GetSettings().reducedMotion;
+        if (GetSettings().menuMotion != 2)
+        {
+            const u32 now = (u32)osGetTime();
+            clock.shown = (float)(now - s_listMs) / 1000.f;
+            clock.moved = (float)(now - s_moveMs) / 1000.f;
+            clock.from = s_moveFrom;
+        }
+        const bool honey = GetSettings().uiStyle == UiStyle::Honeycomb;
+        if (canvas != nullptr)
+        {
+            Screens::DrawChoices(*canvas, v, honey, clock);
+            const Screens::ChoiceRows rows = Screens::ChoiceRowsFor(v, honey);
+            s_rowX = rows.x; s_rowY = rows.y; s_rowW = rows.w; s_rowPitch = rows.pitch; s_rowCount = (s32)v.labels.size();
+        }
+        return Screens::ChoicesMoving(v, clock);
+    }
+
     static volatile u32 s_dbgCalls = 0, s_dbgBusy = 0, s_dbgEmpty = 0, s_dbgShown = 0;
     std::string FieldChoiceDebug(void)
     {
         return Utils::Format("choice: calls %lu busy %lu empty %lu shown %lu", s_dbgCalls, s_dbgBusy, s_dbgEmpty, s_dbgShown);
     }
 
+    bool FieldChoiceDrawn(void) { return s_drawn; }
+
     bool FieldChoiceOnScreen(const Screen &screen)
     {
         if (!screen.IsTop)
             return false;
         s_dbgCalls = s_dbgCalls + 1;
-        if (!UI::Record::HostActive())
+        if (!UI::Record::HostActive() || BoxesStyledShown())
         {
             s_listLayer.Hide();
             s_moneyLayer.Hide();
+            s_drawn = false;
+            ShopPageFrame("");
             return false;
         }
         if (!s_lock.TryLock())
         {
             const UI::Surface fb = SurfaceFromScreen(screen);
+            // The look, the font or the picture's shape changed in the Stars menu: all of it again.
+            static u32 s_look = 0;
+            const u32 look = (u32)GetSettings().uiStyle | (T::UsingGameFont() ? 8u : 0u) | (u32)(UI::Design::PictureLeft() * 8.f + 8000.f) << 4;
+            if (look != s_look) s_dirty = true;
+            s_look = look;
+            s_drawn = !s_draw.labels.empty();
+            // Asked under this lock only: a frame that can't draw the window doesn't take the page away either.
+            const bool page = ShopPageFrame(s_draw.money);
             if (s_draw.labels.empty())
             {
                 s_dbgEmpty = s_dbgEmpty + 1;
@@ -273,9 +396,13 @@ namespace OneScreen
             else
             {
                 s_dbgShown = s_dbgShown + 1;
-                bool fresh = s_dirty;
-                const UI::Rect want = s_draw.shop ? ShopListArea : ListArea;
-                if (!s_listLayer.Matches(fb) || want.x != s_listAt.x || want.y != s_listAt.y)
+                const bool styled = Styled();
+                static bool s_moved = false;        // one more after the last moving frame: at rest
+                const bool moving = styled && DrawStyledList(nullptr, s_draw);
+                bool fresh = s_dirty || moving || s_moved;
+                s_moved = moving;
+                const UI::Rect want = styled ? Screens::ChoiceBox(s_draw.shop) : s_draw.shop ? ShopListArea : ListArea;
+                if (!s_listLayer.Matches(fb) || want.x != s_listAt.x || want.y != s_listAt.y || want.w != s_listAt.w)
                 {
                     s_listLayer.Setup(fb, want, 0, nullptr, 0);
                     s_listAt = want;
@@ -284,26 +411,32 @@ namespace OneScreen
                 if (fresh)
                 {
                     UI::Canvas canvas = s_listLayer.Begin();
-                    if (canvas.Recording())
+                    if (canvas.Recording() && styled)
+                        DrawStyledList(&canvas, s_draw);
+                    else if (canvas.Recording())
                         DrawList(canvas, s_draw, want);
                 }
                 s_listLayer.SetLevel(1);
                 s_listLayer.Present(fb);
             }
-            if (s_draw.money.empty())
+            if (s_draw.money.empty() || page)
                 s_moneyLayer.Hide();
             else
             {
                 bool fresh = s_dirty;
-                if (!s_moneyLayer.Matches(fb))
+                const UI::Rect want = Styled() ? Screens::MoneyWindowBox() : MoneyArea;
+                if (!s_moneyLayer.Matches(fb) || want.x != s_moneyAt.x || want.w != s_moneyAt.w)
                 {
-                    s_moneyLayer.Setup(fb, MoneyArea, 0, nullptr, 0);
+                    s_moneyLayer.Setup(fb, want, 0, nullptr, 0);
+                    s_moneyAt = want;
                     fresh = true;
                 }
                 if (fresh)
                 {
                     UI::Canvas canvas = s_moneyLayer.Begin();
-                    if (canvas.Recording())
+                    if (canvas.Recording() && Styled())
+                        Screens::DrawMoneyWindow(canvas, s_draw.money, GetSettings().uiStyle == UiStyle::Honeycomb);
+                    else if (canvas.Recording())
                         DrawMoney(canvas, s_draw.money);
                 }
                 s_moneyLayer.SetLevel(1);

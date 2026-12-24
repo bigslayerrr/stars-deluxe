@@ -57,6 +57,7 @@ namespace OneScreen
     struct LearnCandidate { u8 id = 0xFF; u16 level = 0; u16 moves[4] = {}; u16 learnLevel = 0; };
     // Who is learning `move`: a Pokémon with four moves, none of them `move`, whose learnset
     // teaches it at its level now; else, if no one has it at exactly its level, the only one that
-    // learns it by its level. -1 if no one or more than one (then the game's own screen shows).
+    // learns it by its level. -1 if no one, LearnerUnclear if more than one: two of the same species, say.
+    static constexpr int LearnerUnclear = -2;
     int PickLearner(const std::vector<LearnCandidate> &party, u16 move);
 }

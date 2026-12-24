@@ -251,6 +251,52 @@ static void TestOldBattleSizeDefault(void)
     CHECK(!MigrateOldBattleSizeDefault(fresh) && fresh == DefaultSettingsText());
 }
 
+// Older versions wrote `ui_style = current` as the default: it becomes d once (owner, 19 Dec).
+static void TestOldUiStyleDefault(void)
+{
+    const std::string oldBlock =
+        "[display]\n"
+        "; Look of the redesigned screens: current, d (Alola Edge) or e (Hau'oli Honeycomb).\n"
+        "; X menu > Options > Display > Battle/UI Style saves it here.\n";
+    std::vector<std::string> warnings;
+    std::string text = oldBlock + "ui_style = current\n\n[field]\nnpc_radius = off\n";
+    CHECK(MigrateOldUiStyleDefault(text));
+    CHECK(ParseSettings(text, warnings).uiStyle == UiStyle::AlolaEdge);
+    CHECK(text.find("ui_style = d\n\n[field]") != std::string::npos);
+    CHECK(DefaultSettingsText().find("; Look of the redesigned screens: d (Alola Edge, default)") != std::string::npos);
+    CHECK(ParseSettings(DefaultSettingsText(), warnings).uiStyle == UiStyle::AlolaEdge);
+    CHECK(!MigrateOldUiStyleDefault(text));
+    std::string chosen = SetIniValue(text, "display", "ui_style", "current");
+    CHECK(!MigrateOldUiStyleDefault(chosen));
+    CHECK(ParseSettings(chosen, warnings).uiStyle == UiStyle::Current);
+    std::string honey = oldBlock + "ui_style = e\n";
+    CHECK(MigrateOldUiStyleDefault(honey));
+    CHECK(ParseSettings(honey, warnings).uiStyle == UiStyle::Honeycomb);
+    std::string crlf = "[display]\r\n; Look of the redesigned screens: current, d (Alola Edge) or e (Hau'oli Honeycomb).\r\nui_style = Current\r\n";
+    CHECK(MigrateOldUiStyleDefault(crlf));
+    CHECK(crlf.find("ui_style = d\r\n") != std::string::npos);
+    std::string fresh = DefaultSettingsText();
+    CHECK(!MigrateOldUiStyleDefault(fresh) && fresh == DefaultSettingsText());
+    // A file with no ui_style line at all reads the new default.
+    CHECK(ParseSettings("[display]\nlanguage = auto\n", warnings).uiStyle == UiStyle::AlolaEdge);
+    // "auto" is stored as "": everything that asks "is a language chosen?" looks at the first byte.
+    CHECK(ParseSettings("[display]\nlanguage = auto\n", warnings).language[0] == 0);
+    CHECK(std::string(ParseSettings("[display]\nlanguage = de\n", warnings).language) == "de");
+}
+
+// Extra wild Pokemon and Following Pokemon start off.
+// A player's own line keeps its choice, and the default file says the same as the default.
+static void TestLaunchDefaults(void)
+{
+    std::vector<std::string> warnings;
+    const Settings none = ParseSettings("[display]\n", warnings), file = ParseSettings(DefaultSettingsText(), warnings);
+    CHECK(!none.wildExtras && !file.wildExtras);
+    CHECK(!none.follower && !file.follower);
+    CHECK(ParseSettings("[display]\nwild_extras = on\n", warnings).wildExtras);
+    CHECK(!ParseSettings("[display]\nwild_extras = off\n", warnings).wildExtras);
+    CHECK(ParseSettings("[display]\nfollower = on\n", warnings).follower);
+}
+
 int main(void)
 {
     TestReplaceExisting();
@@ -262,6 +308,8 @@ int main(void)
     TestLayoutNames();
     TestOldRotomDefault();
     TestOldBattleSizeDefault();
+    TestOldUiStyleDefault();
+    TestLaunchDefaults();
 
     std::printf("%d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

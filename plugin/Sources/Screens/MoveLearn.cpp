@@ -1,6 +1,7 @@
 #include "Screens/MoveLearn.hpp"
 #include "UI/Record.hpp"
 #include "Cursor.hpp"
+#include "Panel.hpp"
 
 #include <3ds.h>
 
@@ -14,14 +15,18 @@
 #include "Scene.hpp"
 #include "Settings.hpp"
 #include "Screens/MoveLearnMenu.hpp"
+#include "Screens/PromptTaps.hpp"
 #include "Screens/SubScreens.hpp"
 #include "UI/Assets.hpp"
 #include "UI/Device.hpp"
+#include "UI/IconService.hpp"
+#include "SpeciesData.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Theme.hpp"
 #include "UI/ScreenBuffer.hpp"
 #include "Widescreen.hpp"
 
+#include <algorithm>
 #include <map>
 
 namespace OneScreen
@@ -192,7 +197,10 @@ namespace OneScreen
     // In battle the game's question and forget screen named the Pokémon on the field (or the one
     // before it) while another one learned the move through the EXP Share (Mudbray learning Double
     // Kick showed Pinsir). The one whose level-up moves teach the new move at its level now is
-    // the learner (PickLearner); -1 when that isn't clear, and then the game's own pointers stand.
+    // the learner (PickLearner); -1 when no one's do, and then the game's own pointers stand.
+    // LearnerUnclear when more than one learns it now (two of a kind levelling up together): the pointers may name either, or a third,
+    // and the row picked on one's moves is the row forgotten on the other's. Then our page stays away and the game asks itself.
+    static bool s_unclear = false;
     static std::map<u32, std::vector<LevelMove>> s_learnsets;     // species | form << 16
 
     static int PickFromLearnsets(u32 sceneManager, u16 move, std::vector<std::string> &log)
@@ -379,6 +387,7 @@ namespace OneScreen
             askMove = 0;
             pickMove = 0;
             pick = -1;
+            s_unclear = false;
             return;
         }
         if (read.stage == Screens::LearnStage::Ask)
@@ -431,6 +440,13 @@ namespace OneScreen
             {
                 pickMove = read.newMove;
                 pick = PickFromLearnsets(sceneManager, read.newMove, log);
+                s_unclear = pick == LearnerUnclear;
+                if (s_unclear) log.push_back("move-learn: more than one could be learning it: the game's own screen");
+            }
+            if (s_unclear)
+            {
+                s_snap.stage = Screens::LearnStage::None;
+                return;
             }
             if (pick >= 0)
             {
@@ -477,6 +493,10 @@ namespace OneScreen
                 const Pk7 &mon = party.slots[slot].mon;
                 snap.field = true;
                 snap.level = mon.level;
+                u8 types[2] = { 0, 0 };
+                SpeciesTypes(mon.species, mon.altForm, types);
+                snap.monType = types[0];
+                snap.icon = UI::Icons::Index(mon.species, mon.altForm, mon.gender < 2 ? mon.gender : 0, mon.isEgg, log);
                 // Its nickname, as the game's own messages say it ("Zap", not "Pikachu").
                 snap.monName = BoxMonLabel(mon);
                 if (snap.monName.empty())
@@ -524,6 +544,10 @@ namespace OneScreen
                     continue;
                 snap.monName = SpeciesName(mon.species);
                 snap.level = mon.level;
+                snap.monType = mon.types[0];
+                snap.icon = param.form != Pk7Form::Invalid && param.species == mon.species
+                    ? UI::Icons::Index(param.species, param.altForm, param.gender < 2 ? param.gender : 0, false, log)
+                    : UI::Icons::Index(mon.species, 0, 0, false, log);
                 // Its nickname, as the battle's own messages say it (its own PokemonParam).
                 if (param.form != Pk7Form::Invalid && param.species == mon.species)
                 {
@@ -560,20 +584,35 @@ namespace OneScreen
     }
 
     static bool s_takesTaps = false;
+    static Mutex s_promptLock;                          // the button hints as last drawn (for taps)
+    static std::vector<UI::Theme::PromptHit> s_prompts;
     bool MoveLearnTakesTaps(void) { return s_takesTaps; }
 
-    MoveLearnFrame MoveLearnUpdate(u32 sceneManager, bool inBattle, u32 pressed, std::vector<std::string> &log)
+    MoveLearnFrame MoveLearnUpdate(u32 sceneManager, bool inBattle, u32 pressed, float scale, std::vector<std::string> &log)
     {
         MoveLearnFrame frame;
         // Read every 2 frames, like the battle menu.
         static u32 frames = 0;
-        static LearnRead read;
+        static LearnRead s_read;
         if (!inBattle)
-            read = LearnRead();
+            s_read = LearnRead();
         else if (frames++ % 2 == 0 || s_acting)
-            read = ReadLearn(sceneManager);
+            s_read = ReadLearn(sceneManager);
         s_snap.panelKey = KeysToString(GetSettings().panelKey);
-        ReadSnapshot(sceneManager, read, log);
+        ReadSnapshot(sceneManager, s_read, log);
+        const LearnRead read = s_unclear ? LearnRead() : s_read;
+        // Alola Edge / Honeycomb: the look, the motion's clock, the Pokemon's icon (one loads per frame).
+        s_snap.uiStyle = GetSettings().uiStyle;
+        s_snap.reducedMotion = GetSettings().reducedMotion;
+        s_snap.nowMs = GetSettings().menuMotion == 2 ? 0 : std::max<u32>(1, (u32)osGetTime());
+        s_snap.scale = read.field || s_snap.field ? 1.f : scale;
+        if (s_menu.Styled() && s_menu.Visible() && s_snap.icon != 0)
+        {
+            UI::Icons::Load(&s_snap.icon, 1, log);
+            UI::Icons::Lock();
+            s_snap.iconReady = UI::Icons::Find(s_snap.icon) != nullptr;
+            UI::Icons::Unlock();
+        }
         const bool running = ActionRunning();
         s_snap.actionRunning = running;
 
@@ -612,15 +651,28 @@ namespace OneScreen
         {
             static bool s_was = false;
             const bool page = s_menu.Page() == Screens::LearnPage::Choose || s_menu.Page() == Screens::LearnPage::Confirm;
-            s_takesTaps = inBattle && page && UI::Record::HostTapsOnPicture();
+            s_takesTaps = inBattle && page && UI::Record::HostTapsOnPicture() && GetPanelMode() != PanelMode::Full;   // Full: the game's own screen takes them, as in BattleScreen
             CursorHideTouch(128, s_takesTaps);
             u32 tx = 0, ty = 0;
             const bool touching = CaptureRealTouch(tx, ty);
-            if (touching && !s_was && s_takesTaps && !running)
+            // The check forgets a move for good. The second tap of a double tap on the move (or on its hint) is not its answer, in
+            // any look: a tap in the check's first 0.4 s is for nothing. The list's own taps are as they were.
+            static TapGuard s_guard;
+            if (!s_takesTaps) s_guard.Forget();
+            const bool settled = s_guard.Settled((u32)s_menu.Page() | (u32)s_menu.Cursor() << 8, (u32)osGetTime())
+                                 || s_menu.Page() != Screens::LearnPage::Confirm;
+            if (touching && !s_was && s_takesTaps && !running && settled)
             {
                 float fx, fy;
                 TouchToLayer(tx, ty, fx, fy);
-                tapKeys = s_menu.Tap((s32)fx, (s32)fy, s_snap);
+                // A drawn button hint first: A or B.
+                UI::Theme::Button button;
+                s_promptLock.Lock();
+                const bool onPrompt = s_menu.Styled() && UI::Theme::HitPrompt(s_prompts, (s32)fx, (s32)fy, button);
+                s_promptLock.Unlock();
+                tapKeys = !onPrompt ? s_menu.Tap((s32)fx, (s32)fy, s_snap)
+                          : button == UI::Theme::Button::A && s_menu.HintTooSoon() ? 0u
+                          : button == UI::Theme::Button::A ? Screens::LearnKeys::A : button == UI::Theme::Button::B ? Screens::LearnKeys::B : 0u;
                 if (tapKeys)
                     log.push_back("move-learn: tap");
             }
@@ -646,14 +698,30 @@ namespace OneScreen
 
         // In battle the result page went with a timer only (4 s), so with several level-ups in a
         // row it stayed over the next ones ("Rowlet did not learn Peck." under "Rowlet grew to
-        // Lv. 10!", PuggyPup's many-levels test). The game says the result itself next; once its
+        // Lv. 10!", a player's many-levels test). The game says the result itself next; once its
         // message has changed twice since our page came up (the question, then the result), the
         // game has moved on and so does the page.
         {
             static bool s_doneWatch = false;
             static int s_doneChanges = 0;
-            static std::string s_doneMsg;
-            if (s_menu.Page() == Screens::LearnPage::Done && inBattle)
+            static std::string s_doneMsg, s_askedMsg;
+            if (s_menu.PanelUp())
+            {
+                // Alola Edge / Honeycomb: the message flag is hidden behind the panel, and the result
+                // stands in its place. The game's next message takes it back at once.
+                std::string l1, l2;
+                s_askedMsg = BattleMessageLines(l1, l2) ? l1 + "\n" + l2 : std::string();
+            }
+            if (s_menu.Page() == Screens::LearnPage::Done && inBattle && s_menu.Styled() && !s_snap.field)
+            {
+                std::string l1, l2;
+                if (BattleMessageLines(l1, l2) && !(l1 + l2).empty() && l1 + "\n" + l2 != s_askedMsg)
+                {
+                    s_menu.DismissDone();
+                    log.push_back("move-learn: result flag closed, the game went on (" + l1 + ")");
+                }
+            }
+            else if (s_menu.Page() == Screens::LearnPage::Done && inBattle)
             {
                 std::string l1, l2;
                 const std::string msg = BattleMessageLines(l1, l2) ? l1 + "\n" + l2 : std::string();
@@ -711,6 +779,9 @@ namespace OneScreen
         return frame;
     }
 
+    bool MoveLearnPanelUp(void) { return s_visible && s_menu.PanelUp() && !s_snap.field; }
+    bool MoveLearnHidesMessages(void) { return s_visible && s_drawMenu.Styled(); }
+
     bool MoveLearnOnScreen(const Screen &screen)
     {
         if (!screen.IsTop)
@@ -742,17 +813,31 @@ namespace OneScreen
                 if (!s_layer.Matches(fb) || area.x != s_layerArea.x || area.y != s_layerArea.y
                     || area.w != s_layerArea.w || area.h != s_layerArea.h)
                 {
-                    s_layer.SetupHiRes(fb, area, UI::Theme::WindowRadius, UI::MoveLearnSlot, pixels, UI::ScreenBuffer::Bytes);
+                    s_layer.SetupHiRes(fb, area, s_drawMenu.Styled() ? 0 : UI::Theme::WindowRadius, UI::MoveLearnSlot, pixels, UI::ScreenBuffer::Bytes);
 
                     s_layerArea = area;
                     s_dirty = true;
                 }
                 // Also once the game's font and icons have loaded.
                 const bool gameFont = UI::Theme::UsingGameFont();
-                if (s_dirty || gameFont != s_drawnGameFont)
+                // Alola Edge / Honeycomb: every frame while something moves, then once at rest.
+                static bool s_moved = false;
+                if (s_drawSnap.nowMs != 0) s_drawSnap.nowMs = std::max<u32>(1, (u32)osGetTime());
+                const bool moving = s_drawMenu.Moving(s_drawSnap);
+                if (s_dirty || gameFont != s_drawnGameFont || moving || s_moved)
                 {
+                    s_moved = moving;
                     UI::Canvas canvas = s_layer.Begin();
+                    std::vector<UI::Theme::PromptHit> hits;
+                    if (s_drawMenu.Styled()) UI::Theme::CapturePrompts(&hits);
+                    // The result flag is as big as the battle's own, shrunk toward the same corner (BattleScreen.cpp ScalePivotX).
+                    if (s_drawMenu.Styled() && s_drawMenu.Page() == Screens::LearnPage::Done && canvas.Recording() && s_drawSnap.scale < 1.f)
+                        UI::Record::Scale(canvas.RecordSlot(), s_drawSnap.scale, area.x <= 0 ? -40.f / 3.f : (float)area.x, (float)area.y);
                     s_drawMenu.Draw(canvas, s_drawSnap);
+                    if (s_drawMenu.Styled()) UI::Theme::CapturePrompts(nullptr);
+                    s_promptLock.Lock();
+                    s_prompts = hits;
+                    s_promptLock.Unlock();
                     s_dirty = false;
                     s_drawnGameFont = gameFont;
                 }

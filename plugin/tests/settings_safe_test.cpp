@@ -92,12 +92,12 @@ static std::map<std::string, std::string> Card(void)
     s_steps = -1;
     LoadSettings();
     std::string text;
-    CHECK(SaveSetting("display", "ultra_space", "moon", text) && SaveSetting("display", "shiny_odds", "1024", text));
-    CHECK(SaveSetting("display", "rotom_style", "pixel", text) && SaveSetting("speed", "instant_text", "on", text));
+    CHECK(SaveSetting("display", "setup_shown", "on", text) && SaveSetting("display", "ultra_space", "moon", text));
+    CHECK(SaveSetting("display", "language", "de", text) && SaveSetting("speed", "instant_text", "on", text));
     s_card[Ini] = "; mine\n" + s_card[Ini];
     return s_card;
 }
-static bool Theirs(const Settings &s) { return s.ultraSpace == 2 && s.rotomStyle == 2 && s.shinyOdds == 1024; }
+static bool Theirs(const Settings &s) { return s.setupShown && std::string(s.language) == "de" && s.ultraSpace == 2; }
 
 int main()
 {

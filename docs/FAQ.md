@@ -415,7 +415,7 @@ shows, and turn on LocalDevVPN; the first time, it downloads Apple's developer d
 
 **Can I use Mystery Gift?**
 Not over the Internet: Nintendo shut down the 3DS online servers in April 2024, so Mystery Gift
-via Internet can't connect and there's nothing to claim. Stars Deluxe has no online play either (Festival Plaza's Battle and Trade, Quick Link): see
+via Internet can't connect and there's nothing to claim. See
 [Known limits](PLAYING.md#known-limits).
 
 **Can you share event Pokémon or gifts?**

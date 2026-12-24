@@ -96,12 +96,9 @@ namespace OneScreen
     {
         if (!Readable(address, size))
             return false;
-        for (u32 i = 0; i < size; i += 4)
-        {
-            const u32 v = Read32(address + i);
-            for (u32 k = 0; k < 4 && i + k < size; k++)
-                out[i + k] = (u8)(v >> (k * 8));
-        }
+        // Both ends can be read and no block here is longer than a page (0xE8 at most), so all of it can:
+        // it was one system call per 4 bytes, about 460 for a party of six.
+        std::memcpy(out, reinterpret_cast<const void *>((uintptr_t)address), size);
         return true;
     }
 
@@ -223,6 +220,16 @@ namespace OneScreen
         if (!bag.valid || p >= (u32)Pocket::Count || index >= bag.capacity[p])
             return BagSlot();
         return DecodeBagSlot(Read32(bag.pocket[p] + index * 4));
+    }
+
+    bool CopyBagPocket(const BagState &bag, Pocket pocket, u32 *out)
+    {
+        const u32 p = (u32)pocket;
+        if (!bag.valid || p >= (u32)Pocket::Count || bag.capacity[p] == 0 || bag.capacity[p] > BagPocketMaxSlots)
+            return false;
+        // ReadBag checked that the pocket lies inside MyItem; at most 1708 bytes, so on at most two
+        // pages, and ReadBytes checks both ends.
+        return ReadBytes(bag.pocket[p], reinterpret_cast<u8 *>(out), bag.capacity[p] * 4u);
     }
 
     const char *PocketName(Pocket pocket)

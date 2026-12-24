@@ -1,12 +1,19 @@
 #include "Lang.hpp"
+#include "Screens/MenuRest.hpp"
 #include "Screens/Notice.hpp"
 #include "Fps60.hpp"
 #include "Screens/Dialogue.hpp"
 #include "Screens/FestivalPlaza.hpp"
 #include "Screens/BattleTree.hpp"
+#include "Screens/OnlineFlow.hpp"
+#include "Screens/OnlinePlaza.hpp"
+#include "Screens/DesignTest.hpp"
+#include "Screens/OnlineBattle.hpp"
+#include "Screens/OnlineTrade.hpp"
 #include "Outlines.hpp"
 #include "UI/Record.hpp"
 #include "UI/Assets.hpp"
+#include "UI/Design.hpp"
 #include "UI/GameAssets.hpp"
 #include <algorithm>
 #include <3ds.h>
@@ -31,12 +38,17 @@
 #include "PhotoMode.hpp"
 #include "Party.hpp"
 #include "PcAnywhere.hpp"
+#include "ScriptProbe.hpp"
+#include "CutsceneSkip.hpp"
+#include "Follower.hpp"
 #include "HeapGuard.hpp"
 #include "Screens/Options.hpp"
+#include "Screens/Pelago.hpp"
 #include "QuickSave.hpp"
 #include "UI/LayerGpu.hpp"
 #include "UI/GpuQuad.hpp"
 #include "Scene.hpp"
+#include "PerfGate.hpp"
 #include "Screens/BattleScreen.hpp"
 #include "Screens/Keyboard.hpp"
 #include "Screens/Pokedex.hpp"
@@ -56,15 +68,21 @@
 #include "Settings.hpp"
 #include "ShinyOdds.hpp"
 #include "LinkCable.hpp"
+#include "Screens/SetupScreen.hpp"
+#include "Screens/PanelHint.hpp"
+#include "Screens/SkipHint.hpp"
+#include "Screens/StarsMenu.hpp"
 #include "Encounters.hpp"
 #include "SettingsFile.hpp"
 #include "Shot.hpp"
 #include "UI/Device.hpp"
 #include "Where.hpp"
 #include "Widescreen.hpp"
+#include "FieldNpc.hpp"
 #include "BattleWidescreen.hpp"
 #include "SidePanels.hpp"
 #include "FastText.hpp"
+#include "LinkGuard.hpp"
 
 namespace CTRPluginFramework
 {
@@ -114,6 +132,11 @@ namespace CTRPluginFramework
     static volatile bool s_logPending = false;
     static volatile u32 s_logSince = 0, s_logLast = 0;   // passes: first and last unwritten line
     static const size_t LogKeep = 24 * 1024;
+    // SD-card work held back while Festival Plaza or a link started from it is up (LinkGuard.hpp).
+    static volatile u32 s_linkDeferred = 0;       // writes skipped or put off
+    static volatile u32 s_linkLogDropped = 0;     // log bytes dropped past LinkGuard::LogCap
+    // Whether a link may be live now (what LinkGuard's decisions take).
+    static bool LinkLive(void) { return OneScreen::OnlineSessionActive(); }
 
     static void FlushLog(void)
     {
@@ -171,40 +194,43 @@ namespace CTRPluginFramework
         s_logBuffer += line;
         s_logBuffer += '\n';
         s_logPending = true;
-        const bool full = s_logBuffer.size() >= LogKeep;
+        bool full = s_logBuffer.size() >= LogKeep;
+        // While a link may be live the log stays in memory (each write stalls the game ~33 ms), capped.
+        if (full && !OneScreen::LinkGuard::AllowLogFlush(LinkLive()))
+        {
+            const size_t dropped = OneScreen::LinkGuard::TrimLog(s_logBuffer, OneScreen::LinkGuard::LogCap);
+            s_linkLogDropped = s_linkLogDropped + (u32)dropped;
+            full = false;
+        }
         s_logLock.Unlock();
         if (full)
             FlushLog();
-    }
-
-    // Quick reset note: written while L + R are held (the start of the game's soft reset), removed
-    // when they are let go without a reset. A start that finds it goes straight back to Continue
-    // (TitleScreenQuickReset). Its time is only a sanity check: Azahar reboots the title for a soft
-    // reset, and the new boot's clock starts from the host's, while the old one had drifted by however
-    // much slower (or faster) than full speed the game ran. A "under a minute old" test failed there.
-    static u64 s_quickNoteAt = 0;
-    static bool s_quickNoteLive = false;
-
-    static void WriteQuickResetNote(void)
-    {
-        s_quickNoteAt = osGetTime();
-        File note;
-        if (File::Open(note, QuickResetPath, File::WRITE | File::CREATE | File::TRUNCATE | File::SYNC) != File::SUCCESS)
-        {
-            WriteLog("quick reset: note NOT written", false);
-            return;
-        }
-        const std::string t = std::to_string(s_quickNoteAt);
-        note.Write(t.c_str(), t.size());
-        note.Close();
-        s_quickNoteLive = true;
     }
 
     // Once per plugin pass.
     static void LogPass(void)
     {
         s_logPasses = s_logPasses + 1;
-        if (s_logPasses < s_harnessUntil && s_logPasses - s_lastFlush >= 30)
+        // No log writes while a link may be live; the first pass after it writes them.
+        static bool s_wasLink = false;
+        const bool link = LinkLive();
+        if (!OneScreen::LinkGuard::AllowLogFlush(link))
+        {
+            if (s_logPending) s_linkDeferred = s_linkDeferred + 1;
+            s_wasLink = true;
+            return;
+        }
+        if (s_wasLink)
+        {
+            s_wasLink = false;
+            if (s_linkLogDropped != 0)
+            {
+                WriteLog(Utils::Format("online: %lu log bytes dropped during the session", (unsigned long)s_linkLogDropped), false);
+                s_linkLogDropped = 0;
+            }
+            FlushLog();
+        }
+        else if (s_logPasses < s_harnessUntil && s_logPasses - s_lastFlush >= 30)
             FlushLog();
         // Without the harness lines waited for 24 KB, so a tester's log could miss the minutes
         // before a bug. Now they are written once logging has been quiet for 2 s and the oldest
@@ -213,6 +239,17 @@ namespace CTRPluginFramework
         else if (s_logPending && s_logPasses - s_logLast >= 120 && s_logPasses - s_logSince >= 600
                  && (!OneScreen::Fps60Active() || s_logPasses - s_logSince >= 3600))
             FlushLog();
+    }
+
+    // Every 900 passes (15 to 30 s): the plugin's own memory. When none is left the plugin aborts, and the lines still waiting are
+    // lost with it, so a player's log said nothing about why. These few are written at once.
+    static void HeapWatch(void)
+    {
+        static u32 s_passes = 0;
+        static OneScreen::UI::ScreenBuffer::HeapFall s_fall;
+        if (++s_passes % 900 != 0 || !s_fall.Step(OneScreen::UI::ScreenBuffer::LargestFree())) return;
+        WriteLog("memory: getting low, " + OneScreen::UI::ScreenBuffer::HeapStatus(), false);
+        if (OneScreen::LinkGuard::AllowLogFlush(LinkLive())) FlushLog();
     }
 
     // Reads /usum-onescreen.ini (writing the commented default if it is
@@ -233,9 +270,9 @@ namespace CTRPluginFramework
             {
                 text = OneScreen::SetIniValue(text, "display", "fps60", "off");
                 WriteLog("settings: lighter device, fps60 off by default", false);
-                // This file starts at 30 fps already, so the once-only switch below (for files from
-                // older builds) is marked done: a 60 fps the player turns on in the first session
-                // stays on at the next start.
+                // This file starts at 30 fps already, so the once-only switch below (for
+                // files from older builds) is marked done: a 60 fps the player turns on in the
+                // first session stays on at the next start.
                 File mark;
                 if (File::Open(mark, "/stars-light-fps30", File::WRITE | File::CREATE | File::TRUNCATE) == File::SUCCESS)
                     mark.Close();
@@ -264,6 +301,13 @@ namespace CTRPluginFramework
                 OneScreen::SafeFile::Write(SettingsPath, text);
                 WriteLog("settings: the old default battle size (medium) is now small", false);
             }
+            // An older file: ui_style = current was the default; Alola Edge (d)
+            // is now (owner, 19 Dec: testers try the new battle UI). Once; Options keeps a later choice.
+            if (OneScreen::MigrateOldUiStyleDefault(text))
+            {
+                OneScreen::SafeFile::Write(SettingsPath, text);
+                WriteLog("settings: the old default Battle/UI Style (current) is now Alola Edge (d)", false);
+            }
             // The 30 fps fix for lighter phones installed over an older build (owner, 5 Dec): their
             // file was written before lighter phones started at 30, so it still says 60 (testers on
             // a Helio G200 and a Dimensity 8300 ran at half speed). Once, on such a phone, the
@@ -284,16 +328,26 @@ namespace CTRPluginFramework
         }
 
         std::vector<std::string> warnings;
-        const OneScreen::Settings settings = OneScreen::ParseSettings(text, warnings);
+        OneScreen::Settings settings = OneScreen::ParseSettings(text, warnings);
+        // The file is there but can't be read now: no first-time setup for somebody who has been through it.
+        if (got == OneScreen::SafeFile::Got::Failed) settings.setupShown = true;
         for (const std::string &w : warnings)
             WriteLog(Utils::Format("settings: %s %s", SettingsPath + 1, w.c_str()), false);
         OneScreen::SetSettings(settings);
+        OneScreen::PerfGate::Set((settings.probeGate ? OneScreen::PerfGate::ProbeGate : 0u)
+                                 | (settings.blackGate ? OneScreen::PerfGate::BlackGate : 0u)
+                                 | (settings.battleGate ? OneScreen::PerfGate::BattleGate : 0u));
+        WriteLog(OneScreen::PerfGate::Describe(OneScreen::PerfGate::Get()), false);
         OneScreen::ButtonsSetPhotoCombo(settings.photoKey);
         OneScreen::AutoPanelSetEnabled(settings.autoPanel);
         OneScreen::Lang::SetOverride(settings.language);
         WriteLog("settings: " + OneScreen::DescribeSettings(settings), false);
         WriteLog(OneScreen::SetWidescreenAspect(settings.aspect), false);
         WriteLog(OneScreen::SetModelOutlines(settings.outlines), false);
+        OneScreen::FollowerSetEnabled(settings.follower, false);
+        OneScreen::FollowerSetOptions(settings.followerSafety, settings.followerBall, settings.followerSkipFainted);
+        OneScreen::UI::Design::SetGameFontSource(OneScreen::UI::GameFontOrNull);
+        OneScreen::UI::Design::SetGameFont(settings.gameFont);
         OneScreen::BattleScreenSetLayout(settings.battleLayout);
         // Debug: /usum-textwatch.txt (a word) turns the text watch on from boot, for text shown
         // only once before the harness can talk to the plugin (the language screen).
@@ -410,6 +464,54 @@ namespace CTRPluginFramework
         std::string text;
         SaveSetting("display", "rotom_style", names[style], text);
     }
+    // X menu > Options > Menu Motion: the X menu's opening zoom, or a plain fade; kept and saved.
+    // Off too (no entrances at all); X menu screens treat it as reduced.
+    static void OptionsMenuMotion(int mode)
+    {
+        static const char *const names[3] = { "full", "reduced", "off" };
+        if (mode < 0 || mode > 2) mode = 0;
+        OneScreen::Settings settings = OneScreen::GetSettings();
+        settings.menuMotion = (uint8_t)mode;
+        settings.reducedMotion = mode != 0;
+        OneScreen::SetSettings(settings);
+        WriteLog(std::string("menu motion: ") + names[mode], false);
+        std::string text;
+        SaveSetting("display", "menu_motion", names[mode], text);
+    }
+    // X menu > Options > Following Pokémon: on or off, live (back into / out of its ball); saved.
+    static void OptionsFollower(bool on)
+    {
+        OneScreen::Settings settings = OneScreen::GetSettings();
+        settings.follower = on;
+        OneScreen::SetSettings(settings);
+        OneScreen::FollowerSetEnabled(on, true);
+        WriteLog(std::string("follower: ") + (!on ? "off" : OneScreen::FollowerEnabled() ? "on" : "on, but not in this game"), false);
+        std::string text;
+        SaveSetting("display", "follower", on ? "on" : "off", text);
+    }
+    // X menu > Options > Font: Nunito or the game's own font on the redesigned screens; saved.
+    static void OptionsGameFont(bool original)
+    {
+        OneScreen::Settings settings = OneScreen::GetSettings();
+        settings.gameFont = original;
+        OneScreen::SetSettings(settings);
+        OneScreen::UI::Design::SetGameFont(original);
+        WriteLog(std::string("font: ") + (original ? "original" : "nunito"), false);
+        std::string text;
+        SaveSetting("display", "ui_font", original ? "original" : "nunito", text);
+    }
+    // X menu > Options > Cutscene Skip: hold Y, press Y or off; kept and saved.
+    static void OptionsCutsceneSkip(int mode)
+    {
+        static const char *const names[3] = { "hold", "press", "off" };
+        if (mode < 0 || mode > 2) return;
+        OneScreen::Settings settings = OneScreen::GetSettings();
+        settings.cutsceneSkip = (uint8_t)mode;
+        OneScreen::SetSettings(settings);
+        WriteLog(std::string("cutscene skip: ") + names[mode], false);
+        std::string text;
+        SaveSetting("display", "cutscene_skip", names[mode], text);
+    }
     // X menu > Options > the shiny looks (Crystal Onix & Steelix, White Gengar, Blue Dragonite):
     // each on or off, kept and saved.
     static void OptionsShinyLook(int look, bool on)
@@ -448,8 +550,157 @@ namespace CTRPluginFramework
             OneScreen::g_optionsSetRotomStyle = OptionsRotomStyle;
             OneScreen::g_optionsSetShinyLook = OptionsShinyLook;
             OneScreen::g_optionsSetScreenShape = OptionsScreenShape;
+            OneScreen::g_optionsSetMenuMotion = OptionsMenuMotion;
+            OneScreen::g_optionsSetFollower = OptionsFollower;
+            OneScreen::g_optionsSetGameFont = OptionsGameFont;
+            OneScreen::g_optionsSetCutsceneSkip = OptionsCutsceneSkip;
         }
     } s_installOptionsHandler;
+
+#if SD_SETTINGS_MENU
+    static void SetInstantText(bool enabled);
+    static void SetBattleSpeed(OneScreen::BattleSpeed speed);
+    static void CycleBottomScreen(MenuEntry *entry);
+    static void RefreshMenuNames(void);
+
+    // One row of the redesigned menus. Rows the CTRPF entries and Options already set go through
+    // the same setters (their live effects: the follower, shiny looks, fast text, the battle layout);
+    // the rest set the field and save it the same way (SettingsMenu::IniWrites).
+    static void SettingsMenuApply(OneScreen::SettingsMenu::Row row, int value)
+    {
+        namespace SM = OneScreen::SettingsMenu;
+        const OneScreen::Settings before = OneScreen::GetSettings();
+        switch (row)
+        {
+        case SM::Row::MenuSize: { OneScreen::Settings t = before; SM::Set(t, row, value); OptionsMenuSize(t.menuSize); return; }
+        case SM::Row::MenuMotion: OptionsMenuMotion(value); return;   // 0 full, 1 reduced, 2 off
+        case SM::Row::Rotom: OptionsRotomStyle(value); return;
+        case SM::Row::Shape: OptionsScreenShape(value == 1); return;
+        case SM::Row::BattleSize: { OneScreen::Settings t = before; SM::Set(t, row, value); SetBattleSize(t.battleSize); return; }
+        case SM::Row::Layout: { OneScreen::Settings t = before; SM::Set(t, row, value); SetBattleLayout(t.battleLayout, "settings menu"); return; }
+        case SM::Row::PartyBar: { OneScreen::Settings t = before; SM::Set(t, row, value); SetPartyBar(t.partyBar); return; }
+        case SM::Row::Speed: { OneScreen::Settings t = before; SM::Set(t, row, value); SetBattleSpeed(t.battleMessages); return; }
+        case SM::Row::Instant: SetInstantText(value == 1); return;
+        case SM::Row::Skip: OptionsCutsceneSkip(value); return;
+        case SM::Row::LookOnix: OptionsShinyLook(0, value == 1); return;
+        case SM::Row::LookGengar: OptionsShinyLook(1, value == 1); return;
+        case SM::Row::LookDragonite: OptionsShinyLook(2, value == 1); return;
+        case SM::Row::LookGarchomp: OptionsShinyLook(3, value == 1); return;
+        case SM::Row::LookSlowpoke: OptionsShinyLook(4, value == 1); return;
+        case SM::Row::Follower: OptionsFollower(value == 1); return;
+        case SM::Row::Font: OptionsGameFont(value == 0); return;   // ui_font (list reads Original, Nunito)
+        default: break;
+        }
+        if (SM::IsGame(row)) return;   // the game's rows go through its own screen (Options)
+        OneScreen::Settings settings = before;
+        if (!SM::Set(settings, row, value)) return;
+        OneScreen::SetSettings(settings);
+        if (row == SM::Row::Outlines) WriteLog(OneScreen::SetModelOutlines(settings.outlines), false);
+        if (row == SM::Row::Steady) OneScreen::Fps60SetPlayerSteady(value == 1);
+        SM::IniWrite writes[2];
+        const int n = SM::IniWrites(row, value, writes);
+        std::string text;
+        for (int i = 0; i < n; i++)
+            SaveSetting(writes[i].section, writes[i].key, writes[i].value, text);
+        WriteLog(std::string("settings menu: ") + SM::Def(row).id + " = " + (n ? writes[0].value : "?"), false);
+        RefreshMenuNames();
+    }
+
+    static void SettingsMenuLanguage(int index)
+    {
+        const char *code = OneScreen::SettingsMenu::LanguageCode(index);
+        OneScreen::Settings settings = OneScreen::GetSettings();
+        snprintf(settings.language, sizeof(settings.language), "%s", code ? code : "");
+        OneScreen::SetSettings(settings);
+        OneScreen::Lang::SetOverride(settings.language);
+        std::string text;
+        SaveSetting("display", "language", settings.language[0] ? settings.language : "auto", text);
+        RefreshMenuNames();
+    }
+
+    // Quick reset note: written while L + R are held (the start of the game's soft reset), removed
+    // when they are let go without a reset. A start that finds it goes straight back to Continue
+    // (TitleScreenQuickReset). Its time is only a sanity check: Azahar reboots the title for a soft
+    // reset, and the new boot's clock starts from the host's, while the old one had drifted by however
+    // much slower (or faster) than full speed the game ran. A "under a minute old" test failed there.
+    static u64 s_quickNoteAt = 0;
+    static bool s_quickNoteLive = false;
+
+    // Quick Reset Now is not for the middle of a save, the game's own or ours ("Saving..." is still up then). True: refused, and
+    // the notice says why (ours has it up already).
+    static bool ResetRefused(void)
+    {
+        if (!OneScreen::QuickSaveWriting(s_game->offsets.sceneManager)) return false;
+        WriteLog("quick reset: not while saving", false);
+        if (!OneScreen::QuickSaveRunning())
+            OneScreen::ShowNotice(TR("notice.saving", "Saving...", "Notice while a quick save runs. Max 20"), OneScreen::NoticeKind::Busy);
+        return true;
+    }
+
+    static void WriteQuickResetNote(void)
+    {
+        s_quickNoteAt = osGetTime();
+        File note;
+        if (File::Open(note, QuickResetPath, File::WRITE | File::CREATE | File::TRUNCATE | File::SYNC) != File::SUCCESS)
+        {
+            WriteLog("quick reset: note NOT written", false);
+            return;
+        }
+        const std::string t = std::to_string(s_quickNoteAt);
+        note.Write(t.c_str(), t.size());
+        note.Close();
+        s_quickNoteLive = true;
+    }
+
+    // The Quick tab (the same as the CTRPF entries: QuickSave, OpenPc, RequestPhoto, CycleBottomScreen).
+    static void SettingsMenuQuick(int tile)
+    {
+        namespace SM = OneScreen::SettingsMenu;
+        std::vector<std::string> log;
+        switch ((SM::Quick)tile)
+        {
+        case SM::Quick::Save: OneScreen::QuickSaveRequest(s_game->offsets.sceneManager, log); break;
+        case SM::Quick::Pc: OneScreen::PcAnywhereRequest(s_game->offsets.sceneManager, "stars menu", log); break;
+        case SM::Quick::Photo: OneScreen::PhotoModeRequest(true); break;
+        // The game's own soft reset (L + R + Start), pressed for it; Quick Reset (on) then goes
+        // straight back to the save. TODO(device): check the press reaches the reset check.
+        case SM::Quick::ResetNow:
+            if (ResetRefused()) break;
+            // The note first: all three keys at once can reset before the loop sees L + R held.
+            if (OneScreen::GetSettings().quickReset && OneScreen::LinkGuard::AllowSdWrite(LinkLive()))
+                WriteQuickResetNote();
+            {
+                // As an action: a page of ours that is still up (X menu, Bag, Options, name keyboard) keeps L, R and Start from the
+                // game, also when they are pressed for the player, and nothing happened.
+                static const OneScreen::ActionDef reset = { "quick-reset", "press L + R + Start", OneScreen::AnyScene(),
+                                                            { OneScreen::StepPress(Key::L | Key::R | Key::Start, 12) } };
+                // Only there (or under the first-time setup): in the open field the press as before, which players use already.
+                const bool kept = OneScreen::InputModalBlocks() || (OneScreen::InputCaptureRequest() & (Key::L | Key::R | Key::Start)) != 0;
+                if (!kept || !OneScreen::ActionStart(reset, s_game->offsets.sceneManager, log))
+                    OneScreen::ButtonsRealPress(Key::L | Key::R | Key::Start, 1, 12);
+            }
+            break;
+        case SM::Quick::Bottom: CycleBottomScreen(nullptr); break;
+        case SM::Quick::File:
+            LoadSettings();
+            RefreshMenuNames();
+            OneScreen::ShowNotice(TR("settings.quick.file.done", "Settings read again", "Notice after reading the settings file again. Max 30"));
+            break;
+        default: break;
+        }
+        for (const std::string &line : log) WriteLog(line, false);
+    }
+
+    static struct InstallSettingsMenuHandler
+    {
+        InstallSettingsMenuHandler()
+        {
+            OneScreen::SettingsMenu::g_apply = SettingsMenuApply;
+            OneScreen::SettingsMenu::g_language = SettingsMenuLanguage;
+            OneScreen::SettingsMenu::g_quick = SettingsMenuQuick;
+        }
+    } s_installSettingsMenuHandler;
+#endif
 
     static void SaveSpeedSetting(const std::string &key, const std::string &value)
     {
@@ -541,6 +792,7 @@ namespace CTRPluginFramework
     //   uitheme on|off|load|status|page N|select N   (USUM theme demo with the game's own
     //     font and icons, Screens/ThemeScreen.hpp)
     static const char *CommandPath = "/usum-cmd.txt";
+    static const char *CommandTakenPath = "/usum-cmd.now.txt";
 
     // Global data + bss of USUM v1.2 (from the exheader): 0x669000 .. 0x6D5F44.
     static const u32 SnapStart = 0x00669000;
@@ -673,8 +925,10 @@ namespace CTRPluginFramework
     static MenuEntry *s_partyBarEntry = nullptr;
     static MenuEntry *s_battleSizeEntry = nullptr;
     static MenuEntry *s_textEntry = nullptr;
+    static MenuEntry *s_fpsEntry = nullptr;
     static MenuEntry *s_speedEntry = nullptr;
     static MenuEntry *s_outlineEntry = nullptr;
+    static MenuEntry *s_extrasEntry = nullptr;
 
     static MenuEntry *s_shinyEntry = nullptr;
     static MenuEntry *s_uspaceEntry = nullptr;
@@ -854,6 +1108,16 @@ namespace CTRPluginFramework
         }
         else if (line == "latency on" || line == "latency off")
             s_latencyOn = line == "latency on";
+        else if (line == "perfgate" || line.compare(0, 9, "perfgate ") == 0)
+        {
+            // Framebuffer-read gates, live, for before/after speed runs (PerfGate.hpp).
+            u32 bits = OneScreen::PerfGate::Get();
+            if (OneScreen::PerfGate::ParseCommand(line.size() > 9 ? line.substr(9) : std::string(), bits))
+                OneScreen::PerfGate::Set(bits);
+            else
+                WriteLog("perfgate: use on, off, probes on|off, black on|off, battle on|off or status", false);
+            WriteLog(OneScreen::PerfGate::Describe(OneScreen::PerfGate::Get()), false);
+        }
         else if (line == "prof on" || line == "prof off")
         {
             s_profOn = line == "prof on";
@@ -947,6 +1211,8 @@ namespace CTRPluginFramework
             const u16 mv[4] = { (u16)f1, (u16)f2, (u16)f3, (u16)f4 };   // test only, Mac instance
             WriteLog(OneScreen::EditFoeMovesForTest(s_game->offsets.sceneManager, mv, 0), false);
         }
+        else if (line == "btlsetup")
+            WriteLog(OneScreen::BattleSetupDumpForTest(s_game->offsets.sceneManager), false);
         else if (unsigned lf = 0; line.compare(0, 9, "learnset ") == 0 && std::sscanf(line.c_str(), "learnset %u %u", &a, &lf) >= 1)
             WriteLog(OneScreen::MoveLearnLearnsetForTest((u16)a, (u8)lf), false);
         else if (line == "movelist")
@@ -1015,6 +1281,8 @@ namespace CTRPluginFramework
                 ? OneScreen::SetFieldFov(scale)
                 : "fov: invalid scale (use 0.8..1.5; 1 = stock)", false);
         }
+        else if (line == "npc" || line.compare(0, 4, "npc ") == 0)   // field pop-in
+            WriteLog(OneScreen::FieldNpcCommand(line.size() > 4 ? line.substr(4) : std::string()), false);
         else if (line == "aspect")
             WriteLog(OneScreen::DescribeWidescreenAspect(), false);
         else if (line == "cullnames")
@@ -1066,10 +1334,23 @@ namespace CTRPluginFramework
             const bool ok = OneScreen::LangSelectMessage(m);
             WriteLog(std::string("langmsg: ") + (ok ? "\"" + m + "\"" : "none " + m), false);
         }
+        else if (line.compare(0, 12, "design test ") == 0)
+        {
+            std::string out;
+            if (OneScreen::DesignTestCommand(line, out)) WriteLog(out, false);
+        }
         else if (line == "panes" || line == "panes text")
             OneScreen::RequestPaneList(line == "panes text");
         else if (line.compare(0, 11, "panes skip ") == 0)
             OneScreen::RequestPaneList(false, line.c_str() + 11);
+        else if (line == "title hold" || line == "title go")
+        {
+            // Test: hold the title before "Press Start", as the first-time setup does.
+            OneScreen::TitleScreenHold(line == "title hold");
+            WriteLog(std::string("title: hold ") + (line == "title hold" ? "on" : "off") + (OneScreen::TitleScreenHeld() ? ", held now" : ""), false);
+        }
+        else if (line == "setup" || line == "setup shape")      // any time; "shape": with the page for the picture's shape
+            WriteLog(OneScreen::SetupScreenOpen(line == "setup shape") ? "setup: opened" : "setup: can't open here", false);
         else if (line == "titledbg")
             WriteLog(OneScreen::TitleScreenDebug(), false);
         else if (line == "textwatch on" || line == "textwatch off")
@@ -1186,14 +1467,24 @@ namespace CTRPluginFramework
         else if (line == "menunames")   // the Stars menu's names now, in our menus' language (Lang.hpp)
         {
             RefreshMenuNames();
-            for (MenuEntry *e : { s_panelEntry, s_bottomEntry, s_autoEntry, s_layoutEntry, s_partyBarEntry, s_battleSizeEntry, s_textEntry,
-                                  s_resetNowEntry, s_quickEntry, s_shinyEntry, s_uspaceEntry, s_speedEntry, s_outlineEntry, s_pcEntry, s_photoEntry, s_saveEntry,
-                                  s_viewEntry, s_reloadEntry })
+            for (MenuEntry *e : { s_panelEntry, s_bottomEntry, s_autoEntry, s_layoutEntry, s_partyBarEntry, s_battleSizeEntry, s_textEntry, s_fpsEntry,
+                                  s_resetNowEntry, s_quickEntry, s_shinyEntry, s_uspaceEntry, s_speedEntry, s_outlineEntry, s_extrasEntry,
+                                  s_pcEntry, s_photoEntry, s_saveEntry, s_viewEntry, s_reloadEntry })
                 if (e != nullptr)
                     WriteLog("menu: " + e->Name(), false);
         }
         else if (line == "reload")   // Stars Deluxe: re-read usum-onescreen.ini without the Select menu
             LoadSettings();
+        else if (line.compare(0, 13, "battlesettle ") == 0)
+        {
+            unsigned command = 0, moves = 0;
+            if (std::sscanf(line.c_str() + 13, "%u %u", &command, &moves) == 2 && command <= 120 && moves <= 120)
+            {
+                OneScreen::BattleScreenSettleForTest(command, moves);
+                WriteLog(Utils::Format("battlesettle: FIGHT menu %u, moves %u frames (0: as built)", command, moves), false);
+            }
+            else WriteLog("battlesettle: two numbers up to 120, e.g. battlesettle 20 6", false);
+        }
         else if (line == "battleui on" || line == "battleui off")
             OneScreen::BattleScreenSetEnabled(line == "battleui on");
         else if (line == "battleui")
@@ -1422,6 +1713,31 @@ namespace CTRPluginFramework
                 return;
             }
         }
+        else if (line.compare(0, 7, "online ") == 0 || line == "online")
+        {
+            // The redesigned online screens (style D, 17 Dec): the Plaza card, invite, wait,
+            // ending and error previews live in OnlinePlaza; rules, team, ready, after-battle and
+            // trade ones in OnlineBattle/OnlineTrade. "preview off" and "status" go to both.
+            const std::string args = line.size() > 7 ? line.substr(7) : std::string();
+            std::string a, b;
+            const bool plaza = OneScreen::OnlinePlazaCommand(args, a);
+            if (!plaza || args == "preview off" || args == "status")
+                OneScreen::OnlineBattleTradeCommand(line, b);
+            // One preview at a time: a preview in one module turns the other module's off.
+            std::string quiet;
+            if (args.compare(0, 8, "preview ") == 0 && args != "preview off")
+            {
+                if (plaza) OneScreen::OnlineBattleTradeCommand("online preview off", quiet);
+                else OneScreen::OnlinePlazaCommand("preview off", quiet);
+            }
+            if (!a.empty()) WriteLog(a, false);
+            if (!b.empty()) WriteLog(b, false);
+            if (args == "status" || args == "native") WriteLog(OneScreen::OnlineFlowStatus(), false);
+            if (args == "status")
+                WriteLog(Utils::Format("online: link guard %s, SD work held back %lu passes, log dropped %lu bytes",
+                                       OneScreen::OnlineSessionActive() ? "on" : "off", (unsigned long)s_linkDeferred,
+                                       (unsigned long)s_linkLogDropped), false);
+        }
         else if (line.compare(0, 8, "uitheme ") == 0)
         {
             std::vector<std::string> log;
@@ -1558,6 +1874,20 @@ namespace CTRPluginFramework
             OneScreen::EncountersTest((u16)a, (u16)b);
             WriteLog(OneScreen::EncountersStatus(), false);
         }
+        else if (line == "extras")
+            WriteLog(OneScreen::WildExtrasStatus(), false);
+        else if (line == "follow" || line.rfind("follow ", 0) == 0)
+            WriteLog(OneScreen::FollowerCommand(line.size() > 7 ? line.substr(7) : ""), false);
+        else if (line == "skip" || line.rfind("skip ", 0) == 0)
+            WriteLog(OneScreen::CutsceneSkipCommand(line.size() > 5 ? line.substr(5) : ""), false);
+        else if (line == "scriptprobe" || line.rfind("scriptprobe ", 0) == 0)
+            WriteLog(OneScreen::ScriptProbeCommand(line.size() > 12 ? line.substr(12) : ""), false);
+        else if (line == "extras test zone" || line == "extras test starter" || line == "extras test scan" || line == "extras test off")
+        {
+            // Test only: every wild battle gets the zone's extra Pokémon, or a starter.
+            OneScreen::WildExtrasForce(line == "extras test zone" ? 1 : line == "extras test starter" ? 2 : line == "extras test scan" ? 3 : 0);
+            WriteLog(OneScreen::WildExtrasStatus(), false);
+        }
         else if (line == "uspace")
             WriteLog(OneScreen::UltraSpaceStatus(), false);
         else if (std::sscanf(line.c_str(), "uspace test %u %u", &a, &b) == 2)
@@ -1567,6 +1897,18 @@ namespace CTRPluginFramework
         }
         else if (std::sscanf(line.c_str(), "uspace list %u", &a) == 1)
             WriteLog(OneScreen::UltraSpaceList((u16)a), false);
+        else if (line == "uspace model on" || line == "uspace model off")
+        {
+            OneScreen::UltraSpaceBeastModel(line == "uspace model on");
+            WriteLog(OneScreen::UltraSpaceStatus(), false);
+        }
+#if SD_SETTINGS_MENU
+        else if (line == "stars open")   // QA: the HD Stars menu, as Select opens it
+        {
+            if (OneScreen::UI::Record::HostActive() && !OneScreen::StarsMenuShowing()) OneScreen::StarsMenuOpen();
+            WriteLog(std::string("stars menu: ") + (OneScreen::StarsMenuShowing() ? "showing" : "not showing"), false);
+        }
+#endif
         else if (line == "encounters force" || line == "encounters normal")
         {
             OneScreen::EncountersForce(line == "encounters force");
@@ -1581,11 +1923,12 @@ namespace CTRPluginFramework
                             : line == "menusize minimal" ? OneScreen::MenuSize::Minimal : OneScreen::MenuSize::Medium);
         else if (line == "marks off")
             OneScreen::SetMarksTest(0xFF, 0xFF);
-        else if (std::sscanf(line.c_str(), "marks %x %x", &a, &b) == 2)
+        else if (unsigned flags = 0; std::sscanf(line.c_str(), "marks %x %x %x", &a, &b, &flags) >= 2)
         {
             // Test only: every party / battle Pokémon shows this status (1 PAR ... 5 PSN, 0 none)
             // and Pokérus byte (0x11 infected, 0x10 cured), to check the pills by eye.
-            OneScreen::SetMarksTest(a, b);
+            // A third number: the battle plates' other marks (BattleScreen.cpp ApplyPlateMarksTest).
+            OneScreen::SetMarksTest(a, b, flags);
             WriteLog(Utils::Format("marks: status %x pokerus %02x", a, b), false);
         }
         else if (std::sscanf(line.c_str(), "tap %u", &a) == 1)
@@ -1627,7 +1970,8 @@ namespace CTRPluginFramework
             if (!OneScreen::UI::Record::HostCommandFileWaiting())
                 return;
         }
-        else if (frames % 30 != 0)
+        // While a link may be live, look about every 5 s instead (each look stalls the game).
+        else if (!OneScreen::LinkGuard::AllowCommandPoll(LinkLive(), false, frames))
             return;
         const u64 t0 = svcGetSystemTick();
         const int exists = File::Exists(CommandPath);
@@ -1636,13 +1980,18 @@ namespace CTRPluginFramework
         if (exists != 1)
             return;
 
+        // Moved aside first: a line that the app adds while this one is read goes into a new file. Read in place and then removed, that
+        // line was gone, and the app sends the shape of the window only once.
+        File::Remove(CommandTakenPath);         // one left by a closed app would be in the way
+        // It can't be moved (something holds the file open): read in place, as SafeFile does. Never no commands at all.
+        const char *path = File::Rename(CommandPath, CommandTakenPath) == File::SUCCESS ? CommandTakenPath : CommandPath;
         File file;
-        if (File::Open(file, CommandPath, File::READ) != File::SUCCESS)
+        if (File::Open(file, path, File::READ) != File::SUCCESS)
             return;
         std::string text(file.GetSize(), '\0');
         file.Read(&text[0], text.size());
         file.Close();
-        File::Remove(CommandPath);
+        File::Remove(path);
         s_harnessUntil = s_logPasses + 60 * 120;   // flush often while the harness is here
 
         size_t start = 0;
@@ -1725,6 +2074,7 @@ namespace CTRPluginFramework
             }
         }
         LogPass();
+        HeapWatch();
         const u64 spent = svcGetSystemTick() - start;
         s_loopPasses = s_loopPasses + 1;
         s_loopTicks = s_loopTicks + spent;
@@ -1758,7 +2108,11 @@ namespace CTRPluginFramework
         static std::string scene;
 
         if (OneScreen::PhotoModeUpdate(s_game->offsets.sceneManager, PollCommands))
+        {
+            const std::string line = OneScreen::PhotoModeTakeLog();
+            if (!line.empty()) WriteLog(line, false);
             return; // Do not replay the exit chord into other plugin controls.
+        }
 
         const u32 panelKey = OneScreen::GetSettings().panelKey;
         // Not in the camera and surf minigames, where L and R are the game's own controls (the Poke
@@ -1771,15 +2125,23 @@ namespace CTRPluginFramework
             s_lrIsGame = mod == "Finder" || mod == "FinderStudioCapture" || mod == "MantainSurf"
                          || (mod.compare(0, 5, "main:") == 0 && OneScreen::PhotoStudioCamera());
         }
-        if (!OneScreen::QuickSaveRunning() && panelKey != 0 && !s_lrIsGame && Controller::IsKeysPressed(panelKey))
+        if (!OneScreen::QuickSaveRunning() && panelKey != 0 && !s_lrIsGame && Controller::IsKeysPressed(panelKey)
+            && !OneScreen::InputModalBlocks())
         {
             OneScreen::CyclePanelMode();
             OneScreen::AutoPanelManualOverride();
             WriteLog(OneScreen::PanelStatus(), false);
         }
+        {
+            // The same by a tap on a line that says so ("(L+R shows it)").
+            static std::vector<std::string> s_hintLog;
+            s_hintLog.clear();
+            OneScreen::PanelHintUpdate(!OneScreen::QuickSaveRunning() && panelKey != 0 && !s_lrIsGame, s_hintLog);
+            for (const std::string &line : s_hintLog) WriteLog(line, false);
+        }
 
         {
-            // Old 3DS mode: taps on the HD screens did nothing for a tester (test.6) until they
+            // Old 3DS mode: taps on the HD screens did nothing for a tester until they
             // turned New 3DS mode on, and the game runs slower. Said once, in the field, ~15 s in.
             static u32 s_modeCheck = 0;
             if (s_modeCheck < 900 && ++s_modeCheck == 900)
@@ -1804,30 +2166,44 @@ namespace CTRPluginFramework
                 OneScreen::UI::Record::SetShinyLooks(looks.crystalOnix, looks.whiteGengar, looks.blueDragonite,
                                                      looks.purpleGarchomp, looks.lavenderSlowpoke);
             }
-            if (s_speedCheck % 6 == 1)
-            {
-                // Taps on a phone's screen go to the game's hidden bottom screen: in battle that was
-                // Run under our "Pokemon" (tester, Galaxy S23), in the field the Rotom Dex, and on the
-                // HD Bag, Party, PC or Pokedex whatever game button lay under the finger (none of them
-                // line up with ours). While the bottom screen isn't shown the host keeps taps, except
-                // where an HD screen takes them itself (battle commands, the field's list and message
-                // box, the X menu, the name keyboard).
-                OneScreen::UI::Record::SetTouchBlock(OneScreen::GetPanelMode() == OneScreen::PanelMode::Off
-                                                     && !OneScreen::BattleScreenTakesTaps()
-                                                     && !OneScreen::FieldChoiceTakesTaps()
-                                                     && !OneScreen::ShopTakesTaps()
-                                                     && !OneScreen::DialogueTakesTaps()
-                                                     && !OneScreen::XMenuTakesTaps()
-                                                     && !OneScreen::PartyScreenTakesTaps()
-                                                     && !OneScreen::BagTakesTaps()
-                                                     && !OneScreen::SubScreenTakesTaps()
-                                                     && !OneScreen::MoveLearnTakesTaps()
-                                                     && !OneScreen::TitleMenuTakesTaps()
-                                                     && !OneScreen::PokedexTakesTaps()
-                                                     && !OneScreen::BoxesTakesTaps()
-                                                     && !OneScreen::RotomPromptTakesTaps()
-                                                     && !OneScreen::KeyboardShown());
-            }
+        }
+        {
+            // Taps on a phone's screen go to the game's hidden bottom screen: in battle that was
+            // Run under our "Pokemon" (tester, Galaxy S23), in the field the Rotom Dex, and on the
+            // HD Bag, Party, PC or Pokedex whatever game button lay under the finger (none of them
+            // line up with ours). While the bottom screen isn't shown the host keeps taps, except
+            // where an HD screen takes them itself (battle commands, the field's list and message
+            // box, the X menu, the name keyboard).
+            // Every frame: it was every sixth, and up to 0.2 s after a screen of ours had closed the second tap of a double
+            // tap still reached the game (the field's Rotom Dex under "B Close"). Some twenty flags, no reading.
+            const bool linkBattleTaps = OneScreen::OnlineBattleTakesTaps() || OneScreen::OnlineTradeTakesTaps();
+            const bool linkFlowTaps = OneScreen::OnlineFlowTakesTaps() || OneScreen::OnlinePlazaTakesTaps();
+            OneScreen::UI::Record::SetTouchBlock(OneScreen::GetPanelMode() == OneScreen::PanelMode::Off
+                                                 && !OneScreen::BattleScreenTakesTaps()
+                                                 && !OneScreen::FieldChoiceTakesTaps()
+                                                 && !OneScreen::ShopTakesTaps()
+                                                 && !OneScreen::BattleTreeTakesTaps()
+                                                 && !linkBattleTaps
+                                                 && !OneScreen::LinkCableTakesTaps()
+                                                 && !OneScreen::KisekaeTakesTaps()
+                                                 && !OneScreen::PanelHintTakesTaps()
+                                                 && !OneScreen::StarsMenuShowing()
+                                                 && !OneScreen::CutsceneSkipCoverWanted()
+                                                 && !linkFlowTaps
+                                                 && !OneScreen::PortraitPhotoTakesTaps()
+                                                 && !OneScreen::DialogueTakesTaps()
+                                                 && !OneScreen::XMenuTakesTaps()
+                                                 && !OneScreen::PartyScreenTakesTaps()
+                                                 && !OneScreen::BagTakesTaps()
+                                                 && !OneScreen::SubScreenTakesTaps()
+                                                 && !OneScreen::MoveLearnTakesTaps()
+                                                 && !OneScreen::TitleMenuTakesTaps()
+                                                 && !OneScreen::PokedexTakesTaps()
+                                                 && !OneScreen::DexSearchTakesTaps()
+                                                 && !OneScreen::BoxesTakesTaps()
+                                                 && !OneScreen::RotomPromptTakesTaps()
+                                                 && !OneScreen::KeyboardShown()
+                                                 && !OneScreen::SetupScreenUp());
         }
         OneScreen::CursorUpdate();
         ProfMark("CursorUpdate");
@@ -1839,6 +2215,13 @@ namespace CTRPluginFramework
                 WriteLog(l, false);
         }
         OneScreen::ButtonsUpdate();
+        {
+            // A menu nobody touches (Screens/MenuRest.hpp).
+            s32 x = 0, y = 0;
+            u32 tx = 0, ty = 0;
+            OneScreen::CaptureRealStick(x, y);
+            OneScreen::MenuRestFrame(OneScreen::CaptureRealHeld() != 0 || std::abs(x) > 40 || std::abs(y) > 40 || OneScreen::CaptureRealTouch(tx, ty));
+        }
         ProfMark("ButtonsUpdate");
 
         const std::string speedLog = OneScreen::FastTextFrame(s_game->offsets.sceneManager);
@@ -1850,11 +2233,39 @@ namespace CTRPluginFramework
         ProfMark("LinkCableFrame");
         if (!linkLog.empty())
             WriteLog(linkLog, false);
+#if SD_SETTINGS_MENU
+        // The first-time setup (Screens/SetupStart.hpp: when it comes up).
+        const std::string setupStart = OneScreen::SetupStartFrame(scene, OneScreen::GetSettings().setupShown, OneScreen::TitleScreenWaits());
+        if (!setupStart.empty())
+            WriteLog(setupStart, false);
+        const std::string setupLog = OneScreen::SetupScreenFrame();
+        if (!setupLog.empty())
+            WriteLog(setupLog, false);
+        if (OneScreen::SetupScreenDone() && !OneScreen::GetSettings().setupShown)
+        {
+            OneScreen::Settings seen = OneScreen::GetSettings();
+            seen.setupShown = true;     // also if the file can't be written: not twice in one session
+            OneScreen::SetSettings(seen);
+            std::string text;
+            SaveSetting("display", "setup_shown", "on", text);
+        }
+        const std::string starsLog = OneScreen::StarsMenuFrame();
+        if (!starsLog.empty())
+            WriteLog(starsLog, false);
+#endif
+
+
+        const std::string followLog = OneScreen::FollowerFrameLog();
+        if (!followLog.empty())
+            WriteLog(followLog, false);
 
         const std::string encLog = OneScreen::EncountersFrame();
         ProfMark("EncountersFrame");
         if (!encLog.empty())
             WriteLog(encLog, false);
+
+        OneScreen::CutsceneSkipFrame(scene == OneScreen::SceneField);
+        ProfMark("CutsceneSkipFrame");
 
         const std::string battleWideLog = OneScreen::BattleWidescreenFrame(s_game->offsets.sceneManager);
         ProfMark("BattleWidescreenFrame");
@@ -1863,6 +2274,13 @@ namespace CTRPluginFramework
 
         const std::string cullLog = OneScreen::WidescreenFrame();
         ProfMark("WidescreenFrame");
+        {
+            // [field] npc_radius / npc_fade and "npc watch"; reads nothing while all are off.
+            const std::string npcLog = OneScreen::FieldNpcFrame(s_game->offsets.sceneManager);
+            ProfMark("FieldNpcFrame");
+            if (!npcLog.empty())
+                WriteLog(npcLog, false);
+        }
         {
             const std::string paneLog = OneScreen::PaneListReport();
             ProfMark("PaneListReport");
@@ -1895,37 +2313,38 @@ namespace CTRPluginFramework
         // of a new HD screen (owner, 13 Dec: the pause when a menu or screen opens).
         if (s_latencyOn)
         {
+            // Every scene change and every new HD layer for 8 s after a press, each with the time
+            // since the press: where an opening spends its time (the game's load vs ours).
             static u32 prevHeld = 0, keys = 0, seenLayers = 0;
             static u64 pressMs = 0;
-            static std::string sceneAtPress;
-            static bool sceneLogged = true, layerLogged = true;
-            const u32 held = OneScreen::ButtonsGameHeld();
+            static std::string lastScene;
+            // Before capture: our HD menus take A/B from the game, and those presses count too.
+            const u32 held = OneScreen::CaptureRealHeld() | OneScreen::ButtonsGameHeld();
             const u32 edge = held & ~prevHeld & (Key::A | Key::B | Key::X | Key::Y | Key::Start | Key::Select);
             prevHeld = held;
+            const std::string sc = OneScreen::SceneModule(s_game->offsets.sceneManager);
             if (edge != 0)
             {
                 pressMs = osGetTime();
                 keys = edge;
-                sceneAtPress = OneScreen::SceneModule(s_game->offsets.sceneManager);
+                lastScene = sc;
                 seenLayers = OneScreen::UI::Record::NewLayerCount(nullptr);
-                sceneLogged = layerLogged = false;
+                WriteLog(Utils::Format("latency: keys %03lX pressed in %s", keys, sc.empty() ? "(none)" : sc.c_str()), false);
             }
-            if (pressMs != 0 && osGetTime() - pressMs < 6000 && (!sceneLogged || !layerLogged))
+            if (pressMs != 0 && osGetTime() - pressMs < 8000)
             {
-                const std::string sc = OneScreen::SceneModule(s_game->offsets.sceneManager);
                 const u64 ms = osGetTime() - pressMs;
-                if (!sceneLogged && sc != sceneAtPress)
+                if (sc != lastScene)
                 {
-                    WriteLog(Utils::Format("latency: keys %03lX -> scene %s in %llu ms (from %s)", keys, sc.empty() ? "(none)" : sc.c_str(), ms,
-                                           sceneAtPress.empty() ? "(none)" : sceneAtPress.c_str()), false);
-                    sceneLogged = true;
+                    WriteLog(Utils::Format("latency:   +%llu ms scene %s", ms, sc.empty() ? "(none)" : sc.c_str()), false);
+                    lastScene = sc;
                 }
-                OneScreen::UI::Rect a{};
-                if (!layerLogged && OneScreen::UI::Record::NewLayerCount(&a) != seenLayers)
+                OneScreen::UI::Rect r{};
+                const u32 n = OneScreen::UI::Record::NewLayerCount(&r);
+                if (n != seenLayers)
                 {
-                    WriteLog(Utils::Format("latency: keys %03lX -> new HD layer %ldx%ld at %ld,%ld in %llu ms (scene %s)", keys, (long)a.w, (long)a.h,
-                                           (long)a.x, (long)a.y, ms, sc.empty() ? "(none)" : sc.c_str()), false);
-                    layerLogged = true;
+                    WriteLog(Utils::Format("latency:   +%llu ms new HD layer %ldx%ld at %ld,%ld", ms, (long)r.w, (long)r.h, (long)r.x, (long)r.y), false);
+                    seenLayers = n;
                 }
             }
         }
@@ -1945,6 +2364,7 @@ namespace CTRPluginFramework
         if (frames % ScenePollFrames == 0)
         {
             const std::string now = OneScreen::SceneModule(s_game->offsets.sceneManager);
+            OneScreen::CursorTouchSceneCheck(now != scene);     // lets go of the touch a scene left behind, a frame later
             if (now != scene)
             {
                 scene = now;
@@ -1966,6 +2386,7 @@ namespace CTRPluginFramework
 
         std::vector<std::string> battleLog;
         OneScreen::BattleScreenUpdate(s_game->offsets.sceneManager, scene, battleLog);
+        OneScreen::ActionsCatchUp(s_game->offsets.sceneManager, battleLog);
         ProfMark("BattleScreenUpdate");
         OneScreen::DialogueUpdate(s_game->offsets.sceneManager, scene);
         ProfMark("DialogueUpdate");
@@ -1981,6 +2402,13 @@ namespace CTRPluginFramework
         ProfMark("SellUpdate");
         OneScreen::KisekaeUpdate(scene);
         ProfMark("KisekaeUpdate");
+        {
+            std::vector<std::string> photoLog;
+            OneScreen::PortraitPhotoUpdate(scene, photoLog);
+            ProfMark("PortraitPhotoUpdate");
+            for (const std::string &l : photoLog)
+                WriteLog(l, false);
+        }
         OneScreen::WarpRideScene(scene == "LunaSolDive");
         OneScreen::BoxDetailsUpdate(scene);
         ProfMark("BoxDetailsUpdate");
@@ -1990,6 +2418,10 @@ namespace CTRPluginFramework
         ProfMark("DexSearchUpdate");
         OneScreen::BattleTreeUpdate(scene, s_game->offsets.sceneManager);
         ProfMark("BattleTreeUpdate");
+        OneScreen::OnlinePlazaUpdate(scene, s_game->offsets.sceneManager);
+        ProfMark("OnlinePlazaUpdate");
+        OneScreen::OnlineFlowUpdate(scene);
+        ProfMark("OnlineFlowUpdate");
         OneScreen::PcMarkingUpdate(scene);
         ProfMark("PcMarkingUpdate");
         // Stars Deluxe: Pokémon Refresh is touch only; buttons for what it does most.
@@ -2146,6 +2578,8 @@ namespace CTRPluginFramework
             }
             // Quick reset: L + R held (the start of the game's soft reset) leaves a note on the SD card;
             // the plugin that starts after the reset finds it (WriteQuickResetNote, TitleScreenQuickReset).
+            // No note while a link may be live (a synced SD write every 2 s while L + R are held).
+            if (OneScreen::LinkGuard::AllowSdWrite(LinkLive()))
             {
                 // L + R is enough: the game resets the moment Start joins them, before this loop sees it.
                 const u32 combo = Key::L | Key::R;
@@ -2154,7 +2588,7 @@ namespace CTRPluginFramework
                 if (OneScreen::GetSettings().quickReset && held && now - s_quickNoteAt > 2000)
                     WriteQuickResetNote();
                 // Let go with no reset (the panel key, a cancelled reset): the next start is a normal one.
-                // Not in the first moments after writing: "Quick reset now" writes it before its press.
+                // Not in the first moments after writing: the Quick Reset tile writes it before its press.
                 else if (!held && s_quickNoteLive && now - s_quickNoteAt > 1500)
                 {
                     File::Remove(QuickResetPath);
@@ -2164,6 +2598,7 @@ namespace CTRPluginFramework
             // Stars Deluxe (owner, 4 Dec): shiny odds from the settings, the old lock gone (ShinyOdds).
             OneScreen::ShinyOddsSet(OneScreen::GetSettings().shinyOdds);
             OneScreen::UltraSpaceSetMode(OneScreen::GetSettings().ultraSpace);
+            OneScreen::WildExtrasSetEnabled(OneScreen::GetSettings().wildExtras);
             {
                 // The Shiny Charm (key item 632), checked about once a second.
                 static u32 s_charmTick = 0;
@@ -2200,6 +2635,7 @@ namespace CTRPluginFramework
                 WriteLog("langselect: the game shows a save-data error on the bottom screen: \"" + message + "...\" -> shown large", false);
             s_saveErrorLogged = saveError;
         }
+        OneScreen::PanelSetFlyingMap(scene == "TownMap" && OneScreen::GetSettings().uiStyle != OneScreen::UiStyle::Current);
         OneScreen::PanelSetCenterLarge(scene == "Kawaigari" || scene == "MyAlbum" || scene == "TownMap"
                                        || (scene == "FieldRo" && (OneScreen::MapIsOpen()
                                            || OneScreen::FestivalPlazaDetected(s_game->offsets.sceneManager, scene))));
@@ -2215,6 +2651,11 @@ namespace CTRPluginFramework
         const int menuState = fieldState == OneScreen::FieldStateMenu && OneScreen::RotomLotoUp() ? 0 : fieldState;
         if (OneScreen::AutoPanelUpdate(panelScene, OneScreen::ButtonsGameHeld(), menuState))
             WriteLog(OneScreen::AutoPanelStatus() + " -> " + OneScreen::PanelStatus(), false);
+        // After the panel's own change and before SubScreensUpdate turns it on for the isles: the window's place and the
+        // window come and go together.
+        static bool s_pelagoPlace = false;
+        s_pelagoPlace = OneScreen::PelagoPlace(s_pelagoPlace, scene, OneScreen::PelagoDetected(s_game->offsets.sceneManager, scene));
+        OneScreen::PanelSetPelago(s_pelagoPlace);
 
         std::vector<std::string> xmenuLog;
         OneScreen::XMenuUpdate(s_game->offsets.sceneManager, scene, menuState, xmenuLog);
@@ -2267,6 +2708,8 @@ namespace CTRPluginFramework
         std::vector<std::string> boxesLog;
         OneScreen::BoxesUpdate(s_game->offsets.sceneManager, scene, boxesLog);
         ProfMark("BoxesUpdate");
+        OneScreen::OnlineTradeUpdate(s_game->offsets.sceneManager, scene);
+        ProfMark("OnlineTradeUpdate");
         for (const std::string &line : boxesLog)
             WriteLog(line, false);
 
@@ -2292,7 +2735,14 @@ namespace CTRPluginFramework
         // Screenshot requests come from the test harness only (tools/thor.sh bshot sends a
         // command first): no file-system look otherwise.
         if (s_logPasses < s_harnessUntil)
-            OneScreen::ShotPoll();
+        {
+            // Never while a link may be live (17 Dec: shot polling dropped trades at the accept);
+            // a request waits on the SD card until the session ends.
+            if (!OneScreen::LinkGuard::AllowSdWrite(LinkLive()))
+                s_linkDeferred = s_linkDeferred + 1;
+            else
+                OneScreen::ShotPoll();
+        }
         PollCommands();
         ProfMark("tail");
     }
@@ -2335,7 +2785,7 @@ namespace CTRPluginFramework
         if (s_shinyEntry != nullptr)
             s_shinyEntry->Name() = Titled(TR("stars.shiny.name", "Shiny odds: {value}", "Stars menu entry; {value} is like 1/4096. Max 30"),
                                           Utils::Format("1/%u", OneScreen::GetSettings().shinyOdds));
-        note(s_shinyEntry, TR("stars.shiny.note", "Shiny odds per roll: 1/8192, 1/4096 (the game's), 1/2048, 1/1365 (the Shiny Charm's), 1/1024, 1/512. "
+        note(s_shinyEntry, TR("stars.shiny.note", "Shiny odds per roll: 1/8192, 1/4096 (the game's), 1/2048, 1/1365 (the Shiny Charm's), 1/1024, 1/512, 1/100 (easy). "
                                                   "The Shiny Charm and SOS chains still add their rolls.", "Stars menu description. Max 200"));
         if (s_uspaceEntry != nullptr)
             s_uspaceEntry->Name() = Titled(TR("stars.ultra_space.name", "Ultra Space: {value}", "Stars menu entry; {value} is Mixed/Ultra Sun only/Ultra Moon only. Max 34"),
@@ -2355,6 +2805,18 @@ namespace CTRPluginFramework
         const auto &settings = OneScreen::GetSettings();
         if (s_textEntry)
             s_textEntry->Name() = Titled(TR("stars.instant_text.name", "Instant text: {value}", "Stars menu entry; {value} is on/off. Max 30"), OnOff(settings.instantText));
+        if (s_fpsEntry)
+            s_fpsEntry->Name() = Titled(TR("stars.fps60.name", "60 FPS field: {value}", "Stars menu entry; {value} is on/off. Max 30"), OnOff(settings.fps60));
+        // The app defaults to the 200% CPU clock that 60 needs; only lighter phones start at 100%
+        // (with fps60 off), so only they get the extra line.
+        if (s_fpsEntry != nullptr)
+            s_fpsEntry->Note() = std::string(TR("stars.fps60.note", "60 frames per second while walking in the overworld (battles and menus stay at 30). "
+                                                                    "A following Pokémon adds work: if the overworld runs slow, set this off. "
+                                                                    "Saved to usum-onescreen.ini.", "Stars menu description. Max 200"))
+                + (File::Exists("/stars-light-device") == 1
+                       ? std::string(" ") + TR("stars.fps60.light", "On this device 30 is the safer choice; 60 also needs the app's CPU clock at 200%.",
+                                               "Stars menu description, added on lighter phones. Max 100")
+                       : std::string());
         note(s_textEntry, TR("stars.instant_text.note", "Toggle instant typing. Page ends still need a press. Saved to usum-onescreen.ini.", "Stars menu description. Max 200"));
         if (s_speedEntry)
         {
@@ -2369,6 +2831,9 @@ namespace CTRPluginFramework
         if (s_outlineEntry != nullptr)
             s_outlineEntry->Name() = Titled(TR("stars.outlines.name", "Outlines: {value}", "Stars menu entry; {value} is on/off. Max 30"), OnOff(settings.outlines));
         note(s_outlineEntry, TR("stars.outlines.note", "The game's black edge lines around Pokemon and characters: on (the game's look) or off. Models already on screen change when they next load.", "Stars menu description. Max 200"));
+        if (s_extrasEntry != nullptr)
+            s_extrasEntry->Name() = Titled(TR("stars.wild_extras.name", "Extra wild Pokemon: {value}", "Stars menu entry; {value} is on/off. Max 34"), OnOff(settings.wildExtras));
+        note(s_extrasEntry, TR("stars.wild_extras.note", "On: Pokemon Ultra Sun has no wild slot for turn up now and then (one land and one water Pokemon per area), and every region's starters, rarely.", "Stars menu description. Max 200"));
         if (s_autoEntry != nullptr)
             s_autoEntry->Name() = Titled(TR("stars.auto_panel.name", "Auto panel: {value}", "Stars menu entry; {value} is on/off. Max 30"), OnOff(OneScreen::AutoPanelEnabled()));
         note(s_autoEntry, TR("stars.auto_panel.note", "Switch between following the scene and staying as set. "
@@ -2471,13 +2936,32 @@ namespace CTRPluginFramework
 
     static bool OnMenuOpening(void)
     {
-        if (!OneScreen::PhotoModeCanOpenMenu()) return false;
+        if (OneScreen::SetupScreenUp() || !OneScreen::PhotoModeCanOpenMenu()) return false;
+        // The plugin menu pauses the game, and a paused game drops a link (its partner
+        // hears nothing). Not in Festival Plaza or a link started from it (LinkLive), photo mode's key included.
+        if (!OneScreen::LinkGuard::AllowPause(LinkLive()))
+        {
+            static u64 s_noticeAt = 0;
+            if (OneScreen::LinkGuard::MenuNoticeDue(osGetTime(), s_noticeAt))
+                OneScreen::ShowNotice(TR("notice.menu_link", "The Stars Deluxe menu opens after you leave Festival Plaza",
+                                         "Notice when the plugin menu can't open in Festival Plaza or a link from it. Max 64"),
+                                      OneScreen::NoticeKind::Problem);
+            return false;
+        }
         const u32 photoKey = OneScreen::GetSettings().photoKey;
         if (photoKey != 0 && (Controller::GetKeysDown() & photoKey) == photoKey)
         {
             OneScreen::PhotoModeRequest(true);
             return false; // photo_key may include CTRPF's default Select hotkey
         }
+#if SD_SETTINGS_MENU
+        // The HD Stars menu instead of the CTRPF one where the HD host draws it.
+        if (OneScreen::UI::Record::HostActive())
+        {
+            if (!OneScreen::StarsMenuShowing()) OneScreen::StarsMenuOpen(true);
+            return false;
+        }
+#endif
         RefreshMenuNames();
         OneScreen::PanelPluginMenuOpening();
         return true;
@@ -2521,6 +3005,19 @@ namespace CTRPluginFramework
         RefreshMenuNames();
     }
 
+    static void ToggleWildExtras(MenuEntry *entry)
+    {
+        (void)entry;
+        OneScreen::Settings settings = OneScreen::GetSettings();
+        settings.wildExtras = !settings.wildExtras;
+        OneScreen::SetSettings(settings);
+        OneScreen::WildExtrasSetEnabled(settings.wildExtras);
+        std::string text;
+        SaveSetting("display", "wild_extras", settings.wildExtras ? "on" : "off", text);
+        RefreshMenuNames();
+    }
+
+
     static void ToggleQuickReset(MenuEntry *entry)
     {
         (void)entry;
@@ -2532,15 +3029,15 @@ namespace CTRPluginFramework
         if (s_quickEntry != nullptr)
             s_quickEntry->Name() = std::string("Quick reset: ") + (settings.quickReset ? "on" : "off");
     }
-    static const unsigned ShinyChoices[6] = { 8192, 4096, 2048, 1365, 1024, 512 };
+    static const unsigned ShinyChoices[7] = { 8192, 4096, 2048, 1365, 1024, 512, 100 };
     static void CycleShinyOdds(MenuEntry *entry)
     {
         (void)entry;
         OneScreen::Settings settings = OneScreen::GetSettings();
         int at = 0;
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < 7; i++)
             if (ShinyChoices[i] == settings.shinyOdds) at = i;
-        settings.shinyOdds = ShinyChoices[(at + 1) % 6];
+        settings.shinyOdds = ShinyChoices[(at + 1) % 7];
         OneScreen::SetSettings(settings);
         OneScreen::ShinyOddsSet(settings.shinyOdds);
         std::string text;
@@ -2579,6 +3076,20 @@ namespace CTRPluginFramework
         SetPartyBar(mode == OneScreen::PartyBarMode::Menu ? OneScreen::PartyBarMode::Always
                     : mode == OneScreen::PartyBarMode::Always ? OneScreen::PartyBarMode::Off
                     : OneScreen::PartyBarMode::Menu);
+        RefreshMenuNames();
+    }
+
+    // 60 FPS field on/off from the Stars menu (owner, 14 Dec): the same fps60 line in
+    // usum-onescreen.ini. Fps60Update reads the setting every frame, so it switches live.
+    static void ToggleFps60(MenuEntry *entry)
+    {
+        (void)entry;
+        OneScreen::Settings settings = OneScreen::GetSettings();
+        settings.fps60 = !settings.fps60;
+        OneScreen::SetSettings(settings);
+        std::string text;
+        SaveSetting("display", "fps60", settings.fps60 ? "field" : "off", text);
+        WriteLog(Utils::Format("fps60: %s (menu)", settings.fps60 ? "field" : "off"), false);
         RefreshMenuNames();
     }
 
@@ -2675,11 +3186,12 @@ namespace CTRPluginFramework
         s_textEntry = new MenuEntry("Instant text", nullptr, ToggleInstantText,
             "Toggle instant typing. Page ends still need a press. Saved to usum-onescreen.ini.");
         menu += s_textEntry;
+        s_fpsEntry = new MenuEntry("60 FPS field", nullptr, ToggleFps60,
+            "60 frames per second while walking in the overworld. Saved to usum-onescreen.ini.");
+        menu += s_fpsEntry;
         menu += s_resetNowEntry = new MenuEntry("Quick reset now", nullptr, [](MenuEntry *) {
-                                  // The game's own soft reset (L + R + Start), held for a moment. The note
-                                  // first: all three keys at once can reset before the loop sees L + R.
-                                  if (OneScreen::GetSettings().quickReset)
-                                      WriteQuickResetNote();
+                                  // The game's own soft reset (L + R + Start), held for a moment.
+                                  if (ResetRefused()) return;
                                   OneScreen::ButtonsPress(Key::L | Key::R | Key::Start, 30);
                               },
                               "Soft reset straight back to your save (the opening, title and Continue are pressed for you). Hold B to stop at the title.");
@@ -2687,11 +3199,14 @@ namespace CTRPluginFramework
                                      "On: L + R + Start resets straight back to your save. Off: the normal title.");
         menu += s_quickEntry;
         s_shinyEntry = new MenuEntry("Shiny odds", nullptr, CycleShinyOdds,
-                                     "Shiny odds per roll: 1/8192, 1/4096 (the game's), 1/2048, 1/1365 (the Shiny Charm's), 1/1024, 1/512. The Shiny Charm and SOS chains still add their rolls.");
+                                     "Shiny odds per roll: 1/8192, 1/4096 (the game's), 1/2048, 1/1365 (the Shiny Charm's), 1/1024, 1/512, 1/100 (easy). The Shiny Charm and SOS chains still add their rolls.");
         menu += s_shinyEntry;
         s_uspaceEntry = new MenuEntry("Ultra Space", nullptr, CycleUltraSpace,
                                       "Ultra Wormhole legendaries and Ultra Beasts: Mixed, Ultra Sun only, or Ultra Moon only.");
         menu += s_uspaceEntry;
+        s_extrasEntry = new MenuEntry("Extra wild Pokemon", nullptr, ToggleWildExtras,
+                                      "A sprinkle of Pokemon Ultra Sun has no wild slot for, and every region's starters. Saved to usum-onescreen.ini.");
+        menu += s_extrasEntry;
         s_speedEntry = new MenuEntry("Battle speed", nullptr, CycleBattleSpeed,
             "Cycle Normal, Fast, Instant for message waits and HP/EXP bars. Saved to usum-onescreen.ini.");
         menu += s_speedEntry;
@@ -2836,11 +3351,14 @@ namespace CTRPluginFramework
         std::string encReport;
         OneScreen::StartEncounters(encReport);
         WriteLog(encReport, false);
+        OneScreen::FollowerSetSceneManager(s_game->offsets.sceneManager);
+        WriteLog(OneScreen::StartFollowerHooks(), false);
 
         std::string shinyReport;
         OneScreen::StartShinyOdds(shinyReport);
         OneScreen::ShinyOddsSet(OneScreen::GetSettings().shinyOdds);
         OneScreen::UltraSpaceSetMode(OneScreen::GetSettings().ultraSpace);
+        OneScreen::WildExtrasSetEnabled(OneScreen::GetSettings().wildExtras);
         WriteLog(shinyReport, false);
 
         PluginMenu *menu = new PluginMenu("Stars Deluxe", 0, 1, 0,

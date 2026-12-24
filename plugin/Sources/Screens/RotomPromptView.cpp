@@ -187,6 +187,8 @@ namespace OneScreen
         for (int i = 0; i < RotomMaxLines; i++)
             if (std::strcmp(a.text[i], b.text[i]) != 0)
                 return false;
+        if (std::strcmp(a.whole, b.whole) != 0)
+            return false;
         return std::strcmp(a.answer[0], b.answer[0]) == 0 && std::strcmp(a.answer[1], b.answer[1]) == 0;
     }
 
@@ -198,8 +200,29 @@ namespace OneScreen
     static const int AnswerW = 260, AnswerH = 26, AnswerGap = 4;
     static const int HintH = 20;
 
+    // The line on one line: the game's line and page breaks as single spaces. Never cut inside a letter.
+    static std::string OneLine(const std::string &text, size_t most)
+    {
+        std::string out;
+        for (char c : text)
+        {
+            if (c == '\n' || c == '\r') c = ' ';
+            if (c != ' ' || (!out.empty() && out.back() != ' ')) out += c;
+        }
+        if (out.size() > most)
+        {
+            size_t at = most;
+            while (at > 0 && ((u8)out[at] & 0xC0) == 0x80) at--;
+            out.resize(at);
+        }
+        while (!out.empty() && out.back() == ' ') out.pop_back();
+        return out;
+    }
+
     void RotomSetText(RotomView &view, const std::string &text)
     {
+        std::memset(view.whole, 0, sizeof(view.whole));
+        Copy(view.whole, sizeof(view.whole), OneLine(text, sizeof(view.whole) - 1));
         const std::vector<std::string> lines = RotomWrap(text, TextW);
         view.lines = 0;
         std::memset(view.text, 0, sizeof(view.text));

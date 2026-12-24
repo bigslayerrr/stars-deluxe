@@ -5,7 +5,7 @@
 // catches go Battle -> Pokédex. But when the battle's experience made one of your Pokémon evolve,
 // the evolution runs first: Battle -> Evolution (-> Pokédex, the evolved form's page, ->
 // Evolution...) -> Pokédex with the catch's questions. Those were missed, so the questions and
-// the "Caught!" card stayed off and the party / Box question showed nowhere (HXW, beta.9).
+// the "Caught!" card stayed off and the party / Box question showed nowhere (beta.9).
 // After an evolution the Pokédex only counts once a question shows (BattleScreen.cpp): the
 // evolution's own Pokédex page asks nothing. Used by BattleScreen; no CTRPF dependency, so
 // tests/ can build it on the PC.

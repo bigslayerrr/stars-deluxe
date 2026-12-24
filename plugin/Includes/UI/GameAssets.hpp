@@ -229,6 +229,12 @@ namespace UI
         std::vector<MoveInfo> moves;           // by move ID
         std::vector<std::string> moveDescriptions; // message file 117, by move ID
         std::vector<std::string> moveNames;    // by move ID
+        std::vector<std::string> abilityNames; // by ability ID (the summary's file 101)
+        std::vector<std::string> abilityTexts; // their descriptions (the file beside it), empty if not found
+        std::vector<std::string> characteristics; // the 30 of the summary: HP, Atk, Def, Spe, SpA, SpD, five each; empty if not read
+        std::vector<std::string> placeNames;   // message file 72, the Map's (Screens/Map.cpp)
+        std::vector<std::string> clothesTypes; // the clothing shop's eight categories (file 54, lines 0-7), in its order; empty if not read
+        std::vector<std::string> photoLines;   // the photo screen's own words (file 34, lines 0-7); empty if not read
         std::string status;                    // one line per part, for the log
 
         const Image *Icon(GameIcon icon) const;
@@ -237,7 +243,11 @@ namespace UI
         std::string MoveName(u16 move) const;
         u16 MoveByName(const std::string &name) const;   // 0 if no move has that name
         std::string TypeName(u8 type) const;
+        std::string AbilityName(u16 ability) const;
     };
+
+    // `lines` are descriptions of `names`: as many, and much longer.
+    bool DescribesNames(const std::vector<std::string> &names, const std::vector<std::string> &lines);
 
     // Reads everything from a RomFS image (ARCHIVE_ROMFS's view of it) into
     // `out`, for language `lang` (0-9, the game's language byte; text

@@ -5,15 +5,22 @@
 #include <cstring>
 
 #include "Buttons.hpp"
+#include "Cursor.hpp"
 #include "Lang.hpp"
 #include "LinkCableIcon.hpp"
+#include "Panel.hpp"
 #include "Scene.hpp"
+#include "Screens/GameMessageStyled.hpp"
+#include "Screens/LinkTimes.hpp"
+#include "Screens/PlazaStyled.hpp"
+#include "Screens/PromptTaps.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Record.hpp"
+#include "UI/SplitLayer.hpp"
 #include "UI/Theme.hpp"
 
-// Stars Deluxe: the Link Cable (owner, 11 Dec; plan in docs, "Trade evolutions"). Ultra Sun
+// Stars Deluxe: the Link Cable (owner, 11 Dec). Ultra Sun
 // v1.2 addresses, found in the code (see the notes at each one). The game does all the work:
 // its Bag, its "use on a Pokémon" check, its evolution scene. The plugin only answers "which
 // evolution?" for the cable, keeps the cable in the Bag afterwards, and gives the unused item
@@ -518,6 +525,59 @@ namespace OneScreen
 
         UI::Layer s_layer;
         constexpr UI::Rect Card = { 100, 70, 200, 100 };
+        // Alola Edge / Honeycomb: the styled questions' window (Screens/GameMessageStyled.cpp). It takes taps where they land on
+        // the picture.
+        Mutex s_styleLock;
+        UI::SplitLayer s_styled;
+        LinkTimes s_times;                          // these three under s_styleLock
+        std::vector<UI::Rect> s_plates;
+        std::vector<T::PromptHit> s_hits;
+        volatile bool s_takesTaps = false;
+        constexpr u32 TouchOwner = 1u << 22;        // CursorHideTouch (the link trade box has 1 << 21)
+
+        // Every frame. What a finger lifted from: answer 0 or 1, 2 for the A hint, else -1.
+        int AskTaps(bool up)
+        {
+            static TapGuard s_guard;
+            static bool s_touchWas = false;
+            static int s_down = -1;
+            s_styleLock.Lock();
+            LinkTimes::Shown shown;
+            shown.page = up ? 1 : 0;
+            shown.window = up;
+            shown.choice = up ? s_cursor : -1;
+            s_times.See(shown, (u32)osGetTime());
+            if (!up) { s_plates.clear(); s_hits.clear(); }
+            const std::vector<UI::Rect> plates = s_plates;
+            const std::vector<T::PromptHit> hits = s_hits;
+            s_styleLock.Unlock();
+            const bool takes = !plates.empty() && Screens::PlazaIsStyled() && GetPanelMode() == PanelMode::Off && UI::Record::HostTapsOnPicture();
+            if (takes || s_takesTaps) CursorHideTouch(TouchOwner, takes);
+            s_takesTaps = takes;
+            u32 tx = 0, ty = 0;
+            const bool touching = CaptureRealTouch(tx, ty), began = touching && !s_touchWas, ended = !touching && s_touchWas;
+            s_touchWas = touching;
+            if (!takes) { s_guard.Forget(); s_down = -1; return -1; }
+            if (s_guard.Settled(1, (u32)osGetTime()) && began)
+            {
+                float x = 0.f, y = 0.f;
+                TouchToLayer(tx, ty, x, y);
+                T::Button b;
+                s_down = T::HitPrompt(hits, (s32)x, (s32)y, b) ? 2 : -1;
+                for (int i = 0; i < (int)plates.size(); i++)
+                    if (x >= plates[i].x && x < plates[i].Right() && y >= plates[i].y && y < plates[i].Bottom()) s_down = i;
+            }
+            const int out = ended ? s_down : -1;
+            if (ended) s_down = -1;
+            return out;
+        }
+        void HideCard(void)
+        {
+            s_layer.Hide();
+            s_styled.Hide();
+            AskTaps(false);
+        }
+
         const u32 KeyLeft = KEY_DLEFT | KEY_CPAD_LEFT, KeyRight = KEY_DRIGHT | KEY_CPAD_RIGHT;
 
         void AskFrame(std::string &log)
@@ -534,13 +594,16 @@ namespace OneScreen
             else if (!want && s_asking)
             {
                 s_asking = false;
-                s_layer.Hide();
+                HideCard();
                 InputCaptureEnd();
                 return;
             }
             if (!s_asking)
                 return;
-            const u32 pressed = CaptureRealPressed();
+            u32 pressed = CaptureRealPressed();
+            const int tapped = AskTaps(true);
+            if (tapped >= 0) pressed = KEY_A;
+            if (tapped == 0 || tapped == 1) s_cursor = tapped;
             if (pressed & (KeyLeft | KEY_DUP)) s_cursor = 0;
             if (pressed & (KeyRight | KEY_DDOWN)) s_cursor = 1;
             if (pressed & KEY_A)
@@ -548,7 +611,7 @@ namespace OneScreen
                 s_choice = s_cursor == 0 ? Huntail : Gorebyss;
                 s_askWanted = false;
                 s_asking = false;
-                s_layer.Hide();
+                HideCard();
                 InputCaptureEnd();
                 log = Utils::Format("link cable: Clamperl -> %s", s_cursor == 0 ? "Huntail" : "Gorebyss");
             }
@@ -613,11 +676,18 @@ namespace OneScreen
         return ok;
     }
 
+    bool LinkCableTakesTaps(void) { return s_takesTaps; }
+    bool LinkCableAsking(void) { return s_asking; }
+
     std::string LinkCableFrame(unsigned sceneManager)
     {
         std::string log;
         if (!s_ready)
             return log;
+        // "Keep the next cable" is armed when one is used. A soft reset in the evolution left it
+        // armed for the rest of its 15 minutes, and the next cable sold or tossed stayed in the Bag.
+        if (s_keepUntil != 0 && SceneModule(sceneManager) == "TitleMenu")
+            s_keepUntil = 0;
         PatchPocket(log);
         if (log.empty())
             PatchMart(sceneManager, log);
@@ -648,6 +718,30 @@ namespace OneScreen
             return true;
         }
         const UI::Surface fb = SurfaceFromScreen(screen);
+        if (Screens::PlazaIsStyled())
+        {
+            s_layer.Hide();
+            if (s_styleLock.TryLock()) return false;        // CTRPF: false when it got the lock
+            static int s_drawn = -1;                        // the cursor as drawn
+            const Screens::LinkClock clock = s_times.Clock((u32)osGetTime());
+            const bool again = s_times.Again(true, clock);
+            std::vector<UI::Rect> plates;
+            std::vector<T::PromptHit> hits;
+            bool drew = false;
+            const int cursor = s_cursor;
+            s_styled.wide = true;
+            s_styled.Present(fb, again || cursor != s_drawn || s_plates.empty(), 2, [&](UI::Canvas &canvas, int half) {
+                // Both halves lay out the whole of it: its taps are taken down once.
+                T::CapturePrompts(half == 0 ? &hits : nullptr);
+                Screens::DrawCableQuestionStyled(canvas, { title, { a, b }, cursor }, Screens::PlazaIsHoney(), clock, half == 0 ? &plates : nullptr);
+                T::CapturePrompts(nullptr);
+                if (half == 0) drew = true;
+            });
+            if (drew) { s_plates = plates; s_hits = hits; s_drawn = cursor; }
+            s_styleLock.Unlock();
+            return false;
+        }
+        s_styled.Hide();
         if (!s_layer.Matches(fb))
             s_layer.Setup(fb, Card, 14, nullptr, 0);
         UI::Canvas canvas = s_layer.Begin();

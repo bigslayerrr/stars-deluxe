@@ -10,6 +10,7 @@ namespace Lang
     void Update(void) {}
     void SetOverride(const std::string &) {}
     std::string Code(void) { return "en"; }
+    std::string GameCode(void) { return "en"; }     // the game itself is in English
     std::string Status(void) { return "lang: en (host test)"; }
 
     std::string Fill(std::string text, std::initializer_list<std::pair<const char *, std::string>> values)

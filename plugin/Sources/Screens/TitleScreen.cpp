@@ -2,7 +2,11 @@
 
 #include "Buttons.hpp"
 #include "Cursor.hpp"
+#include "Screens/AnswerTap.hpp"
+#include "Screens/TitleStyled.hpp"
+#include "Settings.hpp"
 #include "UI/Assets.hpp"
+#include "UI/Design.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Record.hpp"
@@ -45,19 +49,104 @@ namespace OneScreen
     static volatile u32 s_menuDraws = 0, s_menuRecords = 0;
     static bool s_menuDirty = false;
     // The card waits (at most FontWaitMs) for the game's font while it is still loading, so it
-    // doesn't open in the stand-in font and change a moment later (deptthepro, Windows).
+    // doesn't open in the stand-in font and change a moment later (a player, Windows).
     static volatile bool s_menuWaitFont = false;
     static u64 s_menuSince = 0;
+    static u64 s_nameAt = 0;                    // plugin thread: when the save's name was read
+    static constexpr u64 NameTapMs = 400;       // no tap on the styled menu right after it: the entries may have moved
     static constexpr u64 FontWaitMs = 2500;
     static UI::Layer s_menuLayer;
     static constexpr UI::Rect MenuArea = { 50, 92, 300, 140 };
     static constexpr UI::Rect Area = { 0, 0, 400, 240 };
     static constexpr u64 TicksPerMs = 268111856ull / 1000;
+    static u64 NowMs(void) { return svcGetSystemTick() / TicksPerMs; }
+
+    static std::string Trim(const std::string &t);
+    static std::string Label(const std::string &game, const char *fallback);
+
+    // --- Alola Edge and Honeycomb (Screens/TitleStyled.hpp) ---
+
+    static volatile bool s_menuOpens = false;   // plugin thread: opened, its texts not taken over yet
+    static bool s_menuNew = false;              // the next drawing starts the entrance; under s_lock, as all below
+    static std::vector<UI::Theme::PromptHit> s_menuPrompts;
+    static bool MenuStyled(void) { return GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices(); }
+    static bool MenuHoney(void) { return GetSettings().uiStyle == UiStyle::Honeycomb; }
+
+    static Screens::TitleView StyledView(const TitleMenu &m, int cursor)
+    {
+        Screens::TitleView v;
+        v.proceed = m.rows[0].empty() ? std::string("Continue") : m.rows[0];
+        v.player = m.player;
+        v.place = m.place;
+        v.dexLabel = Label(m.dexLabel, "Pok\xC3\xA9" "dex");
+        v.dex = Trim(m.dex);
+        v.timeLabel = Label(m.timeLabel, "Time");
+        v.time = Trim(m.hours) + ":" + Trim(m.minutes);
+        v.entries[0] = m.rows[1];
+        v.entries[1] = m.rows[2];
+        v.cursor = cursor;
+        return v;
+    }
+
+    // The clocks of the drawing now; `fresh`: something other than the texts changed since the last one.
+    static Screens::TitleClock StyledClock(const Screens::TitleView &v, bool &fresh)
+    {
+        static u64 s_openedAt = 0, s_movedAt = 0;
+        static int s_at = -1, s_from = -1;
+        static u32 s_drawn = 0;
+        static bool s_moving = false;
+        const u64 now = NowMs();
+        const int at = Screens::TitleChosen(v);
+        if (s_menuNew)
+        {
+            s_openedAt = now;
+            s_from = -1;
+            s_at = at;
+            fresh = true;
+        }
+        s_menuNew = false;
+        if (at != s_at)
+        {
+            // Not while it comes in: the game's cursor is read a moment after its texts.
+            s_from = now - s_openedAt < 250 ? -1 : s_at;
+            s_at = at;
+            s_movedAt = now;
+            fresh = true;
+        }
+        const u32 drawn = UI::Design::FontEpoch() * 16u + (u32)GetSettings().uiStyle * 4u + GetSettings().menuMotion;
+        if (drawn != s_drawn) fresh = true;
+        s_drawn = drawn;
+        Screens::TitleClock c;
+        c.still = GetSettings().menuMotion == 2;
+        c.reduced = GetSettings().reducedMotion;
+        if (!c.still)
+        {
+            c.shown = (float)(now - s_openedAt) / 1000.f;
+            c.moved = (float)(now - s_movedAt) / 1000.f;
+            c.from = s_from;
+        }
+        const bool moving = Screens::TitleMenuMoving(c);
+        if (moving || s_moving) fresh = true;       // and once more, at rest
+        s_moving = moving;
+        return c;
+    }
 
     // Taps on the HD title menu (phones without a controller: the on-screen buttons sit behind
     // the title; tester, Galaxy S23 Ultra). A tap on a row moves the cursor to it, a tap on the
     // chosen row picks it (Continue is chosen first, so one tap goes into the save).
     static bool s_takesTaps = false;
+    // A tap on another row moves the game's cursor all the way there; the next tap on it is A. (It went one row only: the
+    // card tapped from Live Competition chose Mystery Gift.)
+    static AnswerTap s_walk;
+    static void PickRow(int hit, int cursor)
+    {
+        if (hit < 0)
+            return;
+        if (hit == cursor)
+            ButtonsPress(Key::A, 3);
+        else
+            s_walk.Start(hit, false);
+    }
     static void MenuTaps(bool shown, const TitleMenu &m, int cursor)
     {
         static bool s_was = false;
@@ -67,14 +156,31 @@ namespace OneScreen
         else if (s_after > 0) s_after--;
         s_takesTaps = take;
         CursorHideTouch(256, take || s_after > 0);
+        const AnswerTap::Press press = s_walk.Step(take, cursor, 3);
+        if (press == AnswerTap::Press::Up || press == AnswerTap::Press::Down)
+            ButtonsPress(press == AnswerTap::Press::Up ? Key::DPadUp : Key::DPadDown, AnswerTap::PressFrames);
         u32 tx = 0, ty = 0;
         const bool touching = CaptureRealTouch(tx, ty);
         const bool began = touching && !s_was;
         s_was = touching;
-        if (!take || !began)
+        if (!take || !began || (MenuStyled() && (s_menuOpens || NowMs() - s_nameAt < NameTapMs)))
             return;
         float fx, fy;
         TouchToLayer(tx, ty, fx, fy);
+        if (MenuStyled())
+        {
+            const Screens::TitleView v = StyledView(m, cursor);
+            const int at = Screens::TitleHit(v, MenuHoney(), fx, fy);
+            UI::Theme::Button button = UI::Theme::Button::A;
+            s_lock.Lock();
+            const bool hint = at < 0 && UI::Theme::HitPrompt(s_menuPrompts, (s32)fx, (s32)fy, button);
+            s_lock.Unlock();
+            if (hint)
+                ButtonsPress(button == UI::Theme::Button::B ? Key::B : Key::A, 3);
+            else
+                PickRow(at, cursor);
+            return;
+        }
         // The rows as DrawMenu lays them out.
         const s32 x = MenuArea.x + 20, w = MenuArea.w - 40;
         s32 y = MenuArea.y + 4;
@@ -90,18 +196,13 @@ namespace OneScreen
             if (fx >= x + 24 - 6 && fx < x + w - 24 + 6 && fy >= y - 3 && fy < y + 22 + 3) hit = i;
             y += 22 + 6;
         }
-        if (hit < 0)
-            return;
-        if (hit == cursor)
-            ButtonsPress(Key::A, 3);
-        else
-            ButtonsPress(hit < cursor ? Key::DPadUp : Key::DPadDown, 3);
+        PickRow(hit, cursor);
     }
 
     // Taps on PRESS START (phones): a tap presses Start, as a controller's Start or A does. Off
     // the HD menu the host held every tap back from the game (its bottom screen is hidden), so on
     // a phone without the on-screen buttons (some report a built-in controller) nothing got past
-    // the title (PuggyPup, Galaxy S23 Ultra, beta.8). PC and Mac clicks already press A there
+    // the title (a player, Galaxy S23 Ultra, beta.8). PC and Mac clicks already press A there
     // ("rotom talk"); this covers every host that maps taps onto the picture.
     static bool s_startTakes = false;
     static void StartTaps(bool shown)
@@ -122,8 +223,6 @@ namespace OneScreen
     }
 
     bool TitleMenuTakesTaps(void) { return s_takesTaps || s_startTakes; }
-
-    static u64 NowMs(void) { return svcGetSystemTick() / TicksPerMs; }
 
     static bool s_tapsRan = false;   // MenuTaps ran this frame (the menu branch)
 
@@ -159,13 +258,40 @@ namespace OneScreen
     }
     static void TitleScreenUpdateInner(const std::string &scene);
 
+    // Something of ours stands in front of the title (the first-time setup): the sky with the small logo
+    // stays, and the game gets no buttons and no taps. Letting go: only once every button is up, so the press
+    // that ends it is not the game's.
+    static volatile bool s_holdWant = false;
+    static bool s_holding = false;
+    void TitleScreenHold(bool on) { s_holdWant = on; }
+    bool TitleScreenHeld(void) { return s_holding; }
+    // With no save the game has no title: it opens on "Play the game in" (LangSelect), so there too.
+    static void HoldStep(const std::string &scene)
+    {
+        const bool front = ((s_active && !s_leaving) || (scene == "LangSelect" && UI::Record::HostActive())) && !s_quick;
+        InputModalScope ours;
+        u32 tx = 0, ty = 0;
+        if (s_holdWant && front && !s_holding)
+        {
+            s_holding = true;
+            InputModalOpen();
+        }
+        else if (s_holding && (!front || (!s_holdWant && CaptureRealHeld() == 0 && !CaptureRealTouch(tx, ty))))
+        {
+            s_holding = false;
+            InputModalClose();
+        }
+        CursorHideTouch(1u << 28, s_holding);   // 32768 (1u << 15) is the Plaza cards'
+    }
+
     void TitleScreenUpdate(const std::string &scene)
     {
         s_tapsRan = false;
         TitleScreenUpdateInner(scene);
         if (!s_tapsRan)
             MenuTaps(false, TitleMenu(), 0);   // off the menu: taps go back to whoever takes them
-        StartTaps(s_active && !s_leaving && !s_quick);
+        HoldStep(scene);
+        StartTaps(s_active && !s_leaving && !s_quick && !s_holding);
     }
 
     static void TitleScreenUpdateInner(const std::string &scene)
@@ -206,12 +332,19 @@ namespace OneScreen
                 if (now.cursorFresh)
                     cursor = now.cursorY > -20.f ? 0 : (now.cursorY > -84.f ? 1 : 2);
                 if (s_menuSince == 0)
+                {
                     s_menuSince = NowMs();
+                    s_menuOpens = true;
+                }
                 const UI::AssetsState assets = UI::AssetsStatus();
                 const bool wait = (assets == UI::AssetsState::NotStarted || assets == UI::AssetsState::Loading)
                                   && !UI::Theme::UsingGameFont() && NowMs() - s_menuSince < FontWaitMs;
+                if (s_menu.player.empty() && !now.player.empty()) s_nameAt = NowMs();
                 if (have && !s_lock.TryLock())   // CTRPF: TryLock() returns false when it got the lock
                 {
+                    // Opening, or the save turns up a moment after the rest: it comes in (the styled looks).
+                    if (s_menuOpens || (s_menu.player.empty() && !now.player.empty() && NowMs() - s_menuSince < 1000))
+                        s_menuNew = true;
                     if (wait != s_menuWaitFont) { s_menuWaitFont = wait; s_menuDirty = true; }
                     static bool s_hadFont = false;
                     const bool font = UI::Theme::UsingGameFont();
@@ -225,6 +358,9 @@ namespace OneScreen
                         s_menuCursor = cursor;
                         s_menuDirty = true;
                     }
+                    // Not without the save's name (at most a second): without the card the entries stood higher, and the
+                    // first of them looked chosen while the game's cursor was on Continue.
+                    s_menuOpens = now.player.empty() && NowMs() - s_menuSince < 1000;
                     s_lock.Unlock();
                 }
                 s_show = have;
@@ -245,7 +381,7 @@ namespace OneScreen
             }
             else if (!want)
                 s_active = s_leaving = false;
-            if (s_active && !s_leaving && (pressed & (Key::Start | Key::A)))
+            if (s_active && !s_leaving && !s_holding && !s_holdWant && (pressed & (Key::Start | Key::A)))
             {
                 s_leaving = true;
                 s_leftAt = s_lastPush = NowMs();
@@ -267,7 +403,7 @@ namespace OneScreen
         // The opening movie's game logo (a new game, after the name entry): the Stars Deluxe
         // logo card in its place (owner's decision, 28 Nov).
         const bool card = !s_active && scene == "main:0064787C" && IntroLogoShown();
-        s_show = s_active || card;
+        s_show = s_active || card || s_holding;
         s_showCard = card;
         s_showLeaving = s_leaving && !card;
         s_showMenu = false;
@@ -400,13 +536,14 @@ namespace OneScreen
 
 
     bool TitleScreenShown(void) { return s_show; }
+    bool TitleScreenWaits(void) { return s_active && !s_leaving && !s_quick; }
 
     std::string TitleScreenDebug(void)
     {
         TitleMenu m;
         const bool have = TitleMenuText(m);
-        return Utils::Format("title: show %d menu %d leaving %d | have %d player '%s' place '%s' dex '%s' time '%s:%s' rows '%s' '%s' '%s' cursorY %.1f fresh %d -> %d | draws %lu records %lu dirty %d",
-                             (int)s_show, (int)s_showMenu, (int)s_showLeaving, (int)have, m.player.c_str(), m.place.c_str(),
+        return Utils::Format("title: active %d held %d show %d menu %d leaving %d | have %d player '%s' place '%s' dex '%s' time '%s:%s' rows '%s' '%s' '%s' cursorY %.1f fresh %d -> %d | draws %lu records %lu dirty %d",
+                             (int)s_active, (int)s_holding, (int)s_show, (int)s_showMenu, (int)s_showLeaving, (int)have, m.player.c_str(), m.place.c_str(),
                              m.dex.c_str(), m.hours.c_str(), m.minutes.c_str(), m.rows[0].c_str(), m.rows[1].c_str(),
                              m.rows[2].c_str(), m.cursorY, (int)m.cursorFresh, s_menuCursor,
                              (unsigned long)s_menuDraws, (unsigned long)s_menuRecords, (int)s_menuDirty);
@@ -422,10 +559,12 @@ namespace OneScreen
             s_menuLayer.Hide();
             return false;
         }
-        static bool drawnLeaving = false, drawnMenu = false;
+        static bool drawnLeaving = false, drawnMenu = false, drawnSetup = false;
         const UI::Surface fb = SurfaceFromScreen(screen);
         static bool drawnCard = false;
-        bool fresh = drawnLeaving != s_showLeaving || drawnMenu != s_showMenu || drawnCard != s_showCard;
+        const bool setup = s_holding;                   // the first-time setup stands in front (the apps hide their version number)
+        const bool sky = s_showMenu || setup;           // the small logo, and room under it
+        bool fresh = drawnLeaving != s_showLeaving || drawnMenu != sky || drawnCard != s_showCard || drawnSetup != setup;
         if (!s_layer.Matches(fb))
         {
             s_layer.Setup(fb, Area, 0, nullptr, 0);
@@ -436,22 +575,33 @@ namespace OneScreen
             UI::Canvas canvas = s_layer.Begin();
             if (canvas.Recording())
                 canvas.ArtScene(Area, UI::Record::ArtTitle,
-                                (s_showLeaving ? UI::Record::ArtLeaving : 0) | (s_showMenu ? UI::Record::ArtMenu : 0)
-                                    | (s_showCard ? UI::Record::ArtCard : 0));
+                                (s_showLeaving ? (u32)UI::Record::ArtLeaving : 0u) | (sky ? (u32)UI::Record::ArtMenu : 0u)
+                                    | (s_showCard ? (u32)UI::Record::ArtCard : 0u) | (setup ? (u32)UI::Record::ArtSetup : 0u));
             drawnLeaving = s_showLeaving;
             drawnCard = s_showCard;
-            drawnMenu = s_showMenu;
+            drawnMenu = sky;
+            drawnSetup = setup;
         }
         s_layer.Present(fb);
-        if (!s_showMenu || s_menuWaitFont)
+        const bool styled = MenuStyled();
+        if (!s_showMenu || s_menuWaitFont || (styled && s_menuOpens))
             s_menuLayer.Hide();
         else if (!s_lock.TryLock())
         {
             bool menuFresh = s_menuDirty;
-            if (!s_menuLayer.Matches(fb))
+            static bool drawnStyled = false;
+            if (!s_menuLayer.Matches(fb) || drawnStyled != styled)
             {
-                s_menuLayer.Setup(fb, MenuArea, 0, nullptr, 0);
+                s_menuLayer.Setup(fb, styled ? Screens::TitleMenuBox() : MenuArea, 0, nullptr, 0);
                 menuFresh = true;
+            }
+            drawnStyled = styled;
+            Screens::TitleView view;
+            Screens::TitleClock clock;
+            if (styled)
+            {
+                view = StyledView(s_menu, s_menuCursor);
+                clock = StyledClock(view, menuFresh);
             }
             if (menuFresh)
             {
@@ -459,7 +609,16 @@ namespace OneScreen
                 s_menuDraws++;
                 if (canvas.Recording())
                 {
-                    DrawMenu(canvas);
+                    if (styled)
+                    {
+                        std::vector<UI::Theme::PromptHit> hits;
+                        UI::Theme::CapturePrompts(&hits);
+                        Screens::DrawTitleMenu(canvas, view, MenuHoney(), clock);
+                        UI::Theme::CapturePrompts(nullptr);
+                        s_menuPrompts.swap(hits);
+                    }
+                    else
+                        DrawMenu(canvas);
                     s_menuRecords++;
                 }
                 s_menuDirty = false;

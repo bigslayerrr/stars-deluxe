@@ -1,9 +1,11 @@
 #include "Screens/PartyMenu.hpp"
+#include "Screens/ListDrag.hpp"
 #include "UI/IconService.hpp"
 
 #include <cstdio>
 
 #include "Lang.hpp"
+#include "Screens/PartyParts.hpp"
 #include "UI/GameAssets.hpp"
 #include "UI/Layout.hpp"
 #include "UI/Theme.hpp"
@@ -31,8 +33,9 @@ namespace OneScreen
         return status < 6 ? names[status] : "?";
     }
 
-    static u32 s_marksStatus = 0xFF, s_marksPokerus = 0xFF;
-    void SetMarksTest(u32 status, u32 pokerus) { s_marksStatus = status; s_marksPokerus = pokerus; }
+    static u32 s_marksStatus = 0xFF, s_marksPokerus = 0xFF, s_marksFlags = 0;
+    void SetMarksTest(u32 status, u32 pokerus, u32 flags) { s_marksStatus = status; s_marksPokerus = pokerus; s_marksFlags = flags; }
+    u32 MarksTestFlags(void) { return s_marksFlags; }
     void ApplyMarksTest(u32 &status, u8 &pokerus)
     {
         if (s_marksStatus != 0xFF) status = s_marksStatus;
@@ -201,9 +204,32 @@ namespace OneScreen
         return Press(PartyKey::A, in);
     }
 
+    PartyCommand PartyMenuState::TapItem(int index, const PartyMenuInput &in)
+    {
+        if (m_page != PartyPage::Items || in.items == nullptr || index < 0 || index >= (int)in.items->size())
+            return PartyCommand();
+        const bool there = index == m_item && !m_dragged;
+        m_item = index;
+        m_dragged = false;
+        return there ? Press(PartyKey::A, in) : PartyCommand();
+    }
+
+    bool PartyMenuState::DragItems(int by, const PartyMenuInput &in, int rows, int before)
+    {
+        const int n = m_page == PartyPage::Items && in.items != nullptr ? (int)in.items->size() : 0;
+        if (n <= rows) return false;
+        const int first = std::max(0, std::min(m_item - before, n - rows)), to = std::max(0, std::min(first + by, n - rows));
+        if (to == first) return false;
+        m_item = DragCursor(m_item, to, n, rows, before);
+        m_dragged = true;
+        return true;
+    }
+
     PartyCommand PartyMenuState::Press(u32 keys, const PartyMenuInput &in)
     {
         PartyCommand cmd;
+        const bool dragged = m_dragged;     // a drag moved the pick: the first A only confirms it, as a tap on its row does
+        m_dragged = false;
         const int count = in.count;
         if (count <= 0)
             return cmd;
@@ -307,7 +333,7 @@ namespace OneScreen
             }
             else if (keys & PartyKey::B)
                 m_page = PartyPage::Menu;
-            else if ((keys & PartyKey::A) && n > 0)
+            else if ((keys & PartyKey::A) && n > 0 && !dragged)
             {
                 if (m_item >= n)
                     m_item = n - 1;
@@ -440,11 +466,12 @@ namespace OneScreen
         s.push_back(StepWait(12));
         // "Where do you want to move it to?": a tap swaps at once.
         s.push_back(StepTap(Slot(to)));
-        s.push_back(StepWait(45));
-        // Back to "Which Pokémon...?"; B leaves move mode. No retry: a B
-        // too many would close the Party screen.
+        s.push_back(StepWait(20));      // was 45 (1.5 s at 30 fps); a B the swap's animation drops is pressed again below
+        // Back to "Which Pokémon...?"; B leaves move mode. Pressed again only if the list didn't come back (the text box
+        // shows move mode, 22cc9ed2), as party-take does: one B too many would close the Party screen.
+        const s8 press = (s8)s.size();
         s.push_back(StepPress(ActionKeyB));
-        s.push_back(StepWaitFor(PartyList(), 90));
+        s.push_back(StepWaitFor(PartyList(), 60).Retry(press, 1));
     }
 
     void MakePartyRestoreAction(PartyAction &out, int pos, PartyPocket pocket)
@@ -728,6 +755,29 @@ namespace OneScreen
         return status == FaintedStatus ? "FNT" : PartyStatusName(status);
     }
 
+    // "Lv.46", "Nv.46": without the space, there is little room.
+    static std::string LevelText(int level)
+    {
+        std::string s = Lang::Fill(TR("mon.level", "Lv. {level}", "Level on plates and cards; {level} a number. Max 8"), { { "level", std::to_string(level) } });
+        const size_t space = s.find(' ');
+        if (space != std::string::npos) s.erase(space, 1);
+        return s;
+    }
+    static std::string HaWord(void) { return TR("mon.ha", "HA", "Pill beside a hidden ability, abbreviated. Max 3"); }
+    // The stats, short, in the game's order.
+    static std::string StatWord(int i)
+    {
+        switch (i)
+        {
+        case 0:  return TR("mon.hp", "HP", "HP label, as the game abbreviates it. Max 3");
+        case 1:  return TR("mon.short.atk", "Atk", "Stat on the hexagon/tile, abbreviated. Max 4");
+        case 2:  return TR("mon.short.def", "Def", "Stat on the hexagon/tile, abbreviated. Max 4");
+        case 3:  return TR("mon.short.spa", "SpA", "Stat on the hexagon/tile, abbreviated. Max 4");
+        case 4:  return TR("mon.short.spd", "SpD", "Stat on the hexagon/tile, abbreviated. Max 4");
+        default: return TR("mon.short.spe", "Spe", "Stat on the hexagon/tile, abbreviated. Max 4");
+        }
+    }
+
     // A status badge ending at `right`; returns its left edge.
     // Its status pill (the game's colour, letters inside, 13 tall, centred on `midY`) and the
     // Pokérus mark, left to right from `x`; returns where the next thing starts (x if none).
@@ -787,14 +837,14 @@ namespace OneScreen
 
         if (!mon.valid || mon.egg)
         {
-            Theme::DrawText(canvas, mon.valid ? std::string("Egg") : std::string("?"),
+            Theme::DrawText(canvas, mon.valid ? std::string(TR("mon.egg", "Egg", "Name shown for an Egg. Max 10")) : std::string("?"),
                             UI::Rect{ inner.x, inner.y, inner.w, line }, text);
             return;
         }
 
         // Line 1: name and gender (as the game: the gender sign at the
         // right end).
-        const int haW = mon.hiddenAbility ? Theme::MeasureText("HA", Theme::TextSize::Small) + 6 : 0;
+        const int haW = mon.hiddenAbility ? Theme::MeasureText(HaWord(), Theme::TextSize::Small) + 6 : 0;
         const int nameRoom = inner.w - 16 - (mon.shiny ? 14 : 0) - (haW ? haW + 4 : 0);
         const int nameW = Theme::DrawText(canvas, mon.name, UI::Rect{ inner.x, inner.y, nameRoom, line }, text);
         if (mon.shiny)
@@ -803,14 +853,14 @@ namespace OneScreen
         {
             const UI::Rect pill = { inner.Right() - 20 - haW, inner.y + 3, haW, line - 6 };
             canvas.FillRoundRect(pill, 3, Theme::AccentText);
-            Theme::DrawPillText(canvas, "HA", pill, Style(Theme::TextSize::Small, Theme::WindowLine, UI::Align::Center));
+            Theme::DrawPillText(canvas, HaWord(), pill, Style(Theme::TextSize::Small, Theme::WindowLine, UI::Align::Center));
         }
         if (mon.gender < 2)
             Theme::DrawGender(canvas, inner.Right() - 12, inner.y + (line - 12) / 2, mon.gender == 1);
 
         // Line 2: Lv. (and status), the HP bar.
         const int y2 = inner.y + line;
-        const std::string lv = Format("Lv.%d", mon.level);
+        const std::string lv = LevelText(mon.level);
         int x2 = inner.x + Theme::DrawText(canvas, lv, UI::Rect{ inner.x, y2, inner.w / 2, smallLine }, small) + 6;
         x2 = DrawStatus(canvas, mon, x2, y2 + smallLine / 2);
         Theme::DrawHpBar(canvas, UI::Rect{ x2, y2 + (smallLine - Theme::GaugeHeight - 3) / 2, inner.Right() - x2,
@@ -821,9 +871,9 @@ namespace OneScreen
         const std::string hp = Format("%d/%d", mon.hp, mon.maxHp);
         const int hpW = Theme::MeasureText(hp, Theme::TextSize::Small);
         Theme::DrawText(canvas, hp, UI::Rect{ inner.Right() - hpW, y3, hpW, smallLine }, small);
-        Theme::DrawText(canvas, mon.item.empty() ? std::string("No item") : mon.item,
-                        UI::Rect{ inner.x, y3, inner.w - hpW - 6, smallLine },
-                        Style(Theme::TextSize::Small, mon.item.empty() ? DimText : Theme::ListText));
+        const std::string item = mon.item.empty() ? std::string(TR("mon.no_item", "No item", "Value when nothing is held. Max 16")) : mon.item;
+        Theme::DrawText(canvas, item, UI::Rect{ inner.x, y3, inner.w - hpW - 6, smallLine },
+                        Theme::Fitted(Style(Theme::TextSize::Small, mon.item.empty() ? DimText : Theme::ListText), item, inner.w - hpW - 6));
     }
 
     // The game's question window: white text on the dark window, up to two
@@ -839,14 +889,15 @@ namespace OneScreen
                           && (nl == std::string::npos || Theme::MeasureText(text.substr(nl + 1), Theme::TextSize::Body) <= room);
         const Theme::TextSize size = fits ? Theme::TextSize::Body : Theme::TextSize::Small;
         const Theme::TextStyle white = Style(size, Theme::WindowText);
+        const auto fitted = [&](const std::string &part) { return Theme::Fitted(white, part, room); };
         const int line = Theme::LineHeight(size);
         const int lines = nl == std::string::npos ? 1 : 2;
         int y = r.y + (r.h - lines * line) / 2;
         Theme::DrawText(canvas, text.substr(0, nl), UI::Rect{ r.x + Theme::WindowPad + 2, y, r.w - 2 * Theme::WindowPad - 4, line },
-                        white);
+                        fitted(text.substr(0, nl)));
         if (lines == 2)
             Theme::DrawText(canvas, text.substr(nl + 1),
-                            UI::Rect{ r.x + Theme::WindowPad + 2, y + line, r.w - 2 * Theme::WindowPad - 4, line }, white);
+                            UI::Rect{ r.x + Theme::WindowPad + 2, y + line, r.w - 2 * Theme::WindowPad - 4, line }, fitted(text.substr(nl + 1)));
     }
 
     // Option pills stacked from `top`, the cursor on `cursor`.
@@ -857,6 +908,16 @@ namespace OneScreen
             return -1;
         return (y - s_optY) / Theme::RowPitch;
     }
+
+    static int s_itemX = 0, s_itemY = 0, s_itemW = 0;       // where the item list was drawn last
+    int PartyItemAt(const PartyView &view, int x, int y)
+    {
+        if (view.page != PartyPage::Items || !view.busy.empty() || x < s_itemX || x >= s_itemX + s_itemW || y < s_itemY) return -1;
+        const int n = (int)view.items.size(), row = (y - s_itemY) / Theme::RowPitch;
+        const int at = std::max(0, std::min(view.itemCursor - PartyItemsBefore, n - PartyItemRows)) + row;
+        return row < PartyItemRows && at < n ? at : -1;
+    }
+    float PartyItemPitch(void) { return (float)Theme::RowPitch; }
 
     static void DrawOptions(UI::Canvas &canvas, int x, int top, int w, const std::vector<std::string> &labels, int cursor)
     {
@@ -901,7 +962,7 @@ namespace OneScreen
     }
 
     // The footer's words in the player's language (they showed in English in a Spanish game,
-    // tester test.6). Anything else (a choice the game named) is shown as given.
+    // tester). Anything else (a choice the game named) is shown as given.
     static std::string PromptLabel(const std::string &en)
     {
         if (en == "Choose")    return TR("prompt.choose", "Choose", "Button hint beside A: choose this. Max 10");
@@ -920,6 +981,47 @@ namespace OneScreen
         if (en == "Details")   return TR("prompt.details", "Details", "Button hint beside X in a summary: show the details. Max 10");
         if (en == "Judge")     return TR("prompt.judge", "Judge", "Button hint beside X in a summary: the Judge's stat ratings. Max 10");
         return en;
+    }
+
+    std::string PartyWord(const std::string &en)
+    {
+        if (en == "Yes") return TR("prompt.yes", "Yes", "Answer Yes. Max 10");
+        if (en == "No")  return TR("prompt.no", "No", "Answer No. Max 10");
+        if (en == "OK")  return TR("prompt.ok", "OK", "Button hint beside A: go on. Max 10");
+        if (en == "Next") return TR("prompt.next", "Next", "Button hint beside A: the next page. Max 10");
+        return PromptLabel(en);
+    }
+    std::string PartyMenuWord(PartyMenuItem item)
+    {
+        switch (item)
+        {
+        case PartyMenuItem::Summary:  return TR("prompt.summary", "Summary", "Button hint beside Y (or a menu entry): open the Pok\xC3\xA9mon's Summary. Max 10");
+        case PartyMenuItem::UseItem:  return TR("party.menu.use", "Use item", "Party menu entry: use an item on this Pok\xC3\xA9mon. Max 18");
+        case PartyMenuItem::GiveItem: return TR("party.menu.give", "Give item", "Party menu entry: give this Pok\xC3\xA9mon an item to hold. Max 18");
+        case PartyMenuItem::TakeItem: return TR("party.menu.take", "Take item", "Party menu entry: take the held item back. Max 18");
+        case PartyMenuItem::Move:     return PartyWord("Move");
+        default:                      return PartyWord("Cancel");
+        }
+    }
+
+    std::string PartyPocketWord(PartyPocket pocket)
+    {
+        switch (pocket)
+        {
+        case PartyPocket::Medicine: return TR("bag.pocket.medicine", "Medicine", "HD Bag pocket name, in its header pill. Max 14");
+        case PartyPocket::Items:    return TR("bag.pocket.items", "Items", "HD Bag pocket name, in its header pill. Max 14");
+        case PartyPocket::TMs:      return TR("bag.pocket.tms", "TMs", "HD Bag pocket name, in its header pill. Max 14");
+        default:                    return TR("bag.pocket.berries", "Berries", "HD Bag pocket name, in its header pill. Max 14");
+        }
+    }
+
+    // Also the summary's and the styled cards' (PartyParts.hpp).
+    std::string PartyParts::HatchText(u8 cycles)
+    {
+        if (cycles > 40) return TR("party.hatch.long", "It will take a long time to hatch.", "Party card of an Egg. Max 60");
+        if (cycles > 10) return TR("party.hatch.far", "It doesn't seem close to hatching yet.", "Party card of an Egg. Max 60");
+        if (cycles > 5)  return TR("party.hatch.near", "It moves now and then. Hatching soon!", "Party card of an Egg. Max 60");
+        return TR("party.hatch.now", "It's about to hatch!", "Party card of an Egg. Max 60");
     }
 
     // The prompts fit the footer: a tighter gap, then smaller words, then the middle prompts
@@ -966,7 +1068,7 @@ namespace OneScreen
         Theme::DrawText(canvas, text, UI::Inset(r, Theme::WindowPad + 2, 0, Theme::WindowPad, 0), st);
     }
 
-    static const int ItemRowsShown = 5;
+    static const int ItemRowsShown = PartyItemRows;
 
     // Stars Deluxe dock: one Pokemon per compact row (icon, name, level, HP).
     static void DrawDockRow(UI::Canvas &canvas, const PartyMonView &mon, const UI::Rect &r, bool source)
@@ -985,11 +1087,11 @@ namespace OneScreen
             canvas.FillRoundRect(UI::Rect{ r.x + 4, r.y + 4, 5, 5 }, 2, Theme::SunGold);
         if (!mon.valid || mon.egg)
         {
-            Theme::DrawText(canvas, mon.valid ? std::string("Egg") : std::string("?"), UI::Rect{ x, r.y + 7, right - x, 16 },
+            Theme::DrawText(canvas, mon.valid ? std::string(TR("mon.egg", "Egg", "Name shown for an Egg. Max 10")) : std::string("?"), UI::Rect{ x, r.y + 7, right - x, 16 },
                             Style(Theme::TextSize::Small, Theme::WindowText));
             return;
         }
-        const std::string lv = Format("Lv.%d", mon.level);
+        const std::string lv = LevelText(mon.level);
         const int lvW = Theme::MeasureText(lv, Theme::TextSize::Small);
         Theme::DrawText(canvas, lv, UI::Rect{ right - lvW, r.y + 1, lvW, 15 }, Style(Theme::TextSize::Small, Rgb(0xB8, 0xC4, 0xD6)));
         const int nameW = Theme::DrawText(canvas, mon.name, UI::Rect{ x, r.y + 1, right - lvW - 18 - x, 15 },
@@ -1024,12 +1126,12 @@ namespace OneScreen
         const int tx = x + 40;
         if (!mon.valid || mon.egg)
         {
-            Theme::DrawText(canvas, mon.valid ? std::string("Egg") : std::string("?"), UI::Rect{ tx, c.y + 13, right - tx, 16 },
+            Theme::DrawText(canvas, mon.valid ? std::string(TR("mon.egg", "Egg", "Name shown for an Egg. Max 10")) : std::string("?"), UI::Rect{ tx, c.y + 13, right - tx, 16 },
                             Style(Theme::TextSize::Body, Theme::WindowText));
             return;
         }
         // Name row: name, gender, gold level chip at the right.
-        const std::string lv = Format("Lv.%d", mon.level);
+        const std::string lv = LevelText(mon.level);
         const int lvW = Theme::MeasureText(lv, Theme::TextSize::Small) + 10;
         const UI::Rect chip = { right - lvW, c.y + 8, lvW, 14 };
         canvas.FillRoundRect(chip, 7, Theme::SunGold);
@@ -1053,14 +1155,14 @@ namespace OneScreen
         int y = c.y + 40;
         const std::string hp = Format("%d/%d", mon.hp, mon.maxHp);
         const int hpW = Theme::MeasureText(hp, Theme::TextSize::Small);
-        Theme::DrawText(canvas, "HP", UI::Rect{ x, y, 18, 15 }, Style(Theme::TextSize::Small, Theme::Accent(canvas)));
+        Theme::DrawText(canvas, StatWord(0), UI::Rect{ x, y, 18, 15 }, Theme::Fitted(Style(Theme::TextSize::Small, Theme::Accent(canvas)), StatWord(0), 18));
         const int barX = DrawStatus(canvas, mon, x + 20, y + 8);
         Theme::DrawHpBar(canvas, UI::Rect{ barX, y + 5, right - hpW - 8 - barX, 6 }, mon.hp, mon.maxHp);
         Theme::DrawText(canvas, hp, UI::Rect{ right - hpW, y, hpW, 15 }, Style(Theme::TextSize::Small, Theme::WindowText));
         // Held item.
         y += 18;
         canvas.FillRoundRect(UI::Rect{ x + 1, y + 5, 6, 6 }, 3, mon.itemId != 0 ? Theme::SunGold : Rgb(0x5A, 0x68, 0x80));
-        Theme::DrawText(canvas, mon.itemId != 0 ? mon.item : std::string("No item"), UI::Rect{ x + 12, y, right - x - 12, 15 },
+        Theme::DrawText(canvas, mon.itemId != 0 ? mon.item : std::string(TR("mon.no_item", "No item", "Value when nothing is held. Max 16")), UI::Rect{ x + 12, y, right - x - 12, 15 },
                         Style(Theme::TextSize::Small, mon.itemId != 0 ? Theme::WindowText : Rgb(0x9A, 0xA6, 0xB8)));
         y += 20;
         canvas.FillRect(UI::Rect{ x, y, right - x, 1 }, Theme::SurfaceEdge);
@@ -1146,8 +1248,8 @@ namespace OneScreen
             Theme::DrawHighlightFrame(canvas, UI::Inset(PartyCardRect(view.cursor), -2), dock ? 11 : Theme::RowRadius + 2);
         }
         if (view.mons.empty())
-            Theme::DrawText(canvas, "Reading the party...", PartyCardRect(0),
-                            Style(Theme::TextSize::Body, Theme::ListText, UI::Align::Center));
+            Theme::DrawText(canvas, TR("party.reading", "Reading the party...", "Party screen, for a moment while it opens. Max 28"), PartyCardRect(0),
+                            Theme::Fitted(Style(Theme::TextSize::Body, Theme::ListText, UI::Align::Center), TR("party.reading", "Reading the party...", "Party screen, for a moment while it opens. Max 28"), PartyCardRect(0).w));
         if (dock && (popup || !view.busy.empty()))
             canvas.FillRoundRect(UI::Inset(PartyDock, 2), PartyRadius - 2, Rgb(0x05, 0x0C, 0x18, 0x90));
         else if (popup || !view.busy.empty())
@@ -1167,7 +1269,7 @@ namespace OneScreen
             const UI::Rect q = { qx, question.y, qw, 44 };
             std::vector<std::string> labels;
             for (PartyMenuItem item : PartyMenuEntries(holding, (int)view.mons.size(), egg))
-                labels.push_back(PartyMenuLabel(item));
+                labels.push_back(PartyMenuWord(item));
             const int w = 160;
             if (Theme::Modern(canvas))
             {
@@ -1190,17 +1292,18 @@ namespace OneScreen
             }
             else
             {
-                DrawQuestion(canvas, q, "What would you like to do\nwith " + name + "?");
+                DrawQuestion(canvas, q, Lang::Fill(TR("party.ask.what", "What would you like to do\nwith {name}?", "Party question over the menu, two lines (keep the line break); {name} a Pokémon. Max 34 per line"), { { "name", name } }));
                 DrawOptions(canvas, PartyArea.Right() - Pad - w, q.Bottom() + 4, w, labels, view.menuCursor);
             }
         }
         else if (view.page == PartyPage::Items)
         {
             if (dock) Theme::DrawSurface(canvas, PartyDockLayer, PartyRadius);
-            DrawQuestion(canvas, question, std::string(view.giving ? "Give " : "Use ") + "an item " +
-                                           (view.giving ? "to " : "on ") + name + "\n< " +
-                                           PartyPocketName(view.pocket) + " >");
-            int first = view.itemCursor - ItemRowsShown / 2;
+            DrawQuestion(canvas, question,
+                         Lang::Fill(view.giving ? TR("party.ask.give", "Give an item to {name}", "Heading over the item list; {name} a Pokémon. Max 36")
+                                                : TR("party.ask.use", "Use an item on {name}", "Heading over the item list; {name} a Pokémon. Max 36"), { { "name", name } })
+                         + "\n< " + PartyPocketWord(view.pocket) + " >");
+            int first = view.itemCursor - PartyItemsBefore;
             if (first > (int)view.items.size() - ItemRowsShown)
                 first = (int)view.items.size() - ItemRowsShown;
             if (first < 0)
@@ -1209,8 +1312,9 @@ namespace OneScreen
             // they left the left part of the panel empty.
             const int w = PartyArea.w - 2 * Pad - 16, x = PartyArea.Right() - Pad - w;
             int y = question.Bottom() + 4;
+            s_itemX = x; s_itemY = y; s_itemW = w;
             if (view.items.empty())
-                Theme::DrawRow(canvas, UI::Rect{ x, y, w, Theme::RowHeight }, Theme::RowKind::List, "(nothing here)", false);
+                Theme::DrawRow(canvas, UI::Rect{ x, y, w, Theme::RowHeight }, Theme::RowKind::List, TR("party.none", "(nothing here)", "Party's item list: the pocket is empty. Max 24"), false);
             for (int i = first; i < (int)view.items.size() && i < first + ItemRowsShown; i++, y += Theme::RowPitch)
             {
                 const UI::Rect row = { x, y, w, Theme::RowHeight };
@@ -1248,14 +1352,14 @@ namespace OneScreen
                         DrawMoveRow(canvas, row, c.move, c.label, c.pp, ups, i == view.askCursor);
                     }
                     else
-                        Theme::DrawRow(canvas, row, Theme::RowKind::Option, c.label, i == view.askCursor);
+                        Theme::DrawRow(canvas, row, Theme::RowKind::Option, PartyWord(c.label), i == view.askCursor);
                 }
             }
             else
             {
                 std::vector<std::string> labels;
                 for (const PartyChoice &c : view.ask.choices)
-                    labels.push_back(c.label);
+                    labels.push_back(PartyWord(c.label));
                 const int w = 160;
                 DrawOptions(canvas, PartyArea.Right() - Pad - w, q.Bottom() + 8, w, labels, view.askCursor);
                 for (int i = 0; i < (int)labels.size(); i++)
@@ -1279,7 +1383,7 @@ namespace OneScreen
                     DrawPrompts(canvas, { { Theme::Button::A, "Send out" } });
                 else if (view.battlePrompts == 1)
                     DrawPrompts(canvas, { { Theme::Button::A, "Switch" }, { Theme::Button::B, "Back" } });
-                else if (view.mons.size() < 2)      // one Pokemon: nothing to move it past (a bare Y, test.6)
+                else if (view.mons.size() < 2)      // one Pokemon: nothing to move it past (a bare Y)
                     DrawPrompts(canvas, { { Theme::Button::A, "Choose" }, { Theme::Button::B, "Close" } });
                 else
                     DrawPrompts(canvas, { { Theme::Button::A, "Choose" }, { Theme::Button::Y, "Move" }, { Theme::Button::B, "Close" } });
@@ -1299,7 +1403,7 @@ namespace OneScreen
             case PartyPage::Ask:
                 // The move list reaches the bottom (and B isn't an answer there).
                 if (!view.ask.moves && !view.ask.choices.empty())
-                    DrawPrompts(canvas, { { Theme::Button::A, "Choose" }, { Theme::Button::B, view.ask.choices.back().label } });
+                    DrawPrompts(canvas, { { Theme::Button::A, "Choose" }, { Theme::Button::B, PartyWord(view.ask.choices.back().label) } });
                 break;
             }
     }
@@ -1312,38 +1416,40 @@ namespace OneScreen
         canvas.FillRoundRect(r, 4, RowLow(canvas));
         canvas.FillRoundRect(UI::Rect{ r.x, r.y, r.w, r.h / 2 }, 4, RowHigh(canvas));
         canvas.FillRoundRect(UI::Rect{ r.x, r.y, labelW, r.h }, 4, RowLabel(canvas));
-        Theme::DrawText(canvas, label, UI::Rect{ r.x + 6, r.y, labelW - 8, r.h }, Style(Theme::TextSize::Small, Theme::WindowText));
+        Theme::DrawText(canvas, label, UI::Rect{ r.x + 6, r.y, labelW - 8, r.h },
+                        Theme::Fitted(Style(Theme::TextSize::Small, Theme::WindowText), label, labelW - 8));
         const Theme::TextSize size = Theme::MeasureText(value, Theme::TextSize::Body) <= r.w - labelW - 10
                                      ? Theme::TextSize::Body : Theme::TextSize::Small;
-        Theme::DrawText(canvas, value, UI::Rect{ r.x + labelW + 6, r.y, r.w - labelW - 10, r.h }, Style(size, valueColor));
+        Theme::DrawText(canvas, value, UI::Rect{ r.x + labelW + 6, r.y, r.w - labelW - 10, r.h },
+                        Theme::Fitted(Style(size, valueColor), value, r.w - labelW - 10));
     }
 
     const char *JudgeWord(u8 iv, bool hyperTrained)
     {
-        if (hyperTrained) return "Hyper trained";
-        if (iv == 31) return "Best";
-        if (iv == 30) return "Fantastic";
-        if (iv >= 26) return "Very good";
-        if (iv >= 16) return "Pretty good";
-        if (iv >= 1) return "Decent";
-        return "No good";
+        if (hyperTrained) return TR("judge.hyper", "Hyper trained", "Summary, beside an IV: the stat was raised by Hyper Training. Max 20");
+        if (iv == 31) return TR("judge.best", "Best", "Summary, how good an IV is: 31. Max 18");
+        if (iv == 30) return TR("judge.fantastic", "Fantastic", "Summary, how good an IV is: 30. Max 18");
+        if (iv >= 26) return TR("judge.very_good", "Very good", "Summary, how good an IV is: 26-29. Max 18");
+        if (iv >= 16) return TR("judge.pretty_good", "Pretty good", "Summary, how good an IV is: 16-25. Max 18");
+        if (iv >= 1) return TR("judge.decent", "Decent", "Summary, how good an IV is: 1-15. Max 18");
+        return TR("judge.no_good", "No good", "Summary, how good an IV is: 0. Max 18");
     }
 
     static u16 s_summaryGroup = 200;     // first group id of the summary page being drawn
 
     static void DrawJudge(UI::Canvas &canvas, const PartyMonView &mon, int x, int y, int w)
     {
-        static const char *const stats[6] = { "HP", "Atk", "Def", "SpA", "SpD", "Spe" };
         const int labelW = Theme::MeasureText("SpA", Theme::TextSize::Small) + 12;
         const int evW = Theme::MeasureText("252", Theme::TextSize::Small) + 8;
         const int barW = 46, gap = 6;
         const int barX = x + w - barW - gap;
         const int evX = barX - gap - evW;
         const int ivX = x + labelW + gap;
-        Theme::DrawText(canvas, "Judge / IV", UI::Rect{ ivX, y, evX - ivX, 18 },
-                        Style(Theme::TextSize::Small, Theme::WindowText));
-        Theme::DrawText(canvas, "EV / 252", UI::Rect{ evX, y, x + w - evX, 18 },
-                        Style(Theme::TextSize::Small, Theme::WindowText));
+        const Theme::TextStyle white = Style(Theme::TextSize::Small, Theme::WindowText);
+        const std::string judge = TR("summary.judge_iv", "Judge / IV", "Summary table heading over the ratings; IV is the stat's hidden value. Max 18");
+        const std::string ev = TR("mon.ev", "EV", "Column label: effort value. Max 4") + std::string(" / 252");
+        Theme::DrawText(canvas, judge, UI::Rect{ ivX, y, evX - ivX, 18 }, Theme::Fitted(white, judge, evX - ivX));
+        Theme::DrawText(canvas, ev, UI::Rect{ evX, y, x + w - evX, 18 }, Theme::Fitted(white, ev, x + w - evX));
         y += 18;
         int total = 0;
         for (int i = 0; i < 6; i++, y += 19)
@@ -1352,10 +1458,10 @@ namespace OneScreen
             canvas.Group((u16)(s_summaryGroup + 20 + i));   // the rows come in one after another
             canvas.FillRoundRect(r, 4, RowLow(canvas));
             canvas.FillRoundRect(UI::Rect{ x, y, labelW, r.h }, 4, RowLabel(canvas));
-            Theme::DrawText(canvas, stats[i], UI::Rect{ x + 5, y, labelW - 6, r.h },
-                            Style(Theme::TextSize::Small, Theme::WindowText));
-            Theme::DrawText(canvas, Format("%d ", mon.ivs[i]) + JudgeWord(mon.ivs[i], mon.hyperTrained[i]),
-                            UI::Rect{ ivX, y, evX - gap - ivX, r.h }, Style(Theme::TextSize::Small, ValueText(canvas)));
+            const std::string stat = StatWord(i), iv = Format("%d ", mon.ivs[i]) + JudgeWord(mon.ivs[i], mon.hyperTrained[i]);
+            Theme::DrawText(canvas, stat, UI::Rect{ x + 5, y, labelW - 6, r.h }, Theme::Fitted(white, stat, labelW - 6));
+            Theme::DrawText(canvas, iv, UI::Rect{ ivX, y, evX - gap - ivX, r.h },
+                            Theme::Fitted(Style(Theme::TextSize::Small, ValueText(canvas)), iv, evX - gap - ivX));
             Theme::DrawText(canvas, Format("%d", mon.evs[i]), UI::Rect{ evX, y, evW, r.h },
                             Style(Theme::TextSize::Small, ValueText(canvas), UI::Align::Right));
             // Gauge geometry is the theme's, with a fixed per-stat EV limit.
@@ -1376,7 +1482,7 @@ namespace OneScreen
             }
             total += mon.evs[i];
         }
-        Theme::DrawText(canvas, Format("EV total: %d / 510", total), UI::Rect{ x + 4, y, w - 8, 18 },
+        Theme::DrawText(canvas, Lang::Fill(TR("summary.ev_total", "EV total: {n} / 510", "Summary, under the table; {n} a number. Max 30"), { { "n", std::to_string(total) } }), UI::Rect{ x + 4, y, w - 8, 18 },
                         Style(Theme::TextSize::Small, Theme::WindowText));
     }
 
@@ -1415,7 +1521,7 @@ namespace OneScreen
         const int whereW = Theme::MeasureText(where, Theme::TextSize::Small);
         Theme::DrawText(canvas, where, UI::Rect{ hin.Right() - whereW, hin.y, whereW, hin.h }, whiteSmall);
         int hx = hin.x;
-        hx += Theme::DrawText(canvas, mon.valid ? (mon.egg ? std::string("Egg") : mon.name) : std::string("?"),
+        hx += Theme::DrawText(canvas, mon.valid ? (mon.egg ? std::string(TR("mon.egg", "Egg", "Name shown for an Egg. Max 10")) : mon.name) : std::string("?"),
                               UI::Rect{ hx, hin.y, mon.shiny && !mon.egg ? 136 : 150, hin.h }, white);
         if (mon.valid && !mon.egg && mon.shiny)
         {
@@ -1430,7 +1536,7 @@ namespace OneScreen
         if (mon.valid && !mon.egg)
         {
             hx += 8;
-            hx += Theme::DrawText(canvas, Format("Lv.%d", mon.level), UI::Rect{ hx, hin.y, 60, hin.h }, whiteSmall);
+            hx += Theme::DrawText(canvas, LevelText(mon.level), UI::Rect{ hx, hin.y, 60, hin.h }, whiteSmall);
             if (Theme::PokerusMarkWidth(mon.pokerus) != 0)
                 hx += 8 + Theme::DrawPokerusMark(canvas, mon.pokerus, hx + 8, hin.y + (hin.h - 13) / 2);
             if (mon.species != mon.name)
@@ -1442,12 +1548,9 @@ namespace OneScreen
         {
             // An egg has no stats to judge: how close it is to hatching (its cycles left), in our
             // own words, and no X Judge (the game has no judge for eggs either).
-            const char *const watch = mon.hatchCycles > 40 ? "It will take a long time to hatch."
-                                    : mon.hatchCycles > 10 ? "It doesn't seem close to hatching yet."
-                                    : mon.hatchCycles > 5  ? "It moves now and then. Hatching soon!"
-                                                           : "It's about to hatch!";
             canvas.Group((u16)(s_summaryGroup + 1));
-            DrawInfoRow(canvas, UI::Rect{ x, y, w, 24 }, "Hatch", watch, ValueText(canvas));
+            DrawInfoRow(canvas, UI::Rect{ x, y, w, 24 }, TR("summary.hatch", "Hatch", "Summary of an Egg: label of the line that says how close it is. Max 12"),
+                        PartyParts::HatchText(mon.hatchCycles), ValueText(canvas));
             canvas.Group(0);
             DrawPrompts(canvas, { { Theme::Button::Y, "Game page" }, { Theme::Button::B, "Back" } });
             return;
@@ -1472,7 +1575,7 @@ namespace OneScreen
             const UI::Rect r = { x, y, leftW, rowH };
             canvas.FillRoundRect(r, 4, RowLow(canvas));
             canvas.FillRoundRect(UI::Rect{ r.x, r.y, 62, r.h }, 4, RowLabel(canvas));
-            Theme::DrawText(canvas, "HP", UI::Rect{ r.x + 6, r.y, 30, r.h }, whiteSmall);
+            Theme::DrawText(canvas, StatWord(0), UI::Rect{ r.x + 6, r.y, 30, r.h }, whiteSmall);
             DrawStatus(canvas, mon, r.x + 66, r.y + r.h / 2);
             Theme::DrawText(canvas, Format("%d/%d", mon.hp, mon.maxHp), UI::Rect{ r.x + 66, r.y, r.w - 72, r.h },
                             Style(Theme::TextSize::Body, ValueText(canvas), UI::Align::Right));
@@ -1481,22 +1584,23 @@ namespace OneScreen
         y += rowH + Theme::GaugeHeight + 3 + 2 + gap;
         const std::string rows[3][2] =
         {
-            { "Item", mon.item.empty() ? std::string("None") : mon.item },
-            { "Ability", mon.ability.empty() ? std::string("-") : mon.ability },
-            { "Nature", mon.nature.empty() ? std::string("-") : mon.nature },
+            { TR("summary.item", "Item", "Summary row: the held item. Max 10"),
+              mon.item.empty() ? std::string(TR("summary.none", "None", "Summary, held item: nothing. Max 14")) : mon.item },
+            { TR("mon.ability", "Ability", "Info row label. Max 14"), mon.ability.empty() ? std::string("-") : mon.ability },
+            { TR("mon.nature", "Nature", "Info row label. Max 14"), mon.nature.empty() ? std::string("-") : mon.nature },
         };
         u16 rowGroup = (u16)(s_summaryGroup + 1);
         for (const auto &row : rows)
         {
             canvas.Group(rowGroup++);   // the rows come in one after another
-            const bool ha = mon.hiddenAbility && row[0] == "Ability";
-            const int pillW = ha ? Theme::MeasureText("HA", Theme::TextSize::Small) + 6 : 0;
+            const bool ha = mon.hiddenAbility && &row == &rows[1];
+            const int pillW = ha ? Theme::MeasureText(HaWord(), Theme::TextSize::Small) + 6 : 0;
             DrawInfoRow(canvas, UI::Rect{ x, y, leftW - (ha ? pillW + 2 : 0), rowH }, row[0], row[1], ValueText(canvas));
             if (ha)
             {
                 const int px = x + leftW - pillW;
                 canvas.FillRoundRect(UI::Rect{ px, y + 3, pillW, rowH - 6 }, 6, RowLabel(canvas));
-                Theme::DrawPillText(canvas, "HA", UI::Rect{ px, y + 3, pillW, rowH - 6 },
+                Theme::DrawPillText(canvas, HaWord(), UI::Rect{ px, y + 3, pillW, rowH - 6 },
                                 Style(Theme::TextSize::Small, Theme::WindowText, UI::Align::Center));
             }
             y += rowH + gap;
@@ -1573,9 +1677,19 @@ namespace OneScreen
                       + "/" + v.busy + "/" + v.note + "/" + v.ask.title + (v.ask.moves ? "m" : "")
                       + Format("/p%d", v.battlePrompts);
         for (const PartyMonView &m : v.mons)
+        {
             k += "#" + MonKey(m) + (m.iconReady ? "i" : "");
+            if (v.look != PartyLook::Current)
+                k += Format("^%d:%d", m.types[0], m.types[1]) + Format(":%d:%d", (int)m.expToNext, (int)(m.expFrac * 512.f));
+        }
+        if (v.look != PartyLook::Current)
+            k += Format("/l%d", (int)v.look) + Format("/c%d:%d", v.itemFacts.id, v.itemFacts.move) + (v.itemFacts.icon != nullptr ? "i/" : "/")
+                 + v.itemFacts.text;
         for (const PartyBagItem &i : v.items)
+        {
             k += Format("@%d:%d", i.id, i.count) + i.name;
+            if (i.move != 0) k += Format("m%d", i.move);
+        }
         for (const PartyChoice &c : v.ask.choices)
             k += Format("?%d:%d", c.move, c.pp) + c.label;
         return k;
@@ -1583,6 +1697,14 @@ namespace OneScreen
 
     std::string SummaryViewKey(const SummaryView &v)
     {
-        return Format("%d/%d", v.pos, v.count) + (v.hidden ? "h" : "s") + (v.judge ? "j" : "d") + MonKey(v.mon);
+        std::string k = Format("%d/%d", v.pos, v.count) + (v.hidden ? "h" : "s") + (v.judge ? "j" : "d") + MonKey(v.mon);
+        if (v.look == PartyLook::Current) return k;
+        k += Format("/l%d/p%d", (int)v.look, v.page) + Format("/c%d/n%d", v.moveCursor, v.dexNo) + (v.alolaNo ? "a" : "") + (v.hatched ? "e" : "") + (v.model ? "3" : "")
+           + Format("/%d/%d", v.natureUp, v.natureDown) + "/" + v.characteristic + Format("/m%d/x%d", v.metLevel, (int)v.exp)
+           + Format("/t%d:%d", v.mon.types[0], v.mon.types[1]) + Format("/%d:%d", (int)v.mon.expToNext, (int)(v.mon.expFrac * 1024.f))
+           + Format("/k%d", v.mon.pokerus) + "/" + v.trainer + "/" + v.trainerId + "/" + v.place + "/" + v.ball + "/" + v.abilityText;
+        for (int i = 0; i < 6; i++)
+            k += Format("|%d:%d", v.stats[i], v.base[i]) + Format(":%d:%d", v.markings[i], v.balls[i]);
+        return k;
     }
 }

@@ -1,4 +1,5 @@
 #include "PcAnywhere.hpp"
+#include "Follower.hpp"
 
 #include <CTRPluginFramework.hpp>
 
@@ -156,8 +157,16 @@ namespace OneScreen
 
     static u32 EventMainHook(u32 manager)
     {
+        // Start first: the follower's tick then sees the event and clears out of event heap 11
+        // before the event's first update (which runs in the original Main, below).
         if (s_state == StatePending)
             TryStart(manager);
+        FollowerGameTick(manager);   // once per game frame, on the main game thread
+        // Our model on its way out still holds its memory: a battle makes a heap of 2328 KB in the same pool at its first
+        // step, and the game stops for good when it isn't there. The event waits those few frames, the player with it
+        // (the "is there an event" checks read the manager). Its only caller ignores the result.
+        if (FollowerHoldEvents(manager))
+            return 0;
         return HookContext::GetCurrent().OriginalFunction<u32>(manager);
     }
 

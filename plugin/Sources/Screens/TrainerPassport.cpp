@@ -3,7 +3,12 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "Screens/PassportStyled.hpp"
+#include "Lang.hpp"
+#include "Settings.hpp"
+#include "UI/Design.hpp"
 #include "UI/Layout.hpp"
+#include "UI/Record.hpp"
 #include "UI/Theme.hpp"
 
 namespace OneScreen
@@ -15,18 +20,8 @@ namespace OneScreen
         return out;
     }
 
-    std::string FormatMoney(u32 money)
-    {
-        std::string digits = std::to_string(money);
-        std::string out;
-        for (size_t i = 0; i < digits.size(); i++)
-        {
-            if (i > 0 && (digits.size() - i) % 3 == 0)
-                out += ',';
-            out += digits[i];
-        }
-        return "$" + out;
-    }
+    // The game's font draws "$" as its money sign, in front.
+    std::string FormatMoney(u32 money) { return "$" + Lang::Thousands(money); }
 
     std::string FormatPlayTime(u32 hours, u32 minutes)
     {
@@ -75,10 +70,26 @@ namespace OneScreen
 
     // --- The screen ---
 
+    static bool Styled(void) { return GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices(); }
+
+    UI::Rect PassportScreen::Area(void) const { return Styled() ? Screens::PassportStyledArea : PassportArea; }
+
     u32 PassportScreen::CaptureKeys(void) const
     {
-        // A would open Portrait Photo; the native screen has no use for it.
-        return ScreenKey::A | ScreenKey::DPad | ScreenKey::CPad | ScreenKey::L | ScreenKey::R | ScreenKey::Start;
+        // A opens Portrait Photo. In Classic it stays with us: the corner window would cover the player there.
+        return (TakesPhoto() ? 0u : (u32)ScreenKey::A) | ScreenKey::DPad | ScreenKey::CPad | ScreenKey::L | ScreenKey::R | ScreenKey::Start;
+    }
+
+    static Screens::PassportClock ClockAt(u32 now, u32 opened, bool stamps, u32 stamped);
+
+    bool PassportScreen::TakesPhoto(void) const { return Styled() && m_canTake && m_shown.valid && m_data.found; }
+
+    void PassportScreen::SetClock(u32 ms)
+    {
+        m_now = ms;
+        const bool open = Styled() && m_photoThere && m_opened && Screens::PassportPhotoMayOpen(ClockAt(m_now, m_openedAt, false, 0));
+        if (open && !m_photo) m_photoAt = m_now;
+        m_photo = open;
     }
 
     void PassportScreen::Begin(std::vector<std::string> &log)
@@ -90,6 +101,9 @@ namespace OneScreen
         m_loggedEarned = false;
         m_turning = false;
         m_data = PassportData();
+        m_fresh = m_opened = m_seenRead = m_seenEarned = m_stamps = false;
+        m_seenPage = -1;
+        m_photo = m_photoThere = m_canTake = false;
         (void)log;
     }
 
@@ -111,6 +125,46 @@ namespace OneScreen
         return text;
     }
 
+    // Alola Edge / Honeycomb: when the page came up, and when another stamp was read.
+    void PassportScreen::Watch(void)
+    {
+        const bool read = StampRead();
+        if (!m_opened)
+        {
+            if (!m_shown.valid) return;
+            m_opened = true;
+            m_openedAt = m_now;
+        }
+        else if (read && (!m_seenRead || m_page != m_seenPage || m_shown.earned != m_seenEarned))
+        {
+            m_stamps = true;
+            m_stampedAt = m_now;
+        }
+        m_seenRead = read;
+        m_seenPage = m_page;
+        m_seenEarned = m_shown.earned;
+    }
+
+    static Screens::PassportClock ClockAt(u32 now, u32 opened, bool stamps, u32 stamped)
+    {
+        Screens::PassportClock c;
+        c.reduced = GetSettings().reducedMotion;
+        if (GetSettings().menuMotion == 2) return c;
+        // The two threads that set the time may be a little apart.
+        const auto since = [now](u32 at) { return (s32)(now - at) < 0 ? 0.f : (float)(now - at) / 1000.f; };
+        c.shown = since(opened);
+        if (stamps) c.stamped = since(stamped);
+        return c;
+    }
+
+    Screens::PassportClock PassportScreen::ClockNow(void) const
+    {
+        Screens::PassportClock c = ClockAt(m_now, m_openedAt, m_stamps, m_stampedAt);
+        // Reduced motion: the photo is there at once.
+        if (m_photo && !c.reduced && GetSettings().menuMotion != 2) c.photo = (s32)(m_now - m_photoAt) < 0 ? 0.f : (float)(m_now - m_photoAt) / 1000.f;
+        return c;
+    }
+
     void PassportScreen::Sampled(const Sample *samples, std::vector<std::string> &log)
     {
         const PassportShown now = DecodePassport(samples);
@@ -122,8 +176,13 @@ namespace OneScreen
             m_candidateCount = 1;
         }
         if (m_candidateCount < StableSamples || !now.valid)
+        {
+            Watch();
             return;
+        }
         m_shown = now;
+        m_fresh = m_fresh || !m_turning;
+        Watch();
         if (m_page < 0 || m_turning || !m_data.found || (m_page == m_loggedPage && now.earned == m_loggedEarned))
             return;
         m_loggedPage = m_page;
@@ -159,6 +218,7 @@ namespace OneScreen
     {
         (void)log;
         m_turning = false;
+        m_fresh = false;
         m_candidateCount = 0;
     }
 
@@ -166,8 +226,14 @@ namespace OneScreen
     {
         // The trainer's data (name, ID, money, time) is read after the page first shows: it
         // must redraw then too, or the fields stay "?".
-        return (u32)(m_page + 2) * 8 + (m_shown.earned ? 1u : 0u) + (m_turning ? 2u : 0u) + (m_shown.valid ? 4u : 0u)
-               + (m_data.found ? 0x80000000u : 0u);
+        const u32 key = (u32)(m_page + 2) * 8 + (m_shown.earned ? 1u : 0u) + (m_turning ? 2u : 0u) + (m_shown.valid ? 4u : 0u)
+                        + (m_data.found ? 0x80000000u : 0u);
+        if (!Styled()) return key;
+        // Bits 8 to 30: the stamp is read, the look, the font, the picture's shape, and the time while something moves.
+        const u32 shape = (u32)(UI::Design::PictureLeft() * 8.f + 8000.f) % 31u;
+        const bool moving = Screens::PassportStyledMoving(ClockNow());
+        return key | (m_fresh ? 0x100u : 0u) | ((u32)GetSettings().uiStyle & 3u) << 9 | (UI::Design::FontEpoch() & 3u) << 11 | shape << 13
+               | (moving ? m_now % 1023u + 1u : m_photo ? 1024u : 0u) << 18 | (TakesPhoto() ? 0x20000000u : 0u);
     }
 
     // The passport's page, measured on the game's bottom screen: beige
@@ -217,6 +283,18 @@ namespace OneScreen
     {
         using namespace UI::Theme;
         using namespace PassportStyle;
+        if (Styled())
+        {
+            Screens::PassportView view;
+            view.data = &m_data;
+            view.page = m_page;
+            view.read = StampRead();
+            view.earned = m_shown.earned;
+            view.photo = m_photo;
+            view.canTake = TakesPhoto();
+            Screens::DrawPassportStyled(canvas, view, GetSettings().uiStyle == UiStyle::Honeycomb, ClockNow());
+            return;
+        }
         const UI::Rect area = PassportArea;
         // Stars Deluxe: the navy of every other screen (the passport kept the game's beige paper).
         const bool modern = Modern(canvas);
@@ -332,6 +410,12 @@ namespace OneScreen
 
     u32 PassportScreen::Tap(s32 x, s32 y, std::vector<std::string> &log)
     {
+        if (Styled())
+        {
+            const int dir = Screens::PassportStyledTap((float)x, (float)y, m_page, GetSettings().uiStyle == UiStyle::Honeycomb);
+            if (dir != 0) log.push_back(dir < 0 ? "passport: tap on the left arrow" : "passport: tap on the right arrow");
+            return dir < 0 ? ScreenKey::L : dir > 0 ? ScreenKey::R : 0;
+        }
         const UI::Rect area = Area();
         // The arrows sit at the page's middle height; a generous band around them.
         if (y < area.y + 60 || y > area.Bottom() - 50)

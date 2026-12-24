@@ -1,0 +1,654 @@
+#include "Screens/OnlineFlow.hpp"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+#include "Lang.hpp"
+
+#ifdef __3DS__
+#include <CTRPluginFramework.hpp>
+
+#include "Buttons.hpp"
+#include "InputCapture.hpp"
+#include "Cursor.hpp"
+#include "LinkGuard.hpp"
+#include "Screens/Dialogue.hpp"
+#include "Screens/FestivalPlaza.hpp"
+#include "Screens/OnlineTrade.hpp"
+#include "Screens/GameMessageStyled.hpp"
+#include "Screens/LinkTimes.hpp"
+#include "Screens/PlazaStyled.hpp"
+#include "Screens/PromptTaps.hpp"
+#include "UI/Device.hpp"
+#include "UI/Record.hpp"
+#include "UI/SplitLayer.hpp"
+#include "UI/Theme.hpp"
+#endif
+
+namespace OneScreen
+{
+    void NativeTouch(float x, float y, int &tx, int &ty)
+    {
+        tx = std::max(0, std::min(319, (int)(160.f + x + 0.5f)));
+        ty = std::max(0, std::min(239, (int)(120.f - y + 0.5f)));
+    }
+
+    // The message window's text: the one block, else its two lines.
+    static std::string Message(const OnlineNativeText &t)
+    {
+        if (!t.block.empty()) return t.block;
+        if (t.line1a.empty()) return t.line1b;
+        return t.line1b.empty() ? t.line1a : t.line1a + " " + t.line1b;
+    }
+
+    static bool EndsWith(const std::string &s, const char *tail);
+
+    // `word` in `s`, not as a part of a longer word.
+    static bool HasWord(const std::string &s, const std::string &word)
+    {
+        const auto letter = [](unsigned char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80; };
+        for (size_t at = s.find(word); at != std::string::npos; at = s.find(word, at + 1))
+            if ((at == 0 || !letter((unsigned char)s[at - 1]))
+                && (at + word.size() == s.size() || !letter((unsigned char)s[at + word.size()])))
+                return true;
+        return false;
+    }
+
+    // Whether a message only asks to wait: it has no prompt then, so no "A OK" chip.
+    // It ends in dots, or its last sentence asks to wait in one of the game's languages. (Only
+    // English was known, so elsewhere a chip that did nothing was drawn.) The words are the usual
+    // ways to ask it, not the game's own lines, which weren't available: a wait worded otherwise
+    // keeps the chip, as before.
+    bool IsWaitMessage(const std::string &message)
+    {
+        std::string m = message;
+        while (!m.empty() && (m.back() == ' ' || m.back() == '\n')) m.pop_back();
+        if (EndsWith(m, "...") || EndsWith(m, "…") || EndsWith(m, "wait.") || EndsWith(m, "wait")) return true;
+
+        while (!m.empty() && (m.back() == '.' || m.back() == '!')) m.pop_back();
+        std::string last = m;
+        for (const char *stop : { ".", "!", "?", "\n", "…", "。" })
+        {
+            const size_t at = last.rfind(stop);
+            if (at != std::string::npos && at + std::string(stop).size() < last.size()) last = last.substr(at + std::string(stop).size());
+        }
+        for (char &c : last)
+            if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        // "Kai te espera" and "Kai wartet" say who waits; asking for it takes a second word too.
+        static const char *const ask[] = { "favor", "momento", "bitte", "moment", "attimo", "prego", "veuillez", "instant" };
+        static const char *const wait[] = { "espera", "espere", "esperar", "aguarda", "aguarde", "warten", "warte", "attendi",
+                                            "attendere", "attendete", "patienter", "attendre" };
+        bool asks = false, waits = HasWord(last, "patientez");
+        for (const char *w : ask) asks |= HasWord(last, w);
+        if (asks)
+            for (const char *w : wait) waits |= HasWord(last, w);
+        for (const char *w : { "お待ち", "おまち", "待って", "まって", "기다려", "请稍", "請稍" })
+            waits |= last.find(w) != std::string::npos;
+        return waits;
+    }
+
+    static bool EndsWith(const std::string &s, const char *tail)
+    {
+        const size_t n = std::char_traits<char>::length(tail);
+        return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
+    }
+
+    TradePartyMove TradePartyStep(int slot, PartyDir dir)
+    {
+        TradePartyMove m;
+        if (slot < 0 || slot > 5) return m;
+        const bool right = slot % 2 == 1;
+        switch (dir)
+        {
+        case PartyDir::Up:    if (slot >= 2) m.steps = -2; break;
+        case PartyDir::Down:  if (slot <= 3) m.steps = 2; break;
+        case PartyDir::Left:  if (right) m.steps = -1; break;
+        case PartyDir::Right: if (right) m.own = true; else m.steps = 1; break;
+        }
+        return m;
+    }
+
+    static void List(NativePrompt &p, const std::vector<OnlineNativeButton> &buttons)
+    {
+        p.card.choices.clear();
+        for (size_t i = 0; i < buttons.size() && i < 8; i++)
+        {
+            p.card.choices.push_back(buttons[i].text);
+            NativeTouch(buttons[i].x, buttons[i].y, p.tapX[i], p.tapY[i]);
+        }
+    }
+
+    NativePrompt BuildNativePrompt(const OnlineNativeText &t, const std::string &scene, OnlineMode link)
+    {
+        NativePrompt p;
+        const std::string message = Message(t);
+        // In order: a notice covers everything; the Plaza menus and the guest list are the
+        // Plaza's own; a question's buttons; NBR's; a message alone last.
+        if (!t.notice.empty())
+        {
+            p.kind = NativeKind::Notice;
+            p.card.body = t.notice;
+            p.card.okChip = true;
+        }
+        else if (!t.plazaC.empty() || !t.plazaB.empty())
+        {
+            const bool c = !t.plazaC.empty();
+            p.kind = NativeKind::PlazaMenu;
+            p.card.title = c ? t.msgC : t.msgB;
+            List(p, c ? t.plazaC : t.plazaB);
+        }
+        else if (!t.video.empty())
+        {
+            p.kind = NativeKind::Video;
+            p.card.title = message;
+            List(p, t.video);
+        }
+        else if (t.commands.size() >= 2)
+        {
+            p.kind = NativeKind::Question;
+            p.card.title = message;
+            List(p, t.commands);
+        }
+        else if (!t.guests.empty())
+        {
+            p.kind = NativeKind::Guests;
+            p.card.title = TR("online.flow.guests", "Guests in your Plaza", "Online: the guest list's heading. Max 30");
+            List(p, t.guests);
+        }
+        else if (t.nbr.size() >= 2 && !message.empty() && scene == "TeamSelect")
+        {
+            // The team pick's own "You'll battle with your Team 1. Is it OK?" Yes / No
+            // (ButtonS_00 / 01 there too). The game takes its buttons there, not taps on them.
+            p.kind = NativeKind::Question;
+            p.card.title = message;
+            List(p, t.nbr);
+            p.answer[0] = NativeAnswer::KeyA;
+            p.answer[1] = NativeAnswer::KeyB;
+        }
+        else if (scene == "TeamSelect" && (EndsWith(message, "?") || EndsWith(message, "\xEF\xBC\x9F")))
+        {
+            // That question with its Yes / No gone: answered (after No the game is back at its team list, which
+            // shows; the window keeps the old line). Nothing of ours.
+        }
+        else if (!t.nbr.empty() && scene == "NBR")
+        {
+            p.kind = NativeKind::Nbr;
+            p.card.title = message;
+            List(p, t.nbr);
+        }
+        else if (!message.empty() && scene != "Battle")
+        {
+            // A wait ("Communicating... Please wait.") has no prompt; anything else waits for A.
+            p.kind = NativeKind::Message;
+            p.card.body = message;
+            const bool asks = EndsWith(message, "?") || EndsWith(message, "\xEF\xBC\x9F");   // ? or full-width ？
+            p.card.yesNoChips = asks;
+            p.card.okChip = !asks && !IsWaitMessage(message);
+        }
+        if (!p.card.choices.empty()) p.card.cursor = 0;
+        // Alola Edge / Honeycomb: whose title stands over it; the lobby is a page of its own. The guest list is the Plaza's, for
+        // the link the player started there: its scene says nothing about which (after Y "Link Trade" it said Link Battle, the
+        // default of a scene that isn't the field or the box; device, 23 Dec).
+        if (p.kind == NativeKind::Guests) p.card.mode = link;
+        else p.card.mode = scene == "Box" ? OnlineMode::Trade : scene.compare(0, 5, "Field") == 0 ? OnlineMode::None : OnlineMode::Battle;
+        p.card.page = p.kind == NativeKind::Nbr;
+        return p;
+    }
+
+    static volatile bool s_boxNotice = false;
+    bool OnlineFlowBoxNotice(void) { return s_boxNotice; }
+    void OnlineFlowClearBoxNotice(void) { s_boxNotice = false; }
+    void OnlineFlowNoteBoxNotice(void) { s_boxNotice = true; }
+
+#ifdef __3DS__
+    using namespace CTRPluginFramework;
+
+    static Mutex s_lock;
+    static bool s_dirty = false;
+    static UI::SplitLayer s_layer;
+    static NativePrompt s_now;              // plugin thread
+    static OnlineNativeCardView s_draw;     // under s_lock
+    static bool s_drawOn = false;           // under s_lock
+    static LinkTimes s_times;               // under s_lock: Alola Edge / Honeycomb
+    // The drawn card's tap areas (layer space): its chips and its choice plates, in order.
+    static std::vector<UI::Theme::PromptHit> s_hits;   // under s_lock
+    static std::vector<UI::Rect> s_plates;              // under s_lock
+    static volatile bool s_plazaQuitAsked = false;     // OnlineFlowPlazaQuitAsked
+    static constexpr u32 TouchOwner = 1u << 16;         // CursorHideTouch (OnlinePlaza has 1 << 15)
+    static volatile bool s_shown = false, s_takesTaps = false;
+    static bool s_capturing = false;
+    static int s_cursor = 0;
+    static NativeKind s_kind = NativeKind::None;
+    static std::vector<std::string> s_choices;
+    static u32 s_tapHold = 0;               // frames the card stays down after a tap
+    static s32 s_stickWas = 0;
+    static u32 s_sendKey = 0;               // the game's own key for the answer given (NativeAnswer), once A is up
+
+    static constexpr u32 ListKeys = KEY_A | KEY_DUP | KEY_DDOWN;
+
+    static u32 s_capKeys = 0;
+    static bool s_checking = false;         // 08's X / Y opened the game's status page
+    static bool s_checkSeen = false;        // ... and the HD details page has shown it
+
+    // Begun or ended only when the set changes. Never touch: A taps the game's button.
+    static void Capture(u32 keys, bool stick)
+    {
+        if (keys == s_capKeys) return;
+        s_capKeys = keys;
+        if (keys == 0)
+        {
+            if (s_capturing) InputCaptureEnd(CaptureOnlineFlow);
+            s_capturing = false;
+            return;
+        }
+        InputCaptureBegin(keys, stick, false, CaptureOnlineFlow);
+        s_capturing = true;
+    }
+
+    static void Tap(int x, int y)
+    {
+        CursorHideTouch(TouchOwner, false);   // the card's own tap must reach the game
+        CursorMoveTo((u32)x, (u32)y);
+        CursorTap(4);
+    }
+
+    // 07, Link Trade, the party: a move of ours (TradePartyStep) as the game's presses, one at a time, each once the game's cursor has
+    // taken the last one (20 frames on without that: no more blind ones). They go through the action layer (Buttons.hpp), past our
+    // capture of the D-pad, which keeps the player's own presses from the game. True while a move is under way.
+    static constexpr u32 PartyKeys = KEY_DUP | KEY_DDOWN | KEY_DLEFT | KEY_DRIGHT;
+    static int s_partyLeft = 0;             // presses still to give: Down (> 0) or Up (< 0)
+    static u32 s_partyOwn = 0;              // or this key as it is, once
+    static u32 s_partyHeld = 0;             // frames the press under way stays down
+    static int s_partyFrom = -1;            // the slot that press left, until the game's cursor moves off it
+    static u32 s_partyWait = 0;
+    static s32 s_partyStickWas = 0;
+    static bool PartyPresses(int slot)
+    {
+        if (s_partyHeld > 0)
+        {
+            if (--s_partyHeld == 0) ButtonsActionSet(0);
+            return true;
+        }
+        if (s_partyFrom >= 0)
+        {
+            if (slot == s_partyFrom && ++s_partyWait < 20) return true;
+            if (slot == s_partyFrom) { s_partyLeft = 0; s_partyOwn = 0; }
+            s_partyFrom = -1;
+        }
+        if (slot < 0) { s_partyLeft = 0; s_partyOwn = 0; }
+        if (s_partyLeft == 0 && s_partyOwn == 0) return false;
+        u32 key = s_partyOwn;
+        if (key != 0) s_partyOwn = 0;
+        else
+        {
+            key = s_partyLeft > 0 ? (u32)KEY_DDOWN : (u32)KEY_DUP;
+            s_partyLeft += s_partyLeft > 0 ? -1 : 1;
+        }
+        ButtonsActionSet(key);
+        s_partyHeld = 2;
+        s_partyFrom = slot;
+        s_partyWait = 0;
+        return true;
+    }
+
+    void OnlineFlowConfirmTeam(void)
+    {
+        // 05's Confirm (Parts_OK, the pick screen's bottom right; gate 18 Dec).
+        Tap(238, 223);
+        s_tapHold = 20;
+    }
+
+    void OnlineFlowTradeAnswer(int answer)
+    {
+        // 08's game buttons are touch only (Command_01..03, right column; gate 18 Dec).
+        if (answer < 1 || answer > 3) return;
+        Tap(295, 79 + 28 * answer);
+        s_tapHold = 20;
+        if (answer < 3) { s_checking = true; s_checkSeen = false; }
+    }
+
+    void OnlineFlowUpdate(const std::string &scene)
+    {
+        NativePrompt p;
+        OnlineNativeText text;
+        // Over the trade box only the game's message window ("A communication partner has
+        // ended the trade...", waiting for A) comes through: 07 would show the partner still
+        // choosing (gate 18 Dec).
+        const bool tradeBox = OnlineTradeShown() && scene == "Box";
+        const bool ours = OnlineBattleShown() || (OnlineTradeShown() && !tradeBox) || OnlinePlazaShown();
+        // An answer the game takes as a key: pressed once the player's A is up. Until then the end of our capture still hides A
+        // from the game (MaskPadSamples), a press of ours with it. The card stays down meanwhile, so nothing takes A back.
+        if (s_sendKey != 0)
+        {
+            if ((CaptureRealHeld() & KEY_A) == 0)
+            {
+                ButtonsPress(s_sendKey, 4);
+                s_sendKey = 0;
+                s_tapHold = 20;
+            }
+            else if (s_tapHold < 2)
+                s_tapHold = 2;
+        }
+        if (OnlineSessionActive() && OnlineNativeRead(text) && !ours && s_tapHold == 0)
+        {
+            p = BuildNativePrompt(text, scene, OnlineNotedMode());
+            if (tradeBox && p.kind == NativeKind::Message && (p.card.okChip || p.card.yesNoChips)) s_boxNotice = true;
+            if (tradeBox && (p.kind != NativeKind::Message || !p.card.okChip)) p = NativePrompt();
+        }
+        if (s_tapHold > 0) s_tapHold--;
+        // The game's "The battle will end because somebody ended communication." names nobody:
+        // say who (English game text only; other languages keep the game's words).
+        if (p.kind == NativeKind::Message && p.card.body.find("somebody ended communication") != std::string::npos)
+        {
+            const std::string who = OnlinePartner();
+            if (!who.empty())
+                p.card.body = Lang::Fill(TR("online.flow.partner_ended", "{name} stopped playing, so the battle is over.",
+                                            "Online: the partner left the battle lobby. Max 70"), { { "name", who } });
+        }
+        // The Plaza's quit view: a message and one Quit button, X cancels (B does nothing). Found
+        // by its pixels or, where those missed (an Android handheld: the card stayed a
+        // message whose A / B the game ignores, so nobody could leave), by the text read alone:
+        // in the Plaza field the only question without buttons is this one.
+        const bool quitAsked = p.kind == NativeKind::Message && scene == "FieldRo" && p.card.yesNoChips;
+        s_plazaQuitAsked = quitAsked;
+        const bool plazaQuit = p.kind == NativeKind::Message && scene == "FieldRo" && (FestivalPlazaQuitShown() || quitAsked);
+        if (plazaQuit)
+        {
+            p.kind = NativeKind::Question;
+            p.card.title = p.card.body;
+            p.card.body.clear();
+            p.card.okChip = p.card.yesNoChips = false;
+            p.card.choices = { TR("online.plaza.leave", "Leave the Plaza", "Plaza quit question: the leave answer. Max 20"),
+                               TR("online.plaza.stay", "Stay", "Plaza quit question: the stay answer. Max 20") };
+            p.tapX[0] = 160; p.tapY[0] = 118;
+            p.card.plazaQuit = true;
+        }
+
+        // A new list starts at its top; the same list keeps its cursor.
+        if (p.kind != s_kind || p.card.choices != s_choices) s_cursor = plazaQuit ? 1 : 0;   // Stay: X is easy to hit by mistake
+        s_kind = p.kind;
+        s_choices = p.card.choices;
+        const int n = (int)p.card.choices.size();
+
+        u32 want = 0;
+        bool stick = false;
+        // Two choices side by side (no body: ChoiceModal) also step with left / right.
+        const bool sideBySide = n == 2 && p.card.body.empty();
+        // The Plaza's menus and guest list close on the game's touch Back (bottom left), not B.
+        const bool plazaBack = p.kind == NativeKind::PlazaMenu || p.kind == NativeKind::Guests || plazaQuit;
+        if (n > 0)
+        {
+            want = ListKeys | (sideBySide ? (u32)(KEY_DLEFT | KEY_DRIGHT) : 0u) | (plazaBack ? (u32)KEY_B : 0u);
+            stick = true;
+        }
+        else if (OnlineTeamPickShown())
+            want = KEY_START;
+        else if (OnlineTradeOfferShown())
+            want = KEY_B | KEY_X | KEY_Y;
+        else if (s_checking && BoxDetailsShown())
+            want = KEY_B;
+        // 07 with the game's cursor in the party (or a move of ours on its way there): the D-pad and the circle pad are ours.
+        const int partySlot = OnlineTradePartySlot();
+        if (want != 0 || p.kind != NativeKind::None) { s_partyLeft = 0; s_partyOwn = 0; }   // something else came up: no more presses
+        const bool partyBusy = PartyPresses(partySlot);
+        const bool party = want == 0 && p.kind == NativeKind::None && (partySlot >= 0 || partyBusy);
+        if (party)
+        {
+            want = PartyKeys;
+            stick = true;
+        }
+        if (s_checking && BoxDetailsShown()) s_checkSeen = true;
+        if (!OnlineTradeBoxActive() || (s_checkSeen && OnlineTradeOfferShown())) s_checking = s_checkSeen = false;
+        // Taps on the card where taps land on the picture (phones without a second screen,
+        // Mac): a plate picks that choice, a chip is its button. They used to fall through to
+        // the game's hidden touch screen: on the Plaza's quit card, "Leave the Plaza" missed the
+        // game's Quit button and the empty card above the plates hit it (tester, 19 Dec).
+        s_lock.Lock();
+        const std::vector<UI::Theme::PromptHit> hits = s_drawOn ? s_hits : std::vector<UI::Theme::PromptHit>();
+        const std::vector<UI::Rect> plates = s_drawOn ? s_plates : std::vector<UI::Rect>();
+        s_lock.Unlock();
+        const bool takes = p.kind != NativeKind::None && (!hits.empty() || !plates.empty()) && UI::Record::HostTapsOnPicture();
+        s_takesTaps = takes;
+        CursorHideTouch(TouchOwner, takes);
+        // What the touch went down on counts when it lifts: the finger is off the screen by
+        // then, so the game's own button tapped below isn't hidden as a held touch.
+        u32 tapKeys = 0;
+        int tapChoice = -1;
+        {
+            static bool s_touchWas = false;
+            static int s_downChoice = -1;
+            static u32 s_downKeys = 0, s_downAsked = 0;
+            // The second tap of a double tap never answers what came up after the first.
+            static TapGuard s_guard;
+            u32 asked = TapGuard::Of(p.card.title, TapGuard::Of(p.card.body, (u32)p.kind));
+            for (const std::string &c : p.card.choices) asked = TapGuard::Of(c, asked);
+            const bool settled = takes && s_guard.Settled(asked, (u32)osGetTime());
+            if (!takes) s_guard.Forget();
+            u32 tx = 0, ty = 0;
+            const bool touching = CaptureRealTouch(tx, ty);
+            if (!takes)
+            {
+                s_downChoice = -1;
+                s_downKeys = 0;
+            }
+            else if (touching && !s_touchWas && settled)
+            {
+                s_downAsked = asked;
+                float fx, fy;
+                TouchToLayer(tx, ty, fx, fy);
+                s_downChoice = -1;
+                s_downKeys = 0;
+                for (int i = 0; i < (int)plates.size() && i < n; i++)
+                    if (fx >= plates[i].x && fx < plates[i].Right() && fy >= plates[i].y && fy < plates[i].Bottom())
+                        s_downChoice = i;
+                UI::Theme::Button b;
+                if (s_downChoice < 0 && UI::Theme::HitPrompt(hits, (s32)fx, (s32)fy, b))
+                    s_downKeys = b == UI::Theme::Button::A ? (u32)KEY_A : b == UI::Theme::Button::B ? (u32)KEY_B : 0u;
+            }
+            else if (!touching && s_touchWas)
+            {
+                // Held until something else was asked: for nothing.
+                if (asked == s_downAsked) { tapChoice = s_downChoice; tapKeys = s_downKeys; }
+                s_downChoice = -1;
+                s_downKeys = 0;
+            }
+            s_touchWas = touching;
+        }
+        // A card with no list (a message's OK chip): the game takes the button itself.
+        if (n == 0 && tapKeys != 0) ButtonsPress(tapKeys, 3);
+        // Nor does a question's list keep B: a tap on Back is the game's B there (it did nothing).
+        else if (n > 0 && !plazaBack && (tapKeys & KEY_B)) ButtonsPress(KEY_B, 3);
+
+        Capture(want, stick);
+
+        if (want != 0)
+        {
+            u32 pressed = CaptureRealPressed();
+            if (n > 0)
+            {
+                if (tapChoice >= 0) { s_cursor = tapChoice; pressed |= KEY_A; }
+                pressed |= tapKeys;
+            }
+            if (n > 0)
+            {
+                s32 sx = 0, sy = 0;
+                CaptureRealStick(sx, sy);
+                s32 dir = sy > 80 ? -1 : sy < -80 ? 1 : 0;   // up is +y
+                if (sideBySide && dir == 0) dir = sx < -80 ? -1 : sx > 80 ? 1 : 0;
+                const bool stickStep = dir != 0 && dir != s_stickWas;
+                s_stickWas = dir;
+                const u32 back = KEY_DUP | (sideBySide ? (u32)KEY_DLEFT : 0u);
+                const u32 next = KEY_DDOWN | (sideBySide ? (u32)KEY_DRIGHT : 0u);
+                if ((pressed & back) || (stickStep && dir < 0)) s_cursor = (s_cursor + n - 1) % n;
+                if ((pressed & next) || (stickStep && dir > 0)) s_cursor = (s_cursor + 1) % n;
+                if (plazaQuit && ((pressed & KEY_B) || ((pressed & KEY_A) && s_cursor == 1)))
+                {
+                    ButtonsPress(KEY_X, 4);   // the game's cancel here
+                    s_tapHold = 20;
+                    Capture(0, false);
+                }
+                else if (plazaBack && (pressed & KEY_B))
+                {
+                    Tap(20, 226);
+                    s_tapHold = 20;
+                    Capture(0, false);
+                }
+                else if (pressed & KEY_A)
+                {
+                    const NativeAnswer a = p.answer[s_cursor];
+                    if (a == NativeAnswer::Tap) Tap(p.tapX[s_cursor], p.tapY[s_cursor]);
+                    else s_sendKey = a == NativeAnswer::KeyA ? (u32)KEY_A : (u32)KEY_B;
+                    s_tapHold = 20;
+                    Capture(0, false);
+                }
+            }
+            else if (party)
+            {
+                // The circle pad as one direction, its stronger axis (up is +y); a new one only, one move a push as a press.
+                s32 sx = 0, sy = 0;
+                CaptureRealStick(sx, sy);
+                const s32 ax = sx < 0 ? -sx : sx, ay = sy < 0 ? -sy : sy;
+                const s32 dir = std::max(ax, ay) <= 80 ? 0 : ay >= ax ? (sy > 0 ? 1 : 2) : (sx < 0 ? 3 : 4);
+                const bool stickStep = dir != 0 && dir != s_partyStickWas;
+                s_partyStickWas = dir;
+                u32 key = (pressed & KEY_DUP) ? (u32)KEY_DUP : (pressed & KEY_DDOWN) ? (u32)KEY_DDOWN
+                        : (pressed & KEY_DLEFT) ? (u32)KEY_DLEFT : (pressed & KEY_DRIGHT) ? (u32)KEY_DRIGHT : 0u;
+                if (key == 0 && stickStep) key = dir == 1 ? (u32)KEY_DUP : dir == 2 ? (u32)KEY_DDOWN : dir == 3 ? (u32)KEY_DLEFT : (u32)KEY_DRIGHT;
+                if (key != 0 && !partyBusy && partySlot >= 0)
+                {
+                    const TradePartyMove m = TradePartyStep(partySlot, key == KEY_DUP ? PartyDir::Up : key == KEY_DDOWN ? PartyDir::Down
+                                                                       : key == KEY_DLEFT ? PartyDir::Left : PartyDir::Right);
+                    s_partyLeft = m.steps;
+                    s_partyOwn = m.own ? key : 0u;
+                    PartyPresses(partySlot);       // the first press at once
+                }
+            }
+            else if (OnlineTradeOfferShown())
+            {
+                OnlineFlowTradeAnswer((pressed & KEY_X) ? 1 : (pressed & KEY_Y) ? 2 : (pressed & KEY_B) ? 3 : 0);
+            }
+            else if (s_checking && (pressed & KEY_B))
+            {
+                // The status page keeps 08's four buttons; only Cancel leaves it (the offer is
+                // withdrawn: the box again).
+                Tap(295, 163);
+                s_tapHold = 20;
+                s_checking = s_checkSeen = false;
+            }
+            else if (pressed & KEY_START)
+            {
+                OnlineFlowConfirmTeam();
+            }
+        }
+        if (n > 0) p.card.cursor = s_cursor;
+        s_now = p;
+
+        const bool on = p.kind != NativeKind::None && s_tapHold == 0;
+        s_lock.Lock();
+        {
+            LinkTimes::Shown shown;
+            shown.page = on ? 1 : 0;
+            shown.window = on;
+            shown.words = TapGuard::Of(p.card.title, TapGuard::Of(p.card.body, (u32)p.kind));
+            for (const std::string &c : p.card.choices) shown.words = TapGuard::Of(c, shown.words);
+            shown.choice = p.card.cursor;
+            s_times.See(shown, (u32)osGetTime());
+        }
+        if (on != s_drawOn || (on && p.card != s_draw))
+        {
+            s_draw = p.card;
+            s_drawOn = on;
+            s_dirty = true;
+        }
+        s_lock.Unlock();
+        s_shown = on;
+    }
+
+    bool OnlineFlowShown(void) { return s_shown; }
+    bool OnlineFlowTakesTaps(void) { return s_takesTaps; }
+    bool OnlineFlowPlazaQuitAsked(void) { return s_plazaQuitAsked; }
+
+    // Alola Edge / Honeycomb: when the Plaza's question came up, and when its cursor moved. Drawing thread.
+    static u32 s_quitAt = 0, s_quitMovedAt = 0;
+    static int s_quitCursor = -1, s_quitFrom = -1;      // -1: not up
+    static Screens::PlazaQuitClock QuitClock(int cursor)
+    {
+        const u32 now = (u32)osGetTime();
+        if (s_quitCursor < 0) { s_quitAt = now; s_quitFrom = -1; }
+        else if (cursor != s_quitCursor) { s_quitFrom = s_quitCursor; s_quitMovedAt = now; }
+        s_quitCursor = cursor;
+        Screens::PlazaQuitClock c;
+        c.window = Screens::PlazaClockAt(now, s_quitAt);
+        c.moved = Screens::PlazaClockAt(now, s_quitMovedAt).shown;
+        c.from = s_quitFrom;
+        return c;
+    }
+
+    bool OnlineFlowOnScreen(const Screen &screen)
+    {
+        if (!screen.IsTop) return false;
+        if (!UI::Record::HostActive())
+        {
+            s_layer.Hide();
+            return false;
+        }
+        if (!s_lock.TryLock())      // CTRPF: TryLock() returns false when it got the lock
+        {
+            const bool quit = s_drawOn && s_draw.plazaQuit && s_draw.choices.size() == 2 && Screens::PlazaIsStyled();
+            if (!quit) s_quitCursor = -1;
+            if (!s_drawOn)
+                s_layer.Hide();
+            else
+            {
+                const UI::Surface fb = SurfaceFromScreen(screen);
+                s_layer.wide = true;
+                // Both halves lay out the whole card; the first one's taps are kept.
+                std::vector<UI::Theme::PromptHit> hits;
+                std::vector<UI::Rect> plates;
+                bool drew = false;
+                Screens::PlazaQuitClock clock;
+                if (quit) clock = QuitClock(s_draw.cursor);
+                // Once more after the last moving frame, and when the look changes.
+                static u32 s_lookKey = 0;
+                static bool s_moved = false;
+                const bool moving = quit && Screens::PlazaQuitMoving(clock);
+                const u32 look = Screens::PlazaIsStyled() ? Screens::PlazaLookKey() : 0;
+                const bool styled = !quit && Screens::PlazaIsStyled();
+                const Screens::LinkClock card = styled ? s_times.Clock((u32)osGetTime()) : Screens::LinkClock();
+                const bool again = s_times.Again(styled, card);
+                const bool fresh = s_dirty || moving || s_moved || again || (look != s_lookKey && s_draw.plazaQuit);
+                s_moved = moving;
+                s_lookKey = look;
+                s_layer.Present(fb, fresh, 1, [&](UI::Canvas &canvas, int i) {
+                    UI::Theme::CapturePrompts(i == 0 ? &hits : nullptr);
+                    CaptureNativeChoiceHits(i == 0 ? &plates : nullptr);
+                    if (quit)
+                        Screens::DrawPlazaQuit(canvas, { s_draw.title, { s_draw.choices[0], s_draw.choices[1] }, s_draw.cursor }, Screens::PlazaIsHoney(), clock, i == 0 ? &plates : nullptr);
+                    else if (styled)
+                        Screens::DrawGameMessageStyled(canvas, s_draw, Screens::PlazaIsHoney(), card, i == 0 ? &plates : nullptr);
+                    else
+                        DrawOnlineNativeCard(canvas, s_draw);
+                    UI::Theme::CapturePrompts(nullptr);
+                    CaptureNativeChoiceHits(nullptr);
+                    if (i == 0) drew = true;
+                });
+                if (drew) { s_hits = hits; s_plates = plates; }
+            }
+            s_dirty = false;
+            s_lock.Unlock();
+        }
+        return false;
+    }
+
+    std::string OnlineFlowStatus(void)
+    {
+        static const char *const kinds[] = { "none", "notice", "plaza-menu", "guests", "question", "video", "nbr", "message" };
+        const NativePrompt p = s_now;
+        std::string out = std::string("native: ") + kinds[(int)p.kind] + ", title '" + p.card.title + "', body '" + p.card.body + "'";
+        for (size_t i = 0; i < p.card.choices.size(); i++)
+            out += Utils::Format("\n  %s%s -> tap %d,%d", (int)i == p.card.cursor ? "> " : "  ", p.card.choices[i].c_str(), p.tapX[i], p.tapY[i]);
+        return out;
+    }
+#endif
+}

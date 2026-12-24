@@ -1,4 +1,5 @@
 #include "Screens/PokedexList.hpp"
+#include "Lang.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -12,11 +13,54 @@ namespace OneScreen
 {
     using UI::Rgb;
 
+    // The typographic apostrophe as the plain one this screen has always had.
+    static std::string Plain(std::string text)
+    {
+        for (size_t at; (at = text.find("\xE2\x80\x99")) != std::string::npos;) text.replace(at, 3, "'");
+        return text;
+    }
+
     const char *DexName(DexKind dex)
     {
         static const char *const names[] = { "Alola", "Melemele", "Akala", "Ula'ula", "Poni" };
         return (int)dex < DexKinds ? names[(int)dex] : "?";
     }
+
+    // As the player reads them (DexName stays English: the log, the file names).
+    static std::string DexWord(DexKind dex)
+    {
+        switch (dex)
+        {
+        case DexKind::Alola:    return TR("dex.island.alola", "Alola", "The Alola region's name, beside a number. Max 12");
+        case DexKind::Melemele: return TR("dex.island.melemele", "Melemele", "Melemele Island's short name, beside a number. Max 12");
+        case DexKind::Akala:    return TR("dex.island.akala", "Akala", "Akala Island's short name, beside a number. Max 12");
+        case DexKind::Ulaula:   return Plain(TR("dex.island.ulaula", "Ula’ula", "Ula’ula Island's short name, beside a number. Max 12"));
+        case DexKind::Poni:     return TR("dex.island.poni", "Poni", "Poni Island's short name, beside a number. Max 12");
+        default:                return "?";
+        }
+    }
+    static std::string DexTitle(DexKind dex)
+    {
+        switch (dex)
+        {
+        case DexKind::Alola:    return TR("dex.name.alola", "Alola Pokédex", "The Pokédex of all Alola. Max 24");
+        case DexKind::Melemele: return TR("dex.name.melemele", "Melemele Pokédex", "The Pokédex of Melemele Island. Max 24");
+        case DexKind::Akala:    return TR("dex.name.akala", "Akala Pokédex", "The Pokédex of Akala Island. Max 24");
+        case DexKind::Ulaula:   return Plain(TR("dex.name.ulaula", "Ula’ula Pokédex", "The Pokédex of Ula’ula Island. Max 24"));
+        case DexKind::Poni:     return TR("dex.name.poni", "Poni Pokédex", "The Pokédex of Poni Island. Max 24");
+        default:                return "?";
+        }
+    }
+    static std::string StateWord(DexState state)
+    {
+        return state == DexState::Caught ? TR("dex.state.caught", "Caught", "Pokédex: this one Pokémon was caught. Max 12")
+             : state == DexState::Seen   ? TR("dex.state.seen", "Seen", "Pokédex: this one Pokémon was seen. Max 12")
+                                         : TR("dex.state.unseen", "Not seen", "Pokédex entry: this Pokémon wasn't seen yet. Max 14");
+    }
+    static std::string BackWord(void) { return TR("prompt.back", "Back", "Button hint beside B: go back. Max 10"); }
+    static std::string OpenWord(void) { return TR("dex.open", "Open", "Button hint beside A in the Pokédex. Max 10"); }
+    static std::string ChooseWord(void) { return TR("prompt.choose", "Choose", "Button hint beside A: choose this. Max 10"); }
+    static std::string HabitatWord(void) { return TR("dex.habitat", "Habitat", "Button hint beside A on an entry: where it lives. Max 12"); }
 
     const char *DexId(DexKind dex)
     {
@@ -98,6 +142,26 @@ namespace OneScreen
         return DexState::Unseen;
     }
 
+    u8 DexFormOf(const u8 *zukan, u16 species, const DexFormEntry *table, int count)
+    {
+        // The species with an Alolan form (form 1).
+        static const u8 alolan[] = { 19, 20, 26, 27, 28, 37, 38, 50, 51, 52, 53, 74, 75, 76, 88, 89, 103, 105 };
+        const auto seen = [&](u16 form) {
+            const int bit = DexFormBit(species, form, table, count);
+            if (bit < 0 || bit >= 0x8C * 8) return false;
+            for (u32 region : DexZukanSeen)
+                if (Bit(zukan + region, bit)) return true;
+            return false;
+        };
+        if (species == 0 || species > MaxSpecies) return 0;
+        for (u8 s : alolan)
+            if (s == species && seen(1)) return 1;
+        const u16 forms = DexFormCount(species, table, count);
+        for (u16 form = 0; form < forms; form++)
+            if (seen(form)) return (u8)form;
+        return 0;
+    }
+
     // --- Rows ---
 
     std::vector<DexRow> DexRows(const std::vector<DexRecord> &records, DexKind dex, u32 limit)
@@ -141,6 +205,15 @@ namespace OneScreen
             return 0;
         const int top = cursor - (visible - 1) / 2;
         return std::max(0, std::min(top, count - visible));
+    }
+
+    u32 DexGridStep(int cursor, int target)
+    {
+        if (cursor < 0 || target < 0 || cursor == target) return 0;
+        const int down = target / DexGridColumns - cursor / DexGridColumns, right = target % DexGridColumns - cursor % DexGridColumns;
+        if (down < 0) return DexKeyUp;
+        if (right != 0) return right > 0 ? DexKeyRight : DexKeyLeft;
+        return DexKeyDown;
     }
 
     DexWindow MakeDexWindow(const std::vector<DexRow> &rows, int cursor, int visible)
@@ -381,15 +454,29 @@ namespace OneScreen
 
     // A dark chip with up/down arrows and a label, as the theme's button
     // prompts (the theme has no d-pad icon). Returns its width.
-    static int DrawArrowsPrompt(UI::Canvas &canvas, int x, int y, const std::string &label)
+    static int DrawArrowsPrompt(UI::Canvas &canvas, int x, int y, const std::string &label, int maxW = 0)
     {
-        const int w = 4 + 22 + 4 + Theme::MeasureText(label, Theme::TextSize::Body) + 6;
+        const int whole = 4 + 22 + 4 + Theme::MeasureText(label, Theme::TextSize::Body) + 6;
+        const int w = maxW > 0 && maxW < whole ? maxW : whole;
         canvas.FillRoundRect(UI::Rect{ x, y, w, Theme::PromptHeight }, Theme::PromptHeight / 2, Theme::PromptFill);
         const int ay = y + (Theme::PromptHeight - 10) / 2;
         UI::DrawIcon(canvas, UI::Icon::ArrowUp, UI::Rect{ x + 4, ay, 10, 10 }, Theme::PromptText);
         UI::DrawIcon(canvas, UI::Icon::ArrowDown, UI::Rect{ x + 15, ay, 10, 10 }, Theme::PromptText);
-        Theme::DrawText(canvas, label, UI::Rect{ x + 30, y, w - 34, Theme::PromptHeight }, Style(Theme::PromptText));
+        Theme::DrawText(canvas, label, UI::Rect{ x + 30, y, w - 34, Theme::PromptHeight },
+                        Theme::Fitted(Style(Theme::PromptText), label, w - 34));
         return w;
+    }
+
+    // The prompts of the five Pokédexes and of the list, drawn and hit-tested from the same widths.
+    static std::vector<UI::s32> TopWidths(const UI::Rect &area)
+    {
+        // Select stands in for the arrows chip, about as wide.
+        return Theme::PromptWidths({ { Theme::Button::B, BackWord() }, { Theme::Button::A, OpenWord() },
+                                     { Theme::Button::Select, ChooseWord() } }, area.w - 20 - 8);
+    }
+    static std::vector<UI::s32> ListWidths(const UI::Rect &area)
+    {
+        return Theme::PromptWidths({ { Theme::Button::B, BackWord() }, { Theme::Button::A, OpenWord() } }, area.w - 16 - 4);
     }
 
     // --- Top level ---
@@ -419,7 +506,8 @@ namespace OneScreen
                 }
             }
             const int py = area.Bottom() - 6 - Theme::PromptHeight;
-            const int bW = Theme::PromptWidth(Theme::Button::B, "Back"), aW = Theme::PromptWidth(Theme::Button::A, "Open");
+            const std::vector<UI::s32> widths = TopWidths(area);
+            const int bW = widths[0], aW = widths[1];
             if (y >= py - 4 && y < py + Theme::PromptHeight + 4)
             {
                 if (x >= area.x + 10 && x < area.x + 10 + bW) t.kind = DexTap::PromptB;
@@ -438,7 +526,8 @@ namespace OneScreen
                     return t;
                 }
             const int py = area.Bottom() - 4 - Theme::PromptHeight;
-            const int bW = Theme::PromptWidth(Theme::Button::B, "Back"), aW = Theme::PromptWidth(Theme::Button::A, "Open");
+            const std::vector<UI::s32> widths = ListWidths(area);
+            const int bW = widths[0], aW = widths[1];
             if (y >= py - 4 && y < py + Theme::PromptHeight + 4)
             {
                 if (x >= area.x + 8 && x < area.x + 8 + bW) t.kind = DexTap::PromptB;
@@ -475,7 +564,10 @@ namespace OneScreen
             const int s = Slant(r);
             const UI::Rect label = UI::Inset(r, s + 18, 2, s + 6, 4);
             if (eval)
-                Theme::DrawText(canvas, "Pok\xC3\xA9" "dex Evaluation", label, Style(Theme::Modern(canvas) ? White : Ink, body));
+                {
+                const std::string word = TR("dex.evaluation", "Pokédex Evaluation", "Row that opens the Pokédex rating. Max 22");
+                Theme::DrawText(canvas, word, label, Theme::Fitted(Style(Theme::Modern(canvas) ? White : Ink, body), word, label.w));
+            }
             else if (!open && Theme::Modern(canvas))
                 // An island's Pokédex not given yet: a blank bar read as a drawing fault.
                 Theme::DrawText(canvas, "???", label, Style(Rgb(0x6E, 0x7D, 0x96), body));
@@ -488,11 +580,13 @@ namespace OneScreen
                 DrawCount(canvas, UI::Rect{ seenX, py, pw, ph }, DexState::Seen, view.counts[row].seen, pill, body);
                 DrawCount(canvas, UI::Rect{ seenX - 4 - pw, py, pw, ph }, DexState::Caught, view.counts[row].caught,
                           pill, body);
-                const std::string name = std::string(DexName((DexKind)row)) + " Pok\xC3\xA9" "dex";
+                const std::string name = DexTitle((DexKind)row);
                 const UI::Rect text{ label.x, label.y, seenX - 8 - pw - label.x, label.h };
                 const Theme::TextSize size = Theme::MeasureText(name, body) <= text.w ? body : Theme::TextSize::Small;
                 if (Theme::MeasureText(name, size) <= text.w)
                     Theme::DrawText(canvas, name, text, Style(White, size));
+                else if (canvas.Recording())
+                    Theme::DrawText(canvas, name, text, Theme::Fitted(Style(White, size), name, text.w));
                 else
                 {
                     UI::TextStyle compact;
@@ -507,9 +601,10 @@ namespace OneScreen
         // The prompts, bottom left (the game's back button is there).
         const int py = area.Bottom() - 6 - Theme::PromptHeight;
         int x = area.x + 10;
-        x += Theme::DrawButtonPrompt(canvas, x, py, Theme::Button::B, "Back") + 4;
-        x += Theme::DrawButtonPrompt(canvas, x, py, Theme::Button::A, "Open") + 4;
-        DrawArrowsPrompt(canvas, x, py, "Choose");
+        const std::vector<UI::s32> widths = TopWidths(area);
+        x += Theme::DrawButtonPrompt(canvas, x, py, Theme::Button::B, BackWord(), body, widths[0]) + 4;
+        x += Theme::DrawButtonPrompt(canvas, x, py, Theme::Button::A, OpenWord(), body, widths[1]) + 4;
+        DrawArrowsPrompt(canvas, x, py, ChooseWord(), area.Right() - 10 - x);
     }
 
     // --- List and grid ---
@@ -525,8 +620,9 @@ namespace OneScreen
         DrawCount(canvas, UI::Rect{ seenX, py, seenW, ph }, DexState::Seen, c.seen, CountRow, small);
         DrawCount(canvas, UI::Rect{ caughtX, py, caughtW, ph }, DexState::Caught, c.caught, CountRow, small);
         // Dark ink is for the game's light blue page; on the HD navy it was all but invisible.
-        Theme::DrawText(canvas, DexName(view.dex), UI::Rect{ r.x, r.y, caughtX - 4 - r.x, r.h },
-                        Style(Theme::Modern(canvas) ? Theme::WindowText : Ink));
+        const std::string name = DexWord(view.dex);
+        Theme::DrawText(canvas, name, UI::Rect{ r.x, r.y, caughtX - 4 - r.x, r.h },
+                        Theme::Fitted(Style(Theme::Modern(canvas) ? Theme::WindowText : Ink), name, caughtX - 4 - r.x));
     }
 
     // Rows `pitch` apart from y: number, name and mark on a light red bar
@@ -574,14 +670,31 @@ namespace OneScreen
         DrawScrollBar(canvas, view.window, UI::Rect{ area.Right() - 10, area.y + 30, 4, area.h - 60 });
         const int py = area.Bottom() - 4 - Theme::PromptHeight;
         const int x = area.x + 8;
-        Theme::DrawButtonPrompt(canvas, x + Theme::DrawButtonPrompt(canvas, x, py, Theme::Button::B, "Back") + 4, py,
-                                Theme::Button::A, "Open");
+        const std::vector<UI::s32> widths = ListWidths(area);
+        const UI::s32 backW = Theme::DrawButtonPrompt(canvas, x, py, Theme::Button::B, BackWord(), Theme::TextSize::Body, widths[0]);
+        Theme::DrawButtonPrompt(canvas, x + backW + 4, py, Theme::Button::A, OpenWord(), Theme::TextSize::Body, widths[1]);
     }
 
     static void DrawGrid(UI::Canvas &canvas, const DexView &view, const UI::Rect &area)
     {
         DrawHeader(canvas, view, UI::Rect{ area.x + 8, area.y + 4, area.w - 16, 18 });
         DrawRows(canvas, view.window, area.x + 4, area.y + 25, area.w - 12, 21);
+        for (int i = 0; i < (int)view.window.rows.size(); i++)
+            Theme::AddRowHit(UI::Rect{ area.x + 4, area.y + 25 + i * 21, area.w - 12, 20 }, view.window.first + i);
+    }
+
+    // The panel has no line for hints, and without a button there was no way out: under it, where taps land on the picture.
+    UI::Rect DexGridHintsArea(void)
+    {
+        const UI::Rect a = PokedexArea(DexScreen::Grid);
+        return UI::Rect{ a.x, a.Bottom() + 2, a.w, Theme::PromptHeight + 2 };
+    }
+    void DrawDexGridHints(UI::Canvas &canvas)
+    {
+        const UI::Rect a = DexGridHintsArea();
+        const std::vector<UI::s32> widths = Theme::PromptWidths({ { Theme::Button::B, BackWord() }, { Theme::Button::A, OpenWord() } }, a.w - 6);
+        const int w = Theme::DrawButtonPrompt(canvas, a.x + 2, a.y + 1, Theme::Button::B, BackWord(), Theme::TextSize::Body, widths[0]);
+        Theme::DrawButtonPrompt(canvas, a.x + 6 + w, a.y + 1, Theme::Button::A, OpenWord(), Theme::TextSize::Body, widths[1]);
     }
 
     // --- Entry page ---
@@ -594,7 +707,7 @@ namespace OneScreen
         const DexWindow &w = view.window;
         const int at = w.cursor - w.first;
         const bool modern = Theme::Modern(canvas);
-        Theme::DrawText(canvas, std::string(DexName(view.dex)) + " Pok\xC3\xA9" "dex", UI::Rect{ in.x, in.y, in.w, 16 },
+        Theme::DrawText(canvas, DexTitle(view.dex), UI::Rect{ in.x, in.y, in.w, 16 },
                         Style(modern ? Rgb(0xA8, 0xB6, 0xCC) : Ink, Theme::TextSize::Small));
         if (at >= 0 && at < (int)w.rows.size())
         {
@@ -620,17 +733,19 @@ namespace OneScreen
                                                     Style(Rgb(0xB8, 0xC4, 0xD6), Theme::TextSize::Small))
                                   : Theme::DrawText(canvas, Number(row.number), text, Style(Ink));
             Theme::DrawText(canvas, RowName(row), UI::Inset(text, nw + 6, 0, 0, 0), Style(modern ? White : Ink));
-            static const char *const states[] = { "Not seen", "Seen", "Caught" };
-            Theme::DrawText(canvas, states[(int)row.state], UI::Rect{ in.x + 4, bar.Bottom() + 3, in.w - 4, 19 },
+            Theme::DrawText(canvas, StateWord(row.state), UI::Rect{ in.x + 4, bar.Bottom() + 3, in.w - 4, 19 },
                             Style(modern ? (row.state == DexState::Caught ? Theme::SunGold : White)
                                          : row.state == DexState::Unseen ? Mix(Ink, Sky, 120) : Ink));
         }
         const int py = in.Bottom() - Theme::PromptHeight;
-        const int hw = Theme::DrawButtonPrompt(canvas, in.x, py, Theme::Button::A, "Habitat");
+        const std::vector<UI::s32> widths = Theme::PromptWidths({ { Theme::Button::A, HabitatWord() }, { Theme::Button::B, BackWord() } },
+                                                            modern ? in.w - 4 : 2 * in.w);
+        const int hw = Theme::DrawButtonPrompt(canvas, in.x, py, Theme::Button::A, HabitatWord(), Theme::TextSize::Body, widths[0]);
         const int ny = py - 3 - Theme::PromptHeight;
-        const int aw = DrawArrowsPrompt(canvas, in.x, ny, "Next seen");
+        const int aw = DrawArrowsPrompt(canvas, in.x, ny, TR("dex.next_seen", "Next seen", "Pokédex entry, beside up and down: the next Pokémon that was seen. Max 14"),
+                                        modern ? in.w : in.w - 4 - Theme::PromptWidth(Theme::Button::B, ""));
         if (modern)
-            Theme::DrawButtonPrompt(canvas, in.x + hw + 4, py, Theme::Button::B, "Back");
+            Theme::DrawButtonPrompt(canvas, in.x + hw + 4, py, Theme::Button::B, BackWord(), Theme::TextSize::Body, widths[1]);
         else
             Theme::DrawButtonPrompt(canvas, in.x + aw + 4, ny, Theme::Button::B, "");
     }
@@ -645,7 +760,9 @@ namespace OneScreen
         if (view.infoHidden)
         {
             // Info hidden: only a small prompt to bring it back, in the bottom-left corner.
-            Theme::DrawButtonPrompt(canvas, area.x, area.Bottom() - Theme::PromptHeight - 2, Theme::Button::R, "Show info");
+            Theme::DrawButtonPrompt(canvas, area.x, area.Bottom() - Theme::PromptHeight - 2, Theme::Button::R,
+                                    TR("dex.show", "Show info", "Button hint beside R on an entry: the cards come back. Max 14"),
+                                    Theme::TextSize::Body, area.w);
             return;
         }
         if (at >= 0 && at < (int)w.rows.size())
@@ -663,8 +780,7 @@ namespace OneScreen
             Theme::TextStyle ns = Style(White);
             ns.fit = true;
             Theme::DrawText(canvas, name, UI::Rect{ plate.x + 28 + nw + 6, plate.y + 2, plate.Right() - 8 - (plate.x + 28 + nw + 6), 19 }, ns);
-            static const char *const states[] = { "Not seen", "Seen", "Caught" };
-            const std::string sub = states[(int)row.state];
+            const std::string sub = StateWord(row.state);
             Theme::DrawText(canvas, sub, UI::Rect{ plate.x + 10, plate.y + 23, plate.w - 16, 15 },
                             Style(row.state == DexState::Caught ? Theme::SunGold : Rgb(0xA8, 0xB6, 0xCC), Theme::TextSize::Small));
         }
@@ -673,10 +789,13 @@ namespace OneScreen
         // One row, tight to the corner (two rows reached into big models: Celesteela, Guzzlord).
         const int y = area.Bottom() - Theme::PromptHeight - 2;
         int x = area.x;
-        x += Theme::DrawButtonPrompt(canvas, x, y, Theme::Button::A, "Habitat") + 3;
-        x += Theme::DrawButtonPrompt(canvas, x, y, Theme::Button::Y, "Cry") + 3;
-        x += Theme::DrawButtonPrompt(canvas, x, y, Theme::Button::R, "Hide") + 3;
-        Theme::DrawButtonPrompt(canvas, x, y, Theme::Button::B, "");
+        const Theme::PromptLabels prompts = { { Theme::Button::A, HabitatWord() },
+            { Theme::Button::Y, TR("dex.cry", "Cry", "Pokédex button: plays the cry. Max 8") },
+            { Theme::Button::R, TR("dex.hide_short", "Hide", "Pokédex entry, button hint beside R: hide the cards. Max 10") },
+            { Theme::Button::B, "" } };
+        const std::vector<UI::s32> widths = Theme::PromptWidths(prompts, area.w - 9);
+        for (size_t i = 0; i < prompts.size(); i++)
+            x += Theme::DrawButtonPrompt(canvas, x, y, prompts[i].first, prompts[i].second, Theme::TextSize::Body, widths[i]) + 3;
     }
 
     void DrawPokedex(UI::Canvas &canvas, const DexView &view)

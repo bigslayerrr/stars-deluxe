@@ -37,7 +37,22 @@ namespace OneScreen
     static volatile bool s_actionTouching = false;
     static volatile u32 s_hideMask = 0;            // owners hiding touch (CursorHideTouch)
     static volatile bool s_hideHeld = false;
+    static const TouchArea *volatile s_limit = nullptr;   // CursorLimitTouch
+    static TouchAreaState s_limitState;                   // game thread
     static volatile u16 s_actionX = 0, s_actionY = 0;
+    static volatile u32 s_keepAt = 0, s_keepSize = 0;       // CursorKeepOut: x | y << 16, w | h << 16
+
+    // The touch hook's: whether this touch began on that place.
+    static bool KeptOut(bool touching, u32 x, u32 y)
+    {
+        static bool s_was = false, s_kept = false;
+        const u32 at = s_keepAt, size = s_keepSize;
+        if (!touching) s_kept = false;
+        else if (!s_was)
+            s_kept = x >= (at & 0xFFFF) && y >= at >> 16 && x < (at & 0xFFFF) + (size & 0xFFFF) && y < (at >> 16) + (size >> 16);
+        s_was = touching;
+        return s_kept;
+    }
 
     static bool IsTouching(void)
     {
@@ -91,8 +106,11 @@ namespace OneScreen
             s_realX = out[0].x;
             s_realY = out[0].y;
             s_realTouching = out[0].touching;
+            if (KeptOut(out[0].touching != 0, out[0].x, out[0].y))
+                for (s32 i = 0; i < n; i++) out[i].touching = 0;
         }
         MaskTouchSamples(s_capture, InputCaptureRequest(), out, n);
+        LimitTouchSamples(s_limitState, s_limit, out, n);
         // A screen that takes taps itself (CursorHideTouch): the game sees none, and a touch held
         // when hiding ends stays hidden until it is lifted.
         if (s_hideMask != 0 || s_hideHeld)
@@ -152,7 +170,7 @@ namespace OneScreen
         CursorKeys(settings.cursorSource, up, down, left, right);
         const s32 top = (s32)settings.cursorSpeed;
 
-        const u32 keys = Controller::GetKeysDown();
+        const u32 keys = InputModalBlocks() ? 0 : Controller::GetKeysDown();
         s32 dx = 0, dy = 0;
         if (keys & left)  dx--;
         if (keys & right) dx++;
@@ -164,8 +182,10 @@ namespace OneScreen
         {
             held++;
             const s32 speed = held < 10 ? 1 : (held < 30 ? (top < 3 ? top : 3) : top);
-            s_x = Clamp(s_x + dx * speed, 0, BottomWidth - 1);
-            s_y = Clamp(s_y + dy * speed, 0, ScreenHeight - 1);
+            const TouchArea *limit = s_limit;
+            const TouchArea in = limit != nullptr ? *limit : TouchArea{ 0, 0, BottomWidth, ScreenHeight };
+            s_x = Clamp(s_x + dx * speed, in.x, in.x + in.w - 1);
+            s_y = Clamp(s_y + dy * speed, in.y, in.y + in.h - 1);
         }
         else
             held = 0;
@@ -216,13 +236,45 @@ namespace OneScreen
         return IsTouching();
     }
 
+    // The owners that held the touch at the last scene change and haven't asked for it since (CursorTouchSceneCheck).
+    static u32 s_sceneHeld = 0;
+
     void CursorHideTouch(u32 owner, bool hide)
     {
+        if (hide)
+            s_sceneHeld &= ~owner;      // still up: kept over the scene change
         const u32 mask = hide ? (s_hideMask | owner) : (s_hideMask & ~owner);
         if (mask == 0 && s_hideMask != 0)
             s_hideHeld = s_realTouching != 0;
         s_hideMask = mask;
     }
+
+    // Not given back at a new scene: those that say it only once or only when it changes (the setup 1 << 17, the Stars menu
+    // 1 << 24, a skip's cover 1 << 25). None of them belongs to a scene. Every other owner says it again each frame, wherever its
+    // turn is in the frame: the L + R line (1 << 26) and the Link Cable's question (1 << 22) before the scene check, the screens
+    // after it. They were let go at the scene change itself and had to say it again in the same frame; the game's touch reader
+    // runs on its own thread and read the touch in between, so a tap that began then reached the new scene.
+    static constexpr u32 HideStays = (1u << 17) | (1u << 24) | (1u << 25);
+
+    void CursorTouchSceneCheck(bool newScene)
+    {
+        // A whole frame since the scene changed: every owner still up has asked again by now, the rest went with their scene.
+        const u32 gone = s_sceneHeld;
+        s_sceneHeld = 0;
+        if (gone != 0)
+            CursorHideTouch(gone, false);
+        if (newScene)
+            s_sceneHeld = s_hideMask & ~HideStays;
+    }
+
+    void CursorKeepOut(u32 x, u32 y, u32 w, u32 h)
+    {
+        s_keepSize = 0;     // never the new place with the old size
+        s_keepAt = x | y << 16;
+        s_keepSize = w | h << 16;
+    }
+
+    void CursorLimitTouch(const TouchArea *area) { s_limit = area; }
 
     void TouchToLayer(u32 tx, u32 ty, float &x, float &y)
     {
@@ -249,13 +301,13 @@ namespace OneScreen
             {
                 x = s_fingerX;
                 y = s_fingerY;
-                return true;
+                return !InputModalBlocks();
             }
             s_fingerUntil = 0;
         }
         x = s_realX;
         y = s_realY;
-        return s_realTouching != 0;
+        return s_realTouching != 0 && !InputModalBlocks();
     }
 
     void CursorActionTouch(bool touching, u32 x, u32 y)

@@ -306,6 +306,37 @@ namespace OneScreen
         return true;
     }
 
+    bool MigrateOldUiStyleDefault(std::string &text)
+    {
+        static const char *const Old = "; Look of the redesigned screens: current, d (Alola Edge) or e (Hau'oli Honeycomb).";
+        static const char *const New = "; Look of the redesigned screens: d (Alola Edge, default), e (Hau'oli Honeycomb) or current.";
+        const size_t at = text.find(Old);
+        if (at == std::string::npos || (at > 0 && text[at - 1] != '\n'))
+            return false;
+        const size_t end = at + std::strlen(Old);
+        if (end < text.size() && text[end] != '\n' && text[end] != '\r')
+            return false;
+        text = text.substr(0, at) + New + text.substr(end);
+        // Under the old comment, current was the default nobody picked (the menu that sets it was
+        // never in a build): it becomes d. d or e stay.
+        bool current = false;
+        for (size_t pos = 0; pos < text.size();)
+        {
+            const size_t nl = text.find('\n', pos);
+            const size_t stop = nl == std::string::npos ? text.size() : nl;
+            std::string line;
+            for (size_t i = pos; i < stop; i++)
+                if (text[i] != ' ' && text[i] != '\t' && text[i] != '\r')
+                    line += (char)std::tolower((unsigned char)text[i]);
+            if (line.compare(0, 9, "ui_style=") == 0)
+                current = line == "ui_style=current" || line == "ui_style=classic";
+            pos = stop + 1;
+        }
+        if (current)
+            text = SetIniValue(text, "display", "ui_style", "d");
+        return true;
+    }
+
     bool MigrateOldBattleSizeDefault(std::string &text)
     {
         static const char *const Old = "; Battle display size: medium (default), small (80 %, each part toward its corner),";

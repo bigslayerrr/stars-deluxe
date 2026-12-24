@@ -1,9 +1,11 @@
 #include "Screens/PartyScreen.hpp"
+#include "Lang.hpp"
 #include "Screens/BattleScreen.hpp"
 #include "Cursor.hpp"
 #include "UI/IconService.hpp"
 #include "UI/Record.hpp"
 
+#include <algorithm>
 #include <map>
 #include <new>
 
@@ -17,13 +19,23 @@
 #include "Party.hpp"
 #include "Scene.hpp"
 #include "Screens/Bag.hpp"
+#include "Screens/ListDrag.hpp"
+#include "SpeciesData.hpp"
 #include "Screens/PartyMenu.hpp"
 #include "Screens/PromptTaps.hpp"
+#include "Screens/PartyStyled.hpp"
+#include "Screens/Pokedex.hpp"
+#include "Screens/SummaryStyled.hpp"
+#include "Screens/PressLead.hpp"
+#include "Settings.hpp"
 #include "UI/Theme.hpp"
 #include "UI/Device.hpp"
 #include "UI/Assets.hpp"
+#include "UI/Design.hpp"
+#include "UI/GameAssets.hpp"
 #include "UI/Layer.hpp"
 #include "UI/ScreenBuffer.hpp"
+#include "UI/StyleD.hpp"
 
 namespace OneScreen
 {
@@ -112,6 +124,10 @@ namespace OneScreen
     static u32 s_ringSeenCount = 0, s_ringLastCount = 0;
     static const u32 RingStable = 3;
     static std::string s_summaryLogged;
+    // Alola Edge / Honeycomb: the page L/R chose and the Moves page's cursor, from Info and the first
+    // move on every time a summary opens.
+    static u8 s_summaryPage = 0, s_summaryMove = 0;
+    static bool s_wasStatus = false, s_summaryOpening = false;
 
     // A Use / Give / Take in progress.
     struct ItemJob
@@ -153,6 +169,60 @@ namespace OneScreen
     static std::vector<UI::Theme::RowHit> s_partyRows;         // the same: the item list's rows, a question's answers
     static UI::Layer s_layer;
     static u32 s_drawnVersion = ~0u;
+    static const char *s_lookWhy = "";      // why the list is drawn in the Current look (party-ui status)
+    // The styled list's motion (Screens/PartyStyled.hpp), osGetTime; 0: not running. The entrance
+    // starts at the first drawing that has Pokemon in it, so the loading gap doesn't eat it.
+    static volatile bool s_enterWanted = false;
+    static u64 s_enterMs = 0;               // OSD callback only
+    static u64 s_cursorMs = 0, s_closeMs = 0;   // under s_viewLock
+    static int s_cursorFrom = -1;
+    static u64 s_menuMs = 0, s_menuCloseMs = 0;     // the A menu opened / closed; under s_viewLock
+    static int s_menuRow = -1, s_menuPick = 0;
+    static u64 s_cardMs = 0, s_cardCloseMs = 0;     // the item card came / went (Give / Use item); under s_viewLock
+    static PartyItemCard s_cardWas;                 // what it showed when it went; the same
+    static bool s_styledMoving = false;     // OSD callback only: the last drawing wasn't at rest
+    static const u64 CloseGiveUpMs = 1200;  // the summary's B didn't close it after all (the Party's: PartyCloseGivesUp)
+    static volatile bool s_partyLeft = false;   // the game's Party has gone: the loading gap after it (PartyCloseGivesUp)
+
+    // The styled summary's motion (Screens/SummaryStyled.hpp), the same way; all under s_viewLock.
+    static u64 s_sumEnterMs = 0, s_sumPageMs = 0, s_sumMoveMs = 0, s_sumMonMs = 0, s_sumCloseMs = 0;
+    static int s_sumPageFrom = -1, s_sumMoveFrom = -1;
+
+    static float Since(u64 ms, u64 now) { return ms != 0 && now >= ms ? (float)(now - ms) / 1000.f : 100.f; }
+    static PartyClock StyledClock(u64 now)
+    {
+        PartyClock c;
+        c.rest = MenuRestNow();
+        c.still = UI::StyleD::CurrentMotion() != UI::Entrance::Motion::Full;
+        c.shown = Since(s_enterMs, now);
+        c.cursor = Pressed(Since(s_cursorMs, now));
+        c.from = s_cursorFrom;
+        c.menu = Pressed(Since(s_menuMs, now));
+        c.menuClose = s_menuCloseMs != 0 ? Since(s_menuCloseMs, now) : -1.f;
+        c.menuRow = s_menuRow;
+        c.menuPick = s_menuPick;
+        c.card = Pressed(Since(s_cardMs, now));
+        c.cardClose = s_cardCloseMs != 0 ? Since(s_cardCloseMs, now) : -1.f;
+        c.cardWas = s_cardWas;
+        if (s_closeMs != 0 && now >= s_closeMs && PartyCloseGivesUp(now - s_closeMs, s_partyLeft)) s_closeMs = 0;
+        c.close = s_closeMs != 0 ? Since(s_closeMs, now) : -1.f;
+        return c;
+    }
+
+    static SummaryClock StyledSummaryClock(u64 now)
+    {
+        SummaryClock c;
+        c.still = UI::StyleD::CurrentMotion() != UI::Entrance::Motion::Full;
+        c.shown = Since(s_sumEnterMs, now);
+        c.page = Since(s_sumPageMs, now);
+        c.fromPage = s_sumPageFrom;
+        c.move = Since(s_sumMoveMs, now);
+        c.fromMove = s_sumMoveFrom;
+        c.mon = Since(s_sumMonMs, now);
+        if (s_sumCloseMs != 0 && now - s_sumCloseMs >= CloseGiveUpMs) s_sumCloseMs = 0;
+        c.close = s_sumCloseMs != 0 ? Since(s_sumCloseMs, now) : -1.f;
+        return c;
+    }
 
     static void ScanRing(const Screen &screen)
     {
@@ -204,12 +274,15 @@ namespace OneScreen
         bool redraw = s_viewVersion != s_drawnVersion;
         // Stars Deluxe: the list is a dock while the host draws; the summary stays full.
         PartySetDock(UI::Record::HostActive());
-        const UI::Rect area = s_drawIsSummary ? SummaryArea : PartyListArea();
+        const bool styled = (s_drawIsSummary ? s_drawSummary.look : s_drawParty.look) != PartyLook::Current;
+        const UI::Rect area = styled ? PartyStyledArea : s_drawIsSummary ? SummaryArea : PartyListArea();
+        redraw = redraw || (styled && (s_styledMoving || (s_drawIsSummary ? s_sumCloseMs : s_closeMs) != 0));
+        redraw = redraw || (styled && !s_drawIsSummary && RestMoving(MenuRestNow(), UI::StyleD::CurrentMotion() != UI::Entrance::Motion::Full));     // it comes by itself
         static UI::Rect s_area = {};
         if (fresh || !s_layer.Matches(fb) || area.x != s_area.x || area.w != s_area.w || area.y != s_area.y || area.h != s_area.h)
         {
             // fresh: another screen drew in the buffer meanwhile.
-            if (!s_layer.SetupHiRes(fb, area, PartyRadius, UI::MenuSlot, pixels, UI::ScreenBuffer::Bytes))
+            if (!s_layer.SetupHiRes(fb, area, styled ? 0 : PartyRadius, UI::MenuSlot, pixels, UI::ScreenBuffer::Bytes))
                 return false;
             s_area = area;
             redraw = true;
@@ -221,10 +294,31 @@ namespace OneScreen
             UI::Theme::CapturePrompts(&hits);
             std::vector<UI::Theme::RowHit> rows;
             UI::Theme::CaptureRows(&rows);
-            if (s_drawIsSummary)
+            if (s_drawIsSummary && s_drawSummary.look != PartyLook::Current)
+            {
+                const SummaryClock clock = StyledSummaryClock(osGetTime());
+                DrawSummaryStyled(canvas, s_drawSummary, clock);
+                s_styledMoving = SummaryStyledMoving(s_drawSummary.look, clock, s_drawSummary.model);
+            }
+            else if (s_drawIsSummary)
                 DrawSummary(canvas, s_drawSummary);
+            else if (s_drawParty.look != PartyLook::Current)
+            {
+                const u64 now = osGetTime();
+                if (s_enterWanted && !s_drawParty.mons.empty())
+                {
+                    s_enterWanted = false;
+                    s_enterMs = now;
+                }
+                const PartyClock clock = StyledClock(now);
+                DrawPartyStyled(canvas, s_drawParty, clock);
+                s_styledMoving = PartyStyledMoving(s_drawParty.look, clock);
+            }
             else
+            {
                 DrawParty(canvas, s_drawParty);
+                if (!s_drawParty.mons.empty()) s_enterWanted = false;   // it came up in the Current look: no entrance later
+            }
             UI::Theme::CapturePrompts(nullptr);
             UI::Theme::CaptureRows(nullptr);
             s_partyPrompts = hits;
@@ -307,6 +401,13 @@ namespace OneScreen
         v.icon = UI::Icons::Index(mon.species, mon.altForm, mon.gender < 2 ? mon.gender : 0, mon.isEgg);
         v.hp = mon.hp;
         v.maxHp = mon.maxHp;
+        if (!mon.isEgg)
+        {
+            SpeciesTypes(mon.species, mon.altForm, v.types);
+            ExpProgress(SpeciesGrowth(mon.species, mon.altForm), mon.level, mon.exp, v.expToNext, v.expFrac);
+            // The summary reads its own from the game's loader; the list's card has the game's text.
+            v.ability = UI::AssetAbilityName(mon.ability);
+        }
         v.status = mon.status;
         v.pokerus = mon.pokerus;
         ApplyMarksTest(v.status, v.pokerus);
@@ -346,6 +447,9 @@ namespace OneScreen
         const BagState bag = ReadBag();
         static const Pocket pockets[(int)PartyPocket::Count] = { Pocket::Medicine, Pocket::Items, Pocket::TMs,
                                                                   Pocket::Berries };
+        // Each pocket copied at once (2 system calls) rather than one call a slot (662 for the four,
+        // every ReadEvery frames). Static: plugin thread only, and 1.7 KB is much for its stack.
+        static u32 s_words[BagPocketMaxSlots];
         for (int p = 0; p < (int)PartyPocket::Count; p++)
         {
             std::vector<PartyBagItem> &list = s_items[p];
@@ -353,9 +457,10 @@ namespace OneScreen
             if (!bag.valid)
                 continue;
             const u32 cap = bag.capacity[(int)pockets[p]];
+            const bool copied = CopyBagPocket(bag, pockets[p], s_words);
             for (u32 i = 0; i < cap; i++)
             {
-                const BagSlot slot = ReadBagSlot(bag, pockets[p], i);
+                const BagSlot slot = copied ? DecodeBagSlot(s_words[i]) : ReadBagSlot(bag, pockets[p], i);
                 // The Bag lists the non-zero slots in array order.
                 if (slot.item == 0 || slot.count == 0)
                     continue;
@@ -413,7 +518,7 @@ namespace OneScreen
         if (pos < 0 || pos >= Count())
             return "?";
         // An Egg from elsewhere can carry its Pokemon's name.
-        return s_mons[pos].egg ? std::string("Egg") : s_mons[pos].name;
+        return s_mons[pos].egg ? std::string(TR("mon.egg", "Egg", "Name shown for an Egg. Max 10")) : s_mons[pos].name;
     }
 
     std::vector<PartyMonView> PartyScreenMons(u32 sceneManager)
@@ -524,7 +629,7 @@ namespace OneScreen
                 log.push_back("party-ui: can't go on natively; the native screen steps aside (L+R panel)");
                 s_yield = true;
             }
-            s_note = "Couldn't do that now";
+            s_note = TR("party.note.cant", "Couldn't do that now", "Party note. Max 40");
             s_stage = Stage::Idle;
             s_busy.clear();
             return false;
@@ -558,10 +663,23 @@ namespace OneScreen
             MakePartyRestoreAction(s_action, pos, pocket);
         else
             MakePartyHeldBagAction(s_action, pos, pocket);
-        Start(Stage::BagOpen, sceneManager, (give ? "Giving " : "Using ") + s_job.item.name + "...", log);
+        Start(Stage::BagOpen, sceneManager, Lang::Fill(give ? TR("party.busy.giving", "Giving {item}...", "Party footer while the game does it; {item} an item. Max 34")
+                         : TR("party.busy.using", "Using {item}...", "Party footer while the game does it; {item} an item. Max 34"), { { "item", s_job.item.name } }), log);
     }
 
     static void RunCommand(const PartyCommand &cmd, u32 sceneManager, std::vector<std::string> &log);
+
+    // B on the list closes the game's own Party screen: the styled list leaves with it.
+    static bool s_tappedB = false;
+    static void NoteClose(void)
+    {
+        const bool b = s_tappedB || (CaptureRealPressed() & (u32)Key::B) != 0;
+        s_tappedB = false;
+        if (!b || s_drawParty.look == PartyLook::Current || s_drawIsSummary) return;
+        s_viewLock.Lock();
+        s_closeMs = osGetTime();
+        s_viewLock.Unlock();
+    }
 
     // Taps on the HD Party (phones, Mac; host flag 8): a card opens that Pokemon's options and
     // an option is chosen, as A on them; touch is hidden from the game meanwhile (its own party
@@ -571,14 +689,18 @@ namespace OneScreen
     static u32 s_promptKey = 0;
     static std::string s_promptLog;
     static bool s_takesTaps = false;
-    static int s_tappedRow = -1;            // this frame's tap, on a row of the items or a question's answer
+    static int s_tappedRow = -1;            // the same tap, on a row of the items or a question's answer
+    static int s_tapX = -1, s_tapY = -1;    // a tap that began this frame and hit no prompt, in the layer's px
     bool PartyScreenTakesTaps(void) { return s_takesTaps; }
-    static int TappedTarget(bool &isCard)
+    static ListDrag s_drag;
+    static int s_dragRows = 0;              // rows a finger has dragged the item list this frame
+    // `where`: 0 the list and its pages, 1 the summary, 2 the game asks for a Pokémon.
+    static int TappedTarget(bool &isCard, u32 where = 0)
     {
         static bool s_was = false;
         u32 tx = 0, ty = 0;
         const bool touching = CaptureRealTouch(tx, ty);
-        const bool began = touching && !s_was;
+        bool began = touching && !s_was;
         s_was = touching;
         // The second tap of a double tap is not for what the first one opened: "Use item", twice, was the item under it too.
         static TapGuard s_guard;
@@ -586,15 +708,34 @@ namespace OneScreen
         const u32 now = (u32)osGetTime();
         if (!s_takesTaps || now - s_guardMs > 250) s_guard.Forget();        // away in between
         s_guardMs = now;
-        const bool settled = s_guard.Settled(TapGuard::Of(s_menu.Page() == PartyPage::Ask ? s_ask.title : std::string(), (u32)s_menu.Page()), now);
+        const bool settled = s_guard.Settled(TapGuard::Of(s_menu.Page() == PartyPage::Ask ? s_ask.title : std::string(), (u32)s_menu.Page() + 8 * where), now);
         static bool s_down = false, s_inTime = false;      // when the finger landed, not when it is lifted
         if (touching && !s_down) s_inTime = settled;
         s_down = touching;
-        s_tappedRow = -1;
-        if (!began || !s_inTime || !s_takesTaps)
-            return -1;
+        s_tapX = s_tapY = s_tappedRow = -1;
+        s_dragRows = 0;
         float fx, fy;
         TouchToLayer(tx, ty, fx, fy);
+        // The item list: a tap comes when the finger is lifted, and a drag scrolls (ListDrag.hpp).
+        const bool items = s_menu.Page() == PartyPage::Items, styled = s_drawParty.look != PartyLook::Current;
+        const ListDrag::Touch t = s_drag.Step(items && s_takesTaps && !InputModalBlocks(), touching, fx, fy,
+                                              (u32)s_menu.Pocket() | (u32)s_items[(int)s_menu.Pocket()].size() << 8, (u32)s_menu.ItemCursor());
+        if (items)
+        {
+            if (t.began)
+            {
+                UI::Theme::Button button;
+                s_viewLock.Lock();
+                if (!UI::Theme::HitPrompt(s_partyPrompts, (s32)fx, (s32)fy, button)) s_drag.Rows(styled ? PartyStyledItemPitch : PartyItemPitch());
+                s_viewLock.Unlock();
+            }
+            s_dragRows = t.rows;
+            began = t.tap && t.sure;
+            fx = t.x; fy = t.y;
+        }
+        // s_inTime: from when the finger landed, so it still holds for the item list's tap, which comes when it is lifted.
+        if (!began || !s_inTime || !s_takesTaps)
+            return -1;
         const int x = (int)fx, y = (int)fy;
         {
             UI::Theme::Button button;
@@ -610,15 +751,18 @@ namespace OneScreen
                 s_promptKey = button == Button::A ? PartyKey::A : button == Button::B ? PartyKey::B
                             : button == Button::X ? PartyKey::X : button == Button::Y ? PartyKey::Y
                             : button == Button::L ? PartyKey::L : button == Button::R ? PartyKey::R : 0u;
+                s_tappedB = button == Button::B;
                 return -1;
             }
         }
+        s_tapX = x;
+        s_tapY = y;
         if (s_menu.Page() == PartyPage::List || s_menu.Page() == PartyPage::Swap)
         {
             isCard = true;
             for (int i = 0; i < Count(); i++)
             {
-                const UI::Rect r = PartyCardRect(i);
+                const UI::Rect r = s_drawParty.look != PartyLook::Current ? PartyStyledRowRect(s_drawParty.look, i) : PartyCardRect(i);
                 if (x >= r.x && x < r.Right() && y >= r.y && y < r.Bottom())
                     return i;
             }
@@ -631,7 +775,8 @@ namespace OneScreen
             if (s_drawParty.page == s_menu.Page()) s_tappedRow = UI::Theme::HitRow(s_partyRows, x, y);
             s_viewLock.Unlock();
         }
-        return s_menu.Page() == PartyPage::Menu ? PartyOptionAt(x, y) : -1;
+        if (s_menu.Page() != PartyPage::Menu) return -1;
+        return s_drawParty.look != PartyLook::Current ? PartyStyledOptionAt(s_drawParty, x, y) : PartyOptionAt(x, y);
     }
 
     static void HandleInput(u32 sceneManager, std::vector<std::string> &log)
@@ -642,8 +787,16 @@ namespace OneScreen
         const u32 keys = PressedKeys() | promptKey;
         s_promptKey = 0;
         const PartyPage pageBefore = s_menu.Page();
-        if (keys != 0 || tapped >= 0 || s_tappedRow >= 0) s_note.clear();
+        if (keys != 0 || tapped >= 0 || s_tapX >= 0) s_note.clear();
         if (!s_promptLog.empty()) { log.push_back(s_promptLog); s_promptLog.clear(); }
+        if (s_dragRows != 0)
+        {
+            PartyMenuInput list;
+            list.items = &s_items[(int)s_menu.Pocket()];
+            const bool styled = s_drawParty.look != PartyLook::Current;
+            if (!s_menu.DragItems(s_dragRows, list, styled ? PartyStyledItemRows : PartyItemRows, styled ? PartyStyledItemsBefore : PartyItemsBefore))
+                s_drag.AtEnd();
+        }
         const int row = s_tappedRow;
         if (keys == 0 && tapped < 0 && row < 0)
             return;
@@ -661,7 +814,8 @@ namespace OneScreen
         }
         if (tapped >= 0)
             log.push_back(Utils::Format("party-ui: tap on %s %d", isCard ? "card" : "option", tapped + 1));
-        const PartyCommand cmd = row >= 0 ? s_menu.TapRow(row, in) : tapped >= 0 ? (isCard ? s_menu.TapCard(tapped, in) : s_menu.TapOption(tapped, in))
+        // The item list: after a drag, the row it left picked wants a tap of its own first (TapItem).
+        const PartyCommand cmd = row >= 0 ? (pageBefore == PartyPage::Items ? s_menu.TapItem(row, in) : s_menu.TapRow(row, in)) : tapped >= 0 ? (isCard ? s_menu.TapCard(tapped, in) : s_menu.TapOption(tapped, in))
                                              : s_menu.Press(keys, in);
         // A tapped prompt our menu doesn't act on (B on the list: the game itself closes the Party):
         // as the real button, to the game.
@@ -748,7 +902,8 @@ namespace OneScreen
                                         took ? "took" : "take FAILED:", b.item.c_str(), b.name.c_str(), b.item.c_str(),
                                         after.item.empty() ? "-" : after.item.c_str(), b.item.c_str(), countBefore,
                                         countAfter, fail));
-            s_note = took ? "Received the " + b.item + " from " + b.name : "Couldn't take the item";
+            s_note = took ? Lang::Fill(TR("party.note.received", "Received the {item} from {name}", "Party note: the held item is back in the Bag; {item} an item, {name} a Pokémon. Max 44"), { { "item", b.item }, { "name", b.name } })
+                          : std::string(TR("party.note.take_failed", "Couldn't take the item", "Party note. Max 40"));
             return;
         }
         const u16 countAfter = CountOf(s_items[(int)j.pocket], j.item.id);
@@ -760,8 +915,9 @@ namespace OneScreen
                                         b.name.c_str(), b.item.empty() ? "-" : b.item.c_str(),
                                         after.item.empty() ? "-" : after.item.c_str(), j.item.name.c_str(),
                                         j.item.count, countAfter, fail));
-            s_note = gave ? after.name + " is now holding the " + j.item.name
-                          : ok ? b.name + " kept its item" : "Something went wrong (see the log)";
+            s_note = gave ? Lang::Fill(TR("party.note.holding", "{name} is now holding the {item}", "Party note; {name} a Pokémon, {item} an item. Max 44"), { { "name", after.name }, { "item", j.item.name } })
+                     : ok ? Lang::Fill(TR("party.note.kept", "{name} kept its item", "Party note; {name} a Pokémon. Max 40"), { { "name", b.name } })
+                          : std::string(TR("party.note.wrong", "Something went wrong (see the log)", "Party note. Max 44"));
             return;
         }
         // A TM stays in the Bag: a changed move set counts as used too.
@@ -781,13 +937,15 @@ namespace OneScreen
         std::string learned = j.learned;
         if (learned.empty() && j.teachMove != 0 && ok)      // the HD page asked: what became of it
         {
-            learned = b.name + " did not learn " + MoveNameOf(j.teachMove);
+            const std::string move = MoveNameOf(j.teachMove);
+            learned = Lang::Fill(TR("learn.not_learned", "{name} did not learn {move}", "Move learning, result; {name} a Pokémon, {move} a move. Max 44"), { { "name", b.name }, { "move", move } });
             for (int i = 0; i < 4; i++)
                 if (after.moves[i] == j.teachMove && b.moves[i] != j.teachMove)
-                    learned = b.name + " learned " + MoveNameOf(j.teachMove);    // short: the dock is 180 px
+                    learned = Lang::Fill(TR("party.note.learned_one", "{name} learned {move}", "Party note; {name} a Pokémon, {move} a move. Max 40"), { { "name", b.name }, { "move", move } });    // short: the dock is 180 px
         }
-        s_note = !learned.empty() ? learned : changed ? j.item.name + " used on " + b.name
-                         : ok ? "It won't have any effect" : "Something went wrong (see the log)";
+        s_note = !learned.empty() ? learned : changed ? Lang::Fill(TR("party.note.used", "{item} used on {name}", "Party note; {item} an item, {name} a Pokémon. Max 44"), { { "item", j.item.name }, { "name", b.name } })
+                 : ok ? std::string(TR("party.note.no_effect", "It won't have any effect", "Party note: the item does nothing. Max 40"))
+                      : std::string(TR("party.note.wrong", "Something went wrong (see the log)", "Party note. Max 44"));
         if (s_job.declined && !changed) s_note.clear();
     }
 
@@ -795,9 +953,10 @@ namespace OneScreen
     {
         log.push_back(std::string("party-ui: ") + (s_job.kind == ItemJob::Give ? "give" : "use") + " FAILED: " + why
                       + "; back to the Party screen");
-        s_note = "Couldn't " + std::string(s_job.kind == ItemJob::Give ? "give " : "use ") + s_job.item.name;
+        s_note = Lang::Fill(s_job.kind == ItemJob::Give ? TR("party.note.give_failed", "Couldn't give {item}", "Party note; {item} an item. Max 40")
+                                                        : TR("party.note.use_failed", "Couldn't use {item}", "Party note; {item} an item. Max 40"), { { "item", s_job.item.name } });
         MakePartyBagBackAction(s_action);
-        Start(Stage::BagBack, sceneManager, "Going back...", log);
+        Start(Stage::BagBack, sceneManager, TR("party.busy.back", "Going back...", "Party footer while the game's Bag closes. Max 28"), log);
     }
 
     static void Seek(u32 sceneManager, std::vector<std::string> &log)
@@ -880,7 +1039,8 @@ namespace OneScreen
         {
             BackOut(sceneManager, Utils::Format("%s can't be %s here (menu%s)", s_job.item.name.c_str(),
                                                 give ? "given" : "used", entries.c_str()), log);
-            s_note = give ? s_job.item.name + " can't be held" : s_job.item.name + " can't be used on " + s_job.before.name;
+            s_note = give ? Lang::Fill(TR("party.note.cant_hold", "{item} can't be held", "Party note; {item} an item. Max 40"), { { "item", s_job.item.name } })
+                          : Lang::Fill(TR("party.note.cant_use", "{item} can't be used on {name}", "Party note; {item} an item, {name} a Pokémon. Max 44"), { { "item", s_job.item.name }, { "name", s_job.before.name } });
             return;
         }
         log.push_back(Utils::Format("party-ui: item menu%s, %s is %d from the bottom", entries.c_str(),
@@ -938,7 +1098,7 @@ namespace OneScreen
             j.ask = ItemJob::AskTeach;
             j.teachMove = teach.newMove;
             const std::string move = MoveNameOf(teach.newMove);
-            s_ask.title = mon.name + " wants to learn " + move + ".\nForget which move?";
+            s_ask.title = Lang::Fill(TR("party.ask.forget", "{name} wants to learn {move}.\nForget which move?", "Question over the list of moves, two lines (keep the line break); {name} a Pokémon, {move} a move. Max 44 per line"), { { "name", mon.name }, { "move", move } });
             s_ask.moves = true;
             for (int i = 0; i < 4; i++)
             {
@@ -949,7 +1109,7 @@ namespace OneScreen
                 s_ask.choices.push_back(c);
             }
             PartyChoice skip;
-            skip.label = "Don't learn " + move;
+            skip.label = Lang::Fill(TR("learn.skip", "Don't learn {move}", "Move learning, the last entry; {move} a move. Max 34"), { { "move", move } });
             s_ask.choices.push_back(skip);
             log.push_back(Utils::Format("party-ui: teach screen: %s wants %s (%u, param %u); knows ", mon.name.c_str(),
                                         move.c_str(), teach.newMove, teach.pokeId) + MovesText(mon));
@@ -958,16 +1118,16 @@ namespace OneScreen
         {
             j.ask = ItemJob::AskYesNo;
             s_ask.title = j.kind == ItemJob::Give && !j.before.item.empty()
-                          ? mon.name + " is already holding " + j.before.item + ".\nSwitch it for the " + j.item.name + "?"
-                          : "The game asks about the " + j.item.name + ":\nYes or No? (L+R shows it)";
+                          ? Lang::Fill(TR("party.ask.switch", "{name} is already holding {old}.\nSwitch it for the {item}?", "Question, two lines (keep the line break); {name} a Pokémon, {old} and {item} items. Max 44 per line"), { { "name", mon.name }, { "old", j.before.item }, { "item", j.item.name } })
+                          : Lang::Fill(TR("party.ask.game", "The game asks about the {item}:\nYes or No? (L+R shows it)", "Question, two lines (keep the line break); {item} an item; L+R are the buttons. Max 44 per line"), { { "item", j.item.name } });
             s_ask.choices = { PartyChoice{ "Yes" }, PartyChoice{ "No" } };
             s_askCancel = 1;
-            log.push_back("party-ui: ask yes/no: " + s_ask.title.substr(0, s_ask.title.find('\n')));
+            log.push_back("party-ui: ask yes/no: " + j.item.name + (j.before.item.empty() ? "" : ", held " + j.before.item));
         }
         else if (game == PartyGame::BagMoves)
         {
             j.ask = ItemJob::AskPp;
-            s_ask.title = "Restore PP of which move?";
+            s_ask.title = TR("party.ask.pp", "Restore PP of which move?", "Question over the list of moves. Max 40");
             s_ask.moves = true;
             for (int i = 0; i < 4 && mon.moves[i] != 0; i++)
             {
@@ -995,7 +1155,7 @@ namespace OneScreen
                 entries += Utils::Format(" %02X", c);
             if (AsksForMove(j.item.id) && n == moves + 1)
             {
-                s_ask.title = "Restore PP of which move?";
+                s_ask.title = TR("party.ask.pp", "Restore PP of which move?", "Question over the list of moves. Max 40");
                 s_ask.moves = true;
                 for (int i = 0; i < moves; i++)
                 {
@@ -1009,14 +1169,14 @@ namespace OneScreen
             }
             else
             {
-                s_ask.title = "The game asks about the " + j.item.name + "\n(L+R shows the bottom screen)";
+                s_ask.title = Lang::Fill(TR("party.ask.game_menu", "The game asks about the {item}\n(L+R shows the bottom screen)", "Heading over a menu of the game, two lines (keep the line break); {item} an item; L+R are the buttons. Max 44 per line"), { { "item", j.item.name } });
                 for (int i = 0; i < n; i++)
                     s_ask.choices.push_back(PartyChoice{ bag.commands[i] == 0x11 ? std::string("Cancel")
-                                                         : Utils::Format("Option %d", i + 1) });
+                                                         : Lang::Fill(TR("party.option", "Option {n}", "A choice in a menu of the game that we can't read; {n} a number. Max 16"), { { "n", std::to_string(i + 1) } }) });
             }
             if (n > 0 && bag.commands[n - 1] == 0x11)
                 s_askCancel = n - 1;
-            log.push_back(Utils::Format("party-ui: ask menu (%d entries:%s): ", n, entries.c_str()) + s_ask.title.substr(0, s_ask.title.find('\n')));
+            log.push_back(Utils::Format("party-ui: ask menu (%d entries:%s): ", n, entries.c_str()) + j.item.name + (s_ask.moves ? ", which move" : ""));
         }
         s_menu.Ask(0);
         s_stage = Stage::Asking;
@@ -1038,9 +1198,8 @@ namespace OneScreen
                 s_menu.Ask(choice);     // an empty slot: nothing to forget
                 return;
             }
-            j.learned = choice < 4 ? mon.name + " forgot " + MoveNameOf(mon.moves[choice]) + " and learned "
-                                     + MoveNameOf(j.teachMove)
-                                   : mon.name + " did not learn " + MoveNameOf(j.teachMove);
+            j.learned = choice < 4 ? Lang::Fill(TR("party.note.learned", "{name} forgot {old} and learned {move}", "Party note; {name} a Pokémon, {old} and {move} moves. Max 60"), { { "name", mon.name }, { "old", MoveNameOf(mon.moves[choice]) }, { "move", MoveNameOf(j.teachMove) } })
+                                   : Lang::Fill(TR("learn.not_learned", "{name} did not learn {move}", "Move learning, result; {name} a Pokémon, {move} a move. Max 44"), { { "name", mon.name }, { "move", MoveNameOf(j.teachMove) } });
             MakePartyTeachAction(s_action, choice);
             break;
         case ItemJob::AskYesNo:
@@ -1056,7 +1215,7 @@ namespace OneScreen
         }
         j.ask = ItemJob::AskNone;
         j.stable = j.sinceProgress = 0;
-        Start(Stage::FollowAct, sceneManager, "Telling the game...", log);
+        Start(Stage::FollowAct, sceneManager, TR("party.busy.telling", "Telling the game...", "While the game takes the player's answer. Max 34"), log);
     }
 
     static void Follow(u32 sceneManager, const std::string &scene, std::vector<std::string> &log)
@@ -1144,7 +1303,7 @@ namespace OneScreen
             s_stage = Stage::Idle;
             s_yield = true;
             s_busy.clear();
-            s_note = "Finish on the bottom screen (L+R)";
+            s_note = TR("party.note.finish_below", "Finish on the bottom screen (L+R)", "Party note; L+R are the buttons. Max 44");
         }
     }
 
@@ -1157,7 +1316,7 @@ namespace OneScreen
             log.push_back(Utils::Format("party-ui: summary %d (%s)", cmd.pos + 1, NameAt(cmd.pos).c_str()));
             MakePartySummaryAction(s_action, cmd.pos, cmd.pos >= 0 && cmd.pos < Count() && s_mons[cmd.pos].egg);
             s_summaryPos = cmd.pos;
-            Start(Stage::Summary, sceneManager, "Summary: " + NameAt(cmd.pos) + "...", log);   // short: the dock is 180 px
+            Start(Stage::Summary, sceneManager, Lang::Fill(TR("party.busy.summary", "Summary: {name}...", "Party footer while the Summary opens; {name} a Pokémon. Max 28"), { { "name", NameAt(cmd.pos) } }), log);   // short: the dock is 180 px
             break;
 
         case PartyCommand::Swap:
@@ -1167,7 +1326,7 @@ namespace OneScreen
             s_job.pos = cmd.pos;
             s_job.index = cmd.other;
             s_swapBefore = s_mons;
-            Start(Stage::Swap, sceneManager, "Moving " + NameAt(cmd.pos) + "...", log);
+            Start(Stage::Swap, sceneManager, Lang::Fill(TR("party.busy.moving", "Moving {name}...", "Party footer while the game does it; {name} a Pokémon. Max 28"), { { "name", NameAt(cmd.pos) } }), log);
             break;
 
         case PartyCommand::UseItem:
@@ -1189,7 +1348,7 @@ namespace OneScreen
             log.push_back(Utils::Format("party-ui: take %s from %d (%s)", s_job.before.item.c_str(), cmd.pos + 1,
                                         s_job.before.name.c_str()));
             MakePartyTakeAction(s_action, cmd.pos);
-            Start(Stage::Take, sceneManager, "Taking " + s_job.before.item + "...", log);
+            Start(Stage::Take, sceneManager, Lang::Fill(TR("party.busy.taking", "Taking {item}...", "Party footer while the game does it; {item} an item. Max 34"), { { "item", s_job.before.item } }), log);
             break;
 
         case PartyCommand::Answer:
@@ -1215,7 +1374,7 @@ namespace OneScreen
             s_busy.clear();
             if (scene != SceneStatus)
             {
-                s_note = "The summary didn't open";
+                s_note = TR("party.note.no_summary", "The summary didn't open", "Party note. Max 40");
                 log.push_back("party-ui: summary FAILED (scene " + scene + ")");
             }
             break;
@@ -1233,7 +1392,8 @@ namespace OneScreen
             for (int i = 0; i < s_party.count; i++)
                 order += Utils::Format(" %u", s_order[i] + 1);
             log.push_back(Utils::Format("party-ui: swap %s, screen order%s", swapped ? "ok" : "FAILED", order.c_str()));
-            s_note = swapped ? "Moved " + NameAt(b) : "The move didn't work";
+            s_note = swapped ? Lang::Fill(TR("party.note.moved", "Moved {name}", "Party note: it has its new place; {name} a Pokémon. Max 34"), { { "name", NameAt(b) } })
+                             : std::string(TR("party.note.not_moved", "The move didn't work", "Party note: moving a Pokémon to another place failed. Max 40"));
             s_menu.SetCursor(b, Count());
             break;
         }
@@ -1246,7 +1406,7 @@ namespace OneScreen
             if (scene != SceneBag)
             {
                 s_busy.clear();
-                s_note = "Couldn't open the Bag";
+                s_note = TR("party.note.no_bag", "Couldn't open the Bag", "Party note. Max 40");
                 log.push_back("party-ui: item FAILED: the Bag didn't open (scene " + scene + ")");
                 break;
             }
@@ -1310,7 +1470,7 @@ namespace OneScreen
         // not reach the game on the wrong Pokemon).
         SetCapture(s_frames < s_pickOpenUntil ? keys & ~s_pickOpenKey : keys);
         bool isCard = false;
-        const int tapped = TappedTarget(isCard);
+        const int tapped = TappedTarget(isCard, 2);
         u32 pressed = PressedKeys() | s_promptKey;
         if (s_frames < s_pickOpenUntil)
             pressed &= ~s_pickOpenKey;              // our own walk key, read back
@@ -1409,16 +1569,139 @@ namespace OneScreen
         }
         view.busy = s_busy;
         view.note = s_note;
+        // Alola Edge / Honeycomb.
+        view.look = PartyLookFor(view, GetSettings().uiStyle, UI::Record::HostActive() && UI::Record::HostDrawsSlices(), &s_lookWhy);
+        // The item card (Give / Use item): the cursor's item as the Bag knows it. Its assets load the first
+        // time anything asks (Bag.cpp, in a Task), its icons one a frame: the cursor's first, then the rows in
+        // sight; until they are in the card shows the rest, and the key below redraws it when they come.
+        if (view.look != PartyLook::Current && view.page == PartyPage::Items && view.itemCursor >= 0 && view.itemCursor < (int)view.items.size())
+        {
+            const int n = (int)view.items.size();
+            const int first = std::max(0, std::min(view.itemCursor - PartyStyledItemsBefore, n - PartyStyledItemRows));
+            const u16 id = view.items[view.itemCursor].id;
+            u16 ids[1 + PartyStyledItemRows] = {};
+            int count = 0;
+            ids[count++] = id;
+            for (int i = first; i < n && i < first + PartyStyledItemRows; i++)
+            {
+                ids[count++] = view.items[i].id;
+                // Use item: each TM row in sight names its move (the card's is itemFacts.move below).
+                if (!view.giving && view.pocket == PartyPocket::TMs)
+                    view.items[i].move = BagTmMove(view.items[i].id);
+            }
+            BagWantIcons(ids, count);
+            view.itemFacts.id = id;
+            view.itemFacts.icon = BagItemIcon(id);
+            view.itemFacts.text = BagItemDescription(id);
+            view.itemFacts.move = view.giving ? 0 : BagTmMove(id);
+        }
         static std::string last;
-        const std::string key = PartyViewKey(view);
+        std::string key = PartyViewKey(view);
+        if (view.look != PartyLook::Current)
+            // What else the styled drawing reads: the font, the game's text and move table, the motion.
+            key += Utils::Format("/f%u/a%d/m%d", (unsigned)UI::Design::FontEpoch(), UI::GetGameAssets() != nullptr ? 1 : 0, (int)UI::StyleD::CurrentMotion());
         if (key == last && !s_drawIsSummary)
             return;
         last = key;
         s_viewLock.Lock();
+        // The cursor's own motion, only from one styled drawing to the next.
+        if (view.look == PartyLook::Current || s_drawParty.look != view.look || s_drawIsSummary)
+        {
+            s_cursorFrom = -1;
+            s_cursorMs = 0;
+        }
+        else if (s_drawParty.cursor != view.cursor)
+        {
+            s_cursorFrom = s_drawParty.cursor;
+            s_cursorMs = osGetTime();
+        }
+        // The A menu coming in and leaving, the same way.
+        const bool wasMenu = s_drawParty.page == PartyPage::Menu, isMenu = view.page == PartyPage::Menu;
+        if (view.look == PartyLook::Current || s_drawParty.look != view.look || s_drawIsSummary)
+            s_menuMs = s_menuCloseMs = 0;
+        else if (isMenu && !wasMenu)
+        {
+            s_menuMs = osGetTime();
+            s_menuCloseMs = 0;
+        }
+        else if (wasMenu && !isMenu)
+        {
+            s_menuCloseMs = osGetTime();
+            s_menuRow = s_drawParty.cursor;
+            s_menuPick = s_drawParty.menuCursor;
+        }
+        // The item card the same way: it comes with a list that has items, and leaves as it was.
+        const PartyItemCard cardBefore = PartyItemCardOf(s_drawParty), cardNow = PartyItemCardOf(view);
+        if (view.look == PartyLook::Current || s_drawParty.look != view.look || s_drawIsSummary)
+            s_cardMs = s_cardCloseMs = 0;
+        else if (cardNow.on && !cardBefore.on)
+        {
+            s_cardMs = osGetTime();
+            s_cardCloseMs = 0;
+        }
+        else if (cardBefore.on && !cardNow.on)
+        {
+            s_cardCloseMs = osGetTime();
+            s_cardWas = cardBefore;
+        }
         s_drawParty = view;
         s_drawIsSummary = false;
         s_viewVersion = s_viewVersion + 1;
         s_viewLock.Unlock();
+    }
+
+    // What only the styled summary shows. Everything comes from the Pokemon itself, the game's own
+    // text and tables; what can't be read stays empty and its row is left out or shows a dash.
+    static void FillStyledSummary(SummaryView &view, const Pk7 &pk)
+    {
+        view.page = s_summaryPage;
+        view.moveCursor = s_summaryMove;
+        if (!s_foreign)
+            for (int i = 0; i < (int)s_mons.size() && i < 6; i++)
+                view.balls[i] = !s_mons[i].valid || s_mons[i].egg ? 0 : s_mons[i].hp == 0 ? 2 : s_mons[i].status != 0 ? 1 : 0;
+        if (!view.mon.valid || view.mon.egg)
+            return;
+        view.dexNo = PokedexNumberOf(pk.species, view.alolaNo);
+        char text[64];
+        Utf16ToUtf8(pk.otName, 13, text, sizeof(text));
+        view.trainer = text;
+        int digits = 5;
+        const u32 id = TrainerIdShown(pk, digits);
+        view.trainerId = Utils::Format(digits == 6 ? "%06lu" : "%05lu", id);
+        if (!NatureStats(pk.nature, view.natureUp, view.natureDown))
+            view.natureUp = view.natureDown = -1;
+        const UI::GameAssets *assets = UI::GetGameAssets();
+        // Places have a name here only for Sun, Moon, Ultra Sun and Ultra Moon; 30000 on are events.
+        if (assets != nullptr && pk.version >= 30 && pk.version <= 33 && pk.metPlace < 30000 && pk.metPlace < assets->placeNames.size())
+            view.place = assets->placeNames[pk.metPlace];
+        view.metLevel = pk.metLevel;
+        view.hatched = pk.eggPlace != 0;
+        view.exp = pk.exp;
+        for (int i = 0; i < 6; i++)
+        {
+            view.stats[i] = pk.stats[i];
+            view.markings[i] = (u8)(pk.markings >> (2 * i) & 3);
+        }
+        if (!SpeciesBase(pk.species, pk.altForm, view.base))
+            for (u8 &b : view.base) b = 0;
+        if (assets != nullptr && pk.ability < assets->abilityTexts.size())
+            view.abilityText = assets->abilityTexts[pk.ability];
+        static const u8 Block[6] = { 0, 1, 2, 4, 5, 3 };    // display order -> the text file's
+        const int trait = CharacteristicOf(pk), line = Block[trait / 5] * 5 + trait % 5;
+        if (assets != nullptr && line < (int)assets->characteristics.size())
+            view.characteristic = assets->characteristics[line];
+        // The balls' item IDs: 1-16 as the ball's own number, then 492-499, the Sport and the Beast Ball.
+        const u16 ball = pk.ball == 0 || pk.ball > 26 ? 0 : pk.ball <= 16 ? pk.ball : pk.ball <= 24 ? 475 + pk.ball : pk.ball == 25 ? 576 : 851;
+        if (ball != 0)
+            view.ball = Cached(s_itemNames, ball, ReadItem);
+    }
+
+    // The one switch between the game's 3D model and the icon in the new looks' disc or gem. False: the icon.
+    // True once the game's page has its model inside SummaryModelArea (SummaryStyled.hpp) and nothing else
+    // there; it may also answer per Pokemon.
+    static bool SummaryModelInPlace(const SummaryView &)
+    {
+        return false;
     }
 
     static void PublishSummary(u32 sceneManager, std::vector<std::string> &log)
@@ -1439,6 +1722,7 @@ namespace OneScreen
         view.pos = s_summaryPos;
         view.hidden = s_summaryHidden;
         view.judge = s_summaryJudge;
+        view.look = SummaryLookFor(GetSettings().uiStyle, UI::Record::HostActive() && UI::Record::HostDrawsSlices());
         s_summaryEgg = false;
         Pk7 foreign;
         if (s_foreign)
@@ -1460,6 +1744,11 @@ namespace OneScreen
                     view.mon.moveNames[i] = LoaderName(s_moveNames, sceneManager, loader, SummaryMoveDat, view.mon.moves[i]);
             view.mon.ability = LoaderName(s_abilityNames, sceneManager, loader, SummaryAbilityDat, pk.ability);
             view.mon.nature = LoaderName(s_natureNames, sceneManager, loader, SummaryNatureDat, pk.nature);
+            if (view.look != PartyLook::Current)
+            {
+                FillStyledSummary(view, pk);
+                view.model = SummaryModelInPlace(view);
+            }
 
             std::string text;
             std::string line = Utils::Format("party-ui: summary %d of %d: ", view.pos + 1, view.count)
@@ -1485,15 +1774,87 @@ namespace OneScreen
             view.mon.iconReady = ready[0];
         }
         static std::string last;
-        const std::string key = SummaryViewKey(view) + (view.mon.iconReady ? "i" : "");
-        if (key == last && s_drawIsSummary)
+        std::string key = SummaryViewKey(view) + (view.mon.iconReady ? "i" : "");
+        if (view.look != PartyLook::Current)
+            key += Utils::Format("/f%u/a%d/m%d", (unsigned)UI::Design::FontEpoch(), UI::GetGameAssets() != nullptr ? 1 : 0, (int)UI::StyleD::CurrentMotion());
+        if (key == last && s_drawIsSummary && !s_summaryOpening)
             return;
         last = key;
         s_viewLock.Lock();
+        // Its motion: in when it opens, then from one styled drawing to the next.
+        const SummaryView &old = s_drawSummary;
+        const u64 now = osGetTime();
+        if (s_summaryOpening || !s_drawIsSummary || old.look != view.look)
+        {
+            s_sumPageMs = s_sumMoveMs = s_sumMonMs = s_sumCloseMs = 0;
+            s_sumPageFrom = s_sumMoveFrom = -1;
+            s_sumEnterMs = s_summaryOpening ? now : 0;
+            s_summaryOpening = false;
+        }
+        else if (view.look != PartyLook::Current)
+        {
+            const bool other = old.pos != view.pos || old.mon.valid != view.mon.valid || old.mon.egg != view.mon.egg || old.mon.species != view.mon.species
+                            || old.mon.name != view.mon.name;
+            if (other)
+            {
+                s_sumMonMs = now;
+                s_sumPageFrom = s_sumMoveFrom = -1;
+            }
+            else if (old.page != view.page)
+            {
+                s_sumPageMs = now;
+                s_sumPageFrom = old.page;
+                s_sumMoveFrom = -1;
+            }
+            else if (old.moveCursor != view.moveCursor)
+            {
+                s_sumMoveMs = now;
+                s_sumMoveFrom = old.moveCursor;
+            }
+        }
         s_drawSummary = view;
         s_drawIsSummary = true;
         s_viewVersion = s_viewVersion + 1;
         s_viewLock.Unlock();
+    }
+
+    // The styled summary's own keys and taps.
+    static void StyledSummaryInput(bool tabs, bool choosing, u32 tappedKey, std::vector<std::string> &log)
+    {
+        const u32 real = CaptureRealPressed(), held = CaptureRealHeld();
+        // B goes to the game, which closes its summary: ours leaves with it.
+        if ((real & (u32)Key::B) || s_tappedB)
+        {
+            s_viewLock.Lock();
+            s_sumCloseMs = osGetTime();
+            s_viewLock.Unlock();
+        }
+        s_tappedB = false;
+        if (!tabs)
+            return;
+        const u8 pageBefore = s_summaryPage, moveBefore = s_summaryMove;
+        // L + R together is another key (the panel): no page turns.
+        const bool both = (held & (u32)Key::L) && (held & (u32)Key::R);
+        const bool left = ((real & (u32)Key::L) && !both) || (tappedKey & PartyKey::L), right = ((real & (u32)Key::R) && !both) || (tappedKey & PartyKey::R);
+        const int tab = s_tapX >= 0 ? SummaryTabAt(s_drawSummary, s_tapX, s_tapY) : -1;
+        if (tab >= 0) s_summaryPage = (u8)tab;
+        else if (left != right) s_summaryPage = (u8)((s_summaryPage + (right ? 1 : SummaryPages - 1)) % SummaryPages);
+        s_summaryMove = (u8)std::max(0, SummaryMoveAt(s_drawSummary, s_summaryMove));
+        if (choosing && s_summaryPage == pageBefore)
+        {
+            const u32 back = (u32)Key::DPadLeft | (u32)Key::CPadLeft, on = (u32)Key::DPadRight | (u32)Key::CPadRight;
+            const int move = s_tapX >= 0 ? SummaryMoveUnder(s_drawSummary, s_tapX, s_tapY) : -1;
+            if (move >= 0) s_summaryMove = (u8)move;
+            else if (real & (back | on)) s_summaryMove = (u8)std::max(0, SummaryMoveStep(s_drawSummary, s_summaryMove, real & on ? 1 : -1));
+            // The circle pad is held back whole: its Up/Down (another Pokemon) go on to the game.
+            if (real & (u32)Key::CPadUp) ButtonsPress((u32)Key::DPadUp, 3);
+            if (real & (u32)Key::CPadDown) ButtonsPress((u32)Key::DPadDown, 3);
+        }
+        static const char *const pages[SummaryPages] = { "info", "stats", "moves" };
+        if (s_summaryPage != pageBefore)
+            log.push_back(std::string("party-ui: summary page ") + pages[s_summaryPage]);
+        else if (s_summaryMove != moveBefore)
+            log.push_back(Utils::Format("party-ui: summary move %d", s_summaryMove + 1));
     }
 
     // --- Per frame ---
@@ -1546,6 +1907,12 @@ namespace OneScreen
         if (inParty)
             s_expectUntil = 0;
         const bool inStatus = scene == SceneStatus && (s_fromParty || (s_foreign && StatusShownParam(sceneManager) != 0));
+        // Each summary opens on its first page. The Party page cleared these, but a summary opened
+        // from the PC or the Battle Tree never comes back through it.
+        static bool s_statusWas = false;
+        if (inStatus && !s_statusWas)
+            s_summaryHidden = s_summaryJudge = false;
+        s_statusWas = inStatus;
         const bool ours = s_stage != Stage::Idle;
         const bool following = s_stage >= Stage::Follow && s_stage <= Stage::Asking;
         const bool inBag = scene == SceneBag && ours;
@@ -1556,6 +1923,8 @@ namespace OneScreen
         // The loading gap between our scenes (Party <-> Status / Bag / teaching).
         const bool gap = scene.empty() && (s_lastScene == SceneParty || (s_lastScene == SceneStatus && s_fromParty)
                                            || ((s_lastScene == SceneBag || following) && ours));
+        // Closing in Festival Plaza, the gap back to the field outlasts B's 1.2 s: the list came back for a moment.
+        s_partyLeft = scene.empty() && s_lastScene == SceneParty;
         const bool expecting = s_frames < s_expectUntil;
         const bool here = inParty || inPick || inStatus || inBag || inTeach || elsewhere || gap;
         if (!here && !expecting)
@@ -1575,6 +1944,8 @@ namespace OneScreen
             UI::RequestAssets();    // the game's font, icons and move table for the drawing
             s_menu.Reset(6);
             s_note.clear();
+            s_enterWanted = true;
+            s_closeMs = 0;
             s_repeatKey = 0;
             s_lastCursorLogged = -1;
             s_lastPageLogged = PartyPage::List;
@@ -1599,6 +1970,7 @@ namespace OneScreen
 
         if (!shown)
         {
+            s_wasStatus = false;
             s_showLayer = false;
             s_ringWanted = false;
             s_takesTaps = false;
@@ -1631,10 +2003,22 @@ namespace OneScreen
         }
 
         // Input.
+        if (inStatus && !s_wasStatus)
+        {
+            s_summaryPage = s_summaryMove = 0;
+            s_summaryOpening = true;
+        }
+        s_wasStatus = inStatus;
         if (inStatus)
         {
             s_ringWanted = true;
-            SetCapture((u32)Key::Y | (u32)Key::X);
+            // Styled: L/R turn our pages and, on the Moves page, Left/Right choose the move. On the
+            // game's own page they are the game's again, as Up/Down always are.
+            const bool styled = s_drawIsSummary && s_drawSummary.look != PartyLook::Current && !s_summaryHidden;
+            const bool tabs = styled && s_drawSummary.mon.valid && !s_drawSummary.mon.egg;
+            const bool choosing = tabs && s_summaryPage == SummaryMoves;
+            SetCapture((u32)Key::Y | (u32)Key::X | (styled ? (u32)Key::L | (u32)Key::R : 0u)
+                       | (choosing ? (u32)Key::DPadLeft | (u32)Key::DPadRight | (u32)Key::CPad : 0u));
             // Taps on the summary's prompts (X Judge, Y Game, B Back): touch-only players had no
             // way back. X and Y as below; B to the game, which closes the summary.
             s_takesTaps = !s_summaryHidden && UI::Record::HostTapsOnPicture();
@@ -1642,14 +2026,16 @@ namespace OneScreen
             u32 tappedKey = 0;
             {
                 bool isCard = false;
-                TappedTarget(isCard);
+                TappedTarget(isCard, 1);
                 tappedKey = s_promptKey;
                 s_promptKey = 0;
                 if (!s_promptLog.empty()) { log.push_back(s_promptLog); s_promptLog.clear(); }
                 if (tappedKey & (PartyKey::B | PartyKey::A))
                     ButtonsPress(tappedKey & (PartyKey::B | PartyKey::A), 3);
             }
-            if (!ActionRunning() && !s_summaryEgg && ((CaptureRealPressed() & Key::X) || (tappedKey & PartyKey::X)))
+            if (styled && !ActionRunning())
+                StyledSummaryInput(tabs, choosing, tappedKey, log);
+            if (!ActionRunning() && !styled && !s_summaryEgg && ((CaptureRealPressed() & Key::X) || (tappedKey & PartyKey::X)))
             {
                 s_summaryJudge = !s_summaryJudge;
                 s_summaryHidden = false;
@@ -1666,7 +2052,7 @@ namespace OneScreen
             // The game's page then stays up until the summary closes: it shows the new move order
             // (the game writes it to the party only on leaving, so the HD summary would show the
             // old order). The next B goes back to the HD Party with the order updated.
-            if (!ActionRunning() && !s_summaryHidden && (CaptureRealPressed() & Key::A))
+            if (!ActionRunning() && !s_summaryHidden && ((CaptureRealPressed() & Key::A) || (styled && (tappedKey & PartyKey::A))))
             {
                 s_summaryHidden = true;
                 log.push_back("party-ui: summary hidden (A: the game's page, e.g. move order)");
@@ -1678,6 +2064,7 @@ namespace OneScreen
         {
             s_ringWanted = false;
             PickInput(sceneManager, log);
+            NoteClose();
             PublishParty();
             s_showLayer = true;
         }
@@ -1705,11 +2092,18 @@ namespace OneScreen
             if (owning)
             {
                 SetCapture(s_menu.Keys() | (u32)Key::CPad);
+                const PartyPage before = s_menu.Page();
                 HandleInput(sceneManager, log);
+                if (before == PartyPage::List && s_menu.Page() == PartyPage::List) NoteClose();
+                s_tappedB = false;
                 SetCapture(s_menu.Keys() | (u32)Key::CPad);
             }
             else if (!ActionRunning() && (s_stage == Stage::Idle || elsewhere))
                 SetCapture(0);
+            // Following the game in its Bag: the move-learning page (BattleScreen.cpp) took the capture and let it go, and an
+            // evolution let it go too. An A meant for the messages then opened the item in the hidden Bag again.
+            else if (!ActionRunning() && inBag)
+                SetCapture(s_menu.Keys() | (u32)Key::CPad);
             PublishParty();
             s_showLayer = !elsewhere;
         }
@@ -1741,6 +2135,7 @@ namespace OneScreen
                              s_shown ? "shown" : "hidden", pages[(int)s_menu.Page()], s_menu.Cursor() + 1,
                              stages[(int)s_stage], s_yield ? ", panel on by hand" : "",
                              s_captureKeys ? ", input captured" : "",
-                             UI::ScreenBuffer::Holder() == Owner ? "held" : "not held") + UI::ScreenBuffer::HeapStatus();
+                             UI::ScreenBuffer::Holder() == Owner ? "held" : "not held") + UI::ScreenBuffer::HeapStatus()
+               + (s_lookWhy[0] != 0 ? std::string("; Current look: ") + s_lookWhy : std::string());
     }
 }

@@ -241,6 +241,35 @@ static void TestEmptyReads()
     CHECK(touch.suppressed);
 }
 
+// The map's panel leaves a window onto the bottom screen: only a touch that begins there gets through.
+static void TestTouchArea()
+{
+    const TouchArea area = { 36, 104, 248, 124 };
+    TouchAreaState state;
+    const auto read = [&](const TouchArea *a, u16 x, u16 y, bool on) {
+        TouchSample s = Touch(x, y, on);
+        LimitTouchSamples(state, a, &s, 1);
+        return s.touching != 0;
+    };
+    CHECK(read(nullptr, 5, 5, true) && !read(nullptr, 0, 0, false));     // no limit
+    CHECK(!read(&area, 20, 150, true));                                 // beside the window
+    CHECK(!read(&area, 100, 150, true));                                // dragged into it: still hidden
+    CHECK(!read(&area, 0, 0, false));
+    CHECK(read(&area, 36, 104, true) && read(&area, 5, 5, true));       // began inside: goes on outside
+    CHECK(!read(&area, 0, 0, false));
+    CHECK(!read(&area, 284, 150, true) && !read(&area, 0, 0, false));   // just past the right side
+    CHECK(read(&area, 283, 227, true) && !read(&area, 0, 0, false));
+    CHECK(!read(&area, 20, 20, true) && !read(nullptr, 20, 20, true));  // the map closes: hidden until lifted
+    CHECK(!read(nullptr, 0, 0, false) && read(nullptr, 20, 20, true));
+    CHECK(read(&area, 20, 20, true));                                   // held as the map opens: goes on
+    // Lifted and set down again within one read, newest first.
+    TouchSample s[3] = { Touch(100, 150, true), Touch(0, 0, false), Touch(20, 20, true) };
+    state = TouchAreaState();
+    LimitTouchSamples(state, &area, s, 3);
+    CHECK(s[0].touching && !s[1].touching && !s[2].touching);
+    LimitTouchSamples(state, &area, nullptr, 0);
+}
+
 // The X menu closed with B while Up (and the circle pad) are held: with LetGoPadKeys the game
 // sees them held from the next read (walking goes on); A stays hidden until released.
 static void TestLetGoAtEnd()
@@ -276,6 +305,7 @@ int main()
     TestStickMasking();
     TestTouchMasking();
     TestEmptyReads();
+    TestTouchArea();
     TestLetGoAtEnd();
 
     if (s_failures == 0)

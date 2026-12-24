@@ -167,6 +167,6 @@ namespace OneScreen
         }
         if (exactCount == 1) return exact;
         if (exactCount == 0 && anyCount == 1) return any;
-        return -1;
+        return anyCount > 1 ? LearnerUnclear : -1;
     }
 }

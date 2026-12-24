@@ -18,6 +18,7 @@ typedef uint16_t u16;
 typedef uint32_t u32;
 #endif
 
+#include "Screens/PartyMenu.hpp"
 #include "UI/Raster.hpp"
 
 namespace OneScreen
@@ -79,6 +80,8 @@ namespace OneScreen
     // As the game's 0x4C7A7C (caught) and 0x4C7B7C (seen: any form in any of
     // the four regions). `zukan` holds DexZukanBytes from the object's start.
     DexState DexStateOf(const u8 *zukan, u16 species, const DexFormEntry *table, int count);
+    // The form a row stands for: the first one seen, an Alolan form before the usual one.
+    u8 DexFormOf(const u8 *zukan, u16 species, const DexFormEntry *table, int count);
 
     // --- The app's records ---
 
@@ -96,6 +99,8 @@ namespace OneScreen
         u16 species = 0;
         DexState state = DexState::Unseen;
         std::string name;           // filled in for seen rows only
+        u8 types[2] = { 0xFF, 0xFF };   // caught ones, for the two looks
+        u8 form = 0;                // whose types those are (DexFormOf)
     };
 
     // The rows of `dex` in dex-number order, as the game lists them. `limit`
@@ -140,20 +145,37 @@ namespace OneScreen
         DexWindow window;
         // Entry page: R hides the info cards so a big model shows whole.
         bool infoHidden = false;
+        // Alola Edge and Hau'oli Honeycomb (Screens/DexStyled.hpp).
+        PartyLook look = PartyLook::Current;
+        u32 drawn = 0;                  // changes when the same view is drawn differently (font, Menu Motion)
     };
 
     // Rows each screen shows at a time.
     static const int DexListRows = 8;
     static const int DexGridRows = 3;
+    static const int DexStyledRows = 10;    // the list in the two looks
+    // The d-pad key (HID bit) that brings the island grid's cursor closer to `target`; 0: there. It never
+    // steps onto a place the last, shorter row doesn't have.
+    static const int DexGridColumns = 15;
+    u32 DexGridStep(int cursor, int target);
+    // HID key bits, as Key::.
+    static const u32 DexKeyA = 1u << 0, DexKeyB = 1u << 1, DexKeyRight = 1u << 4, DexKeyLeft = 1u << 5, DexKeyUp = 1u << 6, DexKeyDown = 1u << 7,
+                     DexKeyR = 1u << 8, DexKeyX = 1u << 10, DexKeyY = 1u << 11;
 
     // Where each screen draws on the top screen: the parts of the game's own
     // top screen that show something (the list's and entry page's 3D model,
     // the island map and the name plate) stay uncovered.
     UI::Rect PokedexArea(DexScreen screen);
     // Taps (phones, Mac): what a tap at (x, y) in the 400 x 240 layer space lands on. Row: the top
-    // screen's row (0-5) or the list's index in the full list; PromptA / PromptB: the footer prompts.
-    struct DexTap { enum Kind { None, Row, PromptA, PromptB } kind = None; int index = -1; };
+    // screen's row (0-5) or the list's index in the full list; PromptA / PromptB: the footer prompts. Key (the two looks):
+    // `index` is the key's HID bit.
+    struct DexTap { enum Kind { None, Row, PromptA, PromptB, Key } kind = None; int index = -1; };
+    // "B Back  A Open" under an island's list, for taps (the Current look).
+    UI::Rect DexGridHintsArea(void);
+    void DrawDexGridHints(UI::Canvas &canvas);
     DexTap PokedexHitTest(const DexView &view, int x, int y);
+    // From row to row in the lists and grids, layer px: what a finger's drag goes by.
+    inline float DexRowPitch(bool styled) { return styled ? 70.f * 240.f / 1080.f : 21.f; }
     static const int PokedexRadius = 10;
     // Largest area, for the layer buffer.
     static const int PokedexMaxW = 304, PokedexMaxH = 224;

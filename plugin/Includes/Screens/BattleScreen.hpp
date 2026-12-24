@@ -28,6 +28,7 @@ namespace OneScreen
     // `battleui on|off`: off hides the menu and gives the battle back to the
     // panel (the [scenes] Battle setting).
     void BattleScreenSetEnabled(bool enabled);
+    void BattleScreenSettleForTest(u32 command, u32 moves);      // "battlesettle", see BattleMenu.hpp
     bool BattleScreenEnabled(void);
     // True in the Pokédex scene that follows a catch (nickname and "send to" questions).
     bool BattleScreenAfterCatch(void);

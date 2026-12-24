@@ -4,7 +4,10 @@
 // list, Bag and "Use next Pokémon?" against a fake game, and drawing inside
 // each page's area. Build and run: make -C tests.
 
+#include <cmath>
 #include "hires_screen_smoke.hpp"
+#include "Screens/BattlePanelStyled.hpp"
+#include "UI/Design.hpp"
 #include "Screens/BattleMenu.hpp"
 
 #include <cstdio>
@@ -15,6 +18,9 @@
 #include "ActionQueue.hpp"
 #include "QuickSaveRules.hpp"
 #include "UI/Text.hpp"
+#include "UI/Layer.hpp"
+#include "UI/Record.hpp"
+#include "UI/Theme.hpp"
 #include "RomfsText.hpp"
 
 using namespace OneScreen;
@@ -334,7 +340,7 @@ static void TestCommand(void)
     Idle(lost, snap, BattleMenu::CommandSettleFrames);
     CHECK(lost.Update(snap, BattleKeys::A).action != nullptr);
     Idle(lost, snap, BattleMenu::PendingFrames + 1);
-    CHECK(!lost.Pending() && lost.Note() == "No answer from the game, try again");
+    CHECK(!lost.Pending() && lost.Note() == "The game didn't answer, try again");
     CHECK(lost.Update(snap, BattleKeys::A).action != nullptr);
 
     // Run the game ignores (trapped by Wrap, seen with Ekans): said so.
@@ -370,6 +376,7 @@ static void TestMoves(void)
     {
         BattleSnapshot t = MovesSnap();
         t.promptText = "What will Mudsdale do?";
+        t.nowMs = 1000;
         BattleMenu menu2;
         menu2.Update(t, 0);
         Idle(menu2, t, BattleMenu::MovesSettleFrames);
@@ -387,7 +394,9 @@ static void TestMoves(void)
         CHECK(stop != nullptr && std::strcmp(stop, "cancel") == 0);
         CHECK(!menu2.Pending() && menu2.Refused() && menu2.Note() == t.promptText);
         t.actionRunning = false;
+        t.nowMs = 3000;
         menu2.Update(t, 0);
+        CHECK(!menu2.Motion().pressed && menu2.Motion().shown == 3000);   // the D/E list comes back
         CHECK(menu2.Refused());
         // Another move goes at once, and its own reason (the same words) is seen again.
         menu2.Update(t, BattleKeys::DDown);
@@ -398,6 +407,72 @@ static void TestMoves(void)
         CHECK(menu2.Refused());
         Idle(menu2, t, BattleMenu::RefusedShowFrames + 1);
         CHECK(!menu2.Refused());
+    }
+
+    // Edge / Honeycomb draw their column of plates with Mega, Z-Power or Ultra Burst on offer too (they
+    // drew Current's diamond there until 21 Dec, with the column's d-pad); a tap on a
+    // plate sends that move, one on the power button switches it (R).
+    {
+        const u32 flags = UI::Record::BlockForTest().hostFlags;
+        UI::Record::Init();
+        UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws | UI::Record::HostSlices;
+        for (UiStyle style : { UiStyle::Current, UiStyle::AlolaEdge, UiStyle::Honeycomb })
+            for (BattlePower power : { BattlePower::None, BattlePower::Mega, BattlePower::Z, BattlePower::Burst })
+            {
+                static const u32 dirs[4] = { BattleKeys::Up, BattleKeys::Right, BattleKeys::Down, BattleKeys::Left };
+                for (u8 want = 0; want < 4; want++)
+                {
+                    BattleSnapshot t = MovesSnap();
+                    t.uiStyle = style;
+                    t.power = power;
+                    t.nowMs = 1000;
+                    t.moveCount = 4;
+                    for (auto &m : t.moves) if (m.pp == 0) m.pp = m.maxPp = 5;
+                    BattleMenu m;
+                    m.SetLayout(BattleLayout::Bar);
+                    m.Update(t, 0);
+                    Idle(m, t, BattleMenu::MovesSettleFrames);
+                    const bool column = style != UiStyle::Current;
+                    CHECK(m.StyledPage() == column);
+                    if (column) { while (m.Cursor() != want) m.Update(t, BattleKeys::Down); }
+                    else m.Update(t, dirs[want]);
+                    CHECK(m.Cursor() == want);
+                    const BattleMenuOutput o = m.Update(t, BattleKeys::A);
+                    CHECK(o.action != nullptr && o.action[std::strlen("battle-move")] == (char)('1' + want));
+                    if (!column) continue;
+                    // The same by tap: Edge's plates at x 1700, y 700 + 86 i; Honeycomb's at 1200, 664 + 96 i.
+                    const bool honey = style == UiStyle::Honeycomb;
+                    const auto at = [](float px, float py, s32 &x, s32 &y) { x = (s32)std::lround(px / 4.5f - 40.f / 3.f); y = (s32)std::lround(py / 4.5f); };
+                    BattleMenu n;
+                    n.SetLayout(BattleLayout::Bar);
+                    n.Update(t, 0);
+                    Idle(n, t, BattleMenu::MovesSettleFrames);
+                    s32 x, y;
+                    at(honey ? 1200.f : 1700.f, honey ? 664.f + 96.f * want : 700.f + 86.f * want, x, y);
+                    const u32 key = n.TapStyled(x, y, t);
+                    CHECK(key == BattleKeys::A && n.Cursor() == want);
+                    at(honey ? 1680.f : 1300.f, honey ? 772.f : 829.f, x, y);
+                    CHECK(n.TapStyled(x, y, t) == (power == BattlePower::None ? 0u : (u32)BattleKeys::R));
+                    n.Update(t, BattleKeys::R);
+                    CHECK(n.PowerSelected() == power);
+                    CHECK(n.StyledPage());
+                    n.Update(t, BattleKeys::R);
+                    CHECK(n.PowerSelected() == BattlePower::None);
+                    // The same with the move's card open: it reads on, the button still switches, A sends nothing.
+                    n.Update(t, BattleKeys::L);
+                    CHECK(n.InfoCard() && n.StyledPage());
+                    CHECK(n.TapStyled(x, y, t) == (power == BattlePower::None ? 0u : (u32)BattleKeys::R));
+                    n.Update(t, BattleKeys::R);
+                    CHECK(n.PowerSelected() == power && n.InfoCard());
+                    CHECK(n.Update(t, BattleKeys::Left).action == nullptr && n.Cursor() == want);
+                    CHECK(n.Update(t, BattleKeys::A).action == nullptr && n.InfoCard());
+                    n.Update(t, BattleKeys::Down);
+                    CHECK(n.Cursor() == (want + 1) % 4 && n.InfoCard());
+                    n.Update(t, BattleKeys::B);
+                    CHECK(n.PowerSelected() == power && n.StyledPage());
+                }
+            }
+        UI::Record::BlockForTest().hostFlags = flags;
     }
 
     // B goes back to the commands.
@@ -746,7 +821,7 @@ static void TestParty(void)
 
     // "Will you switch your Pokemon?" (Shift style, after a foe faints), answered Yes on the
     // game's own screen: the list comes up after the game's transition (no menu, or a message,
-    // for a while), and B still goes back (PuggyPup, Windows beta.25: Shift bound to B did
+    // for a while), and B still goes back (a player, Windows beta.25: Shift bound to B did
     // nothing). A list after a turn with no question in between stays forced.
     const GameMenu between[] = { GameMenu::None, GameMenu::Other };
     for (u32 gapFrames : { 0u, 1u, 6u, 40u })
@@ -784,6 +859,108 @@ static void TestParty(void)
     later.snap.menu = GameMenu::Pokemon;
     later.Frame(laterMenu);
     CHECK(laterMenu.Forced());
+}
+
+// An Ether asks which move on the game's own screen only: nothing is tapped for it (a tap meant for the Pokemon landed on
+// a move of its list and spent the Ether on it).
+static void TestBagEther(void)
+{
+    const struct { u16 id; const char *name; bool asks; } items[] = {
+        { 38, "Ether", true }, { 39, "Max Ether", true }, { 154, "Leppa Berry", true }, { 40, "Elixir", false }, { 41, "Max Elixir", false } };
+    for (const auto &item : items)
+    {
+        CHECK(AsksForMove(item.id) == item.asks);
+        FakeGame game;
+        BattleMenu menu;
+        game.snap.menu = GameMenu::Bag;
+        game.Pocket(1);
+        game.snap.bagItems[0] = { item.id, 3, item.name };
+        game.Run(menu, 60);
+        game.Frame(menu, BattleKeys::A);
+        game.Run(menu, 60);
+        CHECK(game.taps.empty() == item.asks);
+        if (!item.asks) continue;
+        CHECK(!menu.Busy() && menu.Note() == std::string(item.name) + ": use the bottom screen (L+R)");
+        // Opened on the game's own screen up to "on which Pokemon?": nor from there, and B still goes back.
+        FakeGame pick;
+        BattleMenu other;
+        pick.snap.menu = GameMenu::Bag;
+        pick.Pocket(1);
+        pick.snap.bagItems[0] = { item.id, 3, item.name };
+        pick.snap.bagItemPage = pick.snap.bagPick = true;
+        pick.snap.bagPageIndex = 0;
+        pick.snap.bagPickCursor = 0;
+        pick.Run(other, 60);
+        pick.Frame(other, BattleKeys::DDown);
+        pick.Frame(other, BattleKeys::A);
+        pick.Run(other, 60);
+        CHECK(pick.taps.empty() && !other.Busy() && !other.Note().empty());
+        pick.Frame(other, BattleKeys::B);
+        CHECK(other.Busy());
+    }
+}
+
+// "Which Pokemon?" takes its first press as soon as the game's step is over: Use ends when the pick list appears, not
+// after the settle wait (game frames, longer than the tap guard's 0.4 s at 30 fps), when the first tap on it came while
+// Busy and did nothing.
+static void TestBagPickAtOnce(void)
+{
+    FakeGame game;
+    BattleMenu menu;
+    game.snap.menu = GameMenu::Bag;
+    game.Pocket(1);                     // Potion first
+    game.Run(menu, 60);
+    game.Frame(menu, BattleKeys::A);
+    CHECK(menu.Busy());
+    for (int i = 0; i < 300 && !game.snap.bagPick; i++)
+        game.Frame(menu);
+    CHECK(game.snap.bagPick && game.taps.size() == 2 && game.taps.back() == "battle_bag_item_page.use");
+    game.Frame(menu);                   // the menu sees the pick list (the Use tap's action still runs)
+    CHECK(!menu.Busy());
+    while (game.busy > 0)
+        game.Frame(menu);
+    // The first frame the action is over: A uses it on the one highlighted (Zorua, the first it would help).
+    game.Frame(menu, BattleKeys::A);
+    CHECK(menu.Busy() && menu.BusyText() == "Using Potion on Zorua...");
+    game.Run(menu, 200);
+    CHECK(game.usedOn == 1 && game.usedItem == 17);
+}
+
+// Stars Deluxe: B while Use still walks the game's item page to a far item, one "next" tap at a time, stops it: nothing is
+// used, the page goes back to the list, the cursor is on the item the page had come to, no tap comes after the back tap,
+// and the B is used up: the next one leaves the Bag (before, B did nothing until the item was used).
+static void TestBagWalkStop(void)
+{
+    for (u32 late = 0; late < 240; late += 9)       // frames after A
+    {
+        FakeGame game;
+        BattleMenu menu;
+        game.snap.menu = GameMenu::Bag;
+        game.Pocket(1);
+        game.snap.bagItemCount = 30;
+        for (u8 i = 0; i < 30; i++) game.snap.bagItems[i] = BattleBagItem{ (u16)(100 + i), 1, "Item " + std::to_string(i), nullptr };
+        game.Run(menu, 10);
+        for (int i = 0; i < 25; i++) game.Frame(menu, BattleKeys::DDown);
+        game.Run(menu, 2);
+        CHECK(menu.BagCursor() == 25);
+        game.taps.clear();
+        game.Frame(menu, BattleKeys::A);
+        CHECK(menu.Busy());
+        game.Run(menu, late);
+        CHECK(menu.Busy() && game.snap.menu == GameMenu::Bag && !game.snap.bagPick);
+        const size_t taps = game.taps.size();
+        const u8 page = game.snap.bagItemPage ? game.snap.bagPageIndex : 25;
+        game.Frame(menu, BattleKeys::B);
+        game.Run(menu, 400);
+        CHECK(!menu.Busy() && !game.snap.bagItemPage && !game.snap.bagPick && game.snap.menu == GameMenu::Bag);
+        CHECK(game.usedItem == 0 && !game.thrown && game.usedOn < 0);
+        for (size_t i = taps; i < game.taps.size(); i++) CHECK(game.taps[i] == "battle_bag_item_page.back");
+        for (const std::string &t : game.taps) CHECK(t != "battle_bag_item_page.use");
+        CHECK(menu.BagCursor() == page);
+        game.Frame(menu, BattleKeys::B);
+        game.Run(menu, 200);
+        CHECK(game.left && game.usedItem == 0);
+    }
 }
 
 static void TestBag(void)
@@ -860,6 +1037,26 @@ static void TestBag(void)
     CHECK(game.usedOn == 1 && game.usedItem == 30);
     CHECK(game.taps.size() == 2 && game.taps[0] == "bag_party.slot2" && game.taps[1] == "bag_party.slot2");
     CHECK(menu.Page() == BattlePage::Hidden);
+    // It counts as the last one used once the next command menu is up, until the battle ends.
+    CHECK(menu.LastItem() == 0);
+    game.snap.menu = GameMenu::Command;
+    game.Run(menu, BattleMenu::CommandSettleFrames + 2);
+    CHECK(menu.LastItem() == 30);
+    // Looking at another one and leaving changes nothing.
+    game.snap.menu = GameMenu::Bag;
+    game.Pocket(0);
+    game.Run(menu, BattleMenu::ListSettleFrames + 2);
+    game.Frame(menu, BattleKeys::A);
+    game.Run(menu, 300);
+    CHECK(game.snap.bagPick && !menu.Busy());
+    game.Frame(menu, BattleKeys::B);
+    game.Run(menu, 200);
+    game.Frame(menu, BattleKeys::B);
+    game.Run(menu, 200);
+    CHECK(game.snap.menu == GameMenu::Command && menu.LastItem() == 30);
+    game.snap.inBattle = false;
+    game.Run(menu, 2);
+    CHECK(menu.LastItem() == 0);
 
     // A ball: the Poké Balls tab, Great Ball (second), thrown.
     FakeGame ball;
@@ -877,6 +1074,9 @@ static void TestBag(void)
     CHECK(ballMenu.BusyText() == "Throwing Great Ball...");
     ball.Run(ballMenu, 300);
     CHECK(ball.thrown && ball.usedItem == 3);
+    ball.snap.menu = GameMenu::Command;
+    ball.Run(ballMenu, BattleMenu::CommandSettleFrames + 2);
+    CHECK(ballMenu.LastItem() == 3);
 
     // A ball far down a full pocket (25 balls, the 19th): its page is reached one ▶ at a time,
     // more steps than other goals get (iPad, beta.17: stopped at the 17th, "didn't answer").
@@ -988,6 +1188,76 @@ static void TestQuestion(void)
     run.Frame(runMenu, BattleKeys::A);
     run.Run(runMenu, 100);
     CHECK(run.answer == 1);
+}
+
+// A switch the game refuses: trapped only where nothing else can be the reason (in a double the second chose the one the
+// first already changes places with: "Hobbes can't be switched out (trapped)", and Hobbes was not even asked).
+static void TestSwitchRefused(void)
+{
+    for (int kind = 0; kind < 3; kind++)        // single, double, a fainted one's place
+    {
+        BattleSnapshot s = CommandSnap();
+        const char *names[4] = { "Hobbes", "Araquanid", "Pikachu", "Mudsdale" };
+        s.partyCount = 4;
+        s.ownInBattle = kind == 1 ? 2 : 1;
+        for (int i = 0; i < 4; i++) { s.party[i].name = names[i]; s.party[i].hp = s.party[i].maxHp = 50; }
+        BattleMenu menu;
+        menu.Update(s, 0);
+        Idle(menu, s, BattleMenu::CommandSettleFrames);
+        if (kind != 2)
+        {
+            menu.Update(s, BattleKeys::DDown);
+            menu.Update(s, BattleKeys::DDown);
+            const BattleMenuOutput out = menu.Update(s, BattleKeys::A);
+            CHECK(out.action != nullptr && std::string(out.action) == "battle-pokemon");
+        }
+        s.menu = GameMenu::Pokemon;
+        Idle(menu, s, 60);
+        CHECK(menu.Page() == BattlePage::Party && menu.Forced() == (kind == 2));
+        menu.Update(s, BattleKeys::A);
+        menu.Update(s, BattleKeys::A);
+        int busy = 0;
+        for (int i = 0; i < 400 && menu.Note().empty(); i++)
+        {
+            s.actionRunning = busy > 0 && --busy > 0;
+            if (menu.Update(s, 0).tap != nullptr) { busy = 28; s.menu = GameMenu::PokemonPage; }
+        }
+        CHECK(menu.Note() == (kind == 0 ? "Hobbes can't be switched out (trapped)" : "The game didn't allow this switch"));
+    }
+}
+
+// Which Pokemon a move is for on the target page: the move table's word, as a Z-Move one but for two (Earthquake as
+// Tectonic Rage lit everybody and hid the cursor; Night Daze too).
+static void TestTargetKind(void)
+{
+    struct { const char *what; u16 move; u8 type, category, target; bool listed; u16 item; bool z; bool spread; u8 kind; } const cases[] = {
+        { "Earthquake", 89, 4, 1, TargetAllAdjacent, true, 0, false, true, TargetAllAdjacent },
+        { "Earthquake, Groundium Z", 89, 4, 1, TargetAllAdjacent, true, 784, true, false, TargetAdjacent },
+        { "Night Daze", 539, 16, 2, TargetAdjacent, true, 0, false, false, TargetAdjacent },
+        { "Clanging Scales, Kommonium Z", 691, 15, 2, TargetAllFoes, true, 926, true, true, TargetAllFoes },
+        { "Last Resort, Eevium Z", 387, 0, 1, TargetAdjacent, false, 805, true, false, TargetSelf },
+        { "Growth, Grassium Z", 74, 11, 0, TargetSelf, false, 780, true, false, TargetSelf },
+        { "a crystal that could not be read", 89, 4, 1, TargetAllAdjacent, true, 0, true, false, TargetAdjacent },
+        { "Surf without the table", 57, 10, 2, TargetUnknown, true, 0, false, true, TargetUnknown },
+    };
+    for (const auto &c : cases)
+        for (int way = 0; way < 2; way++)       // R, then the move; or the Z list already up
+        {
+            BattleSnapshot s = MovesSnap();
+            s.partyCount = 1;
+            s.party[0].itemId = c.item;
+            s.moves[0].move = c.move; s.moves[0].type = c.type; s.moves[0].category = c.category; s.moves[0].target = c.target;
+            s.moves[0].spread = c.listed;
+            BattleMenu menu;
+            menu.Update(s, 0);
+            Idle(menu, s, 30);
+            if (c.z && way == 0) { s.power = BattlePower::Z; menu.Update(s, BattleKeys::R); }
+            else if (c.z) { s.power = BattlePower::Z; s.zSlots = 1; menu.Update(s, 0); }
+            menu.Update(s, BattleKeys::A);
+            const bool ok = menu.Spread() == c.spread && menu.MoveTarget() == c.kind;
+            if (!ok) std::printf("%s: spread %d, kind %d\n", c.what, menu.Spread(), menu.MoveTarget());
+            CHECK(ok);
+        }
 }
 
 // The target choice (never seen in the game: no double or SOS battle in
@@ -1245,6 +1515,45 @@ static void TestButtons(void)
         CHECK(b != nullptr && b->verified == LayoutVerified::Tap);
     }
     CHECK(FindLayoutButton("battle_ask.second") != nullptr);
+}
+
+// While an item's description shows, "B Back" gave way to it. Where a tap is the only way back it stays, above it a line of text.
+static void TestBagBack(void)
+{
+    std::vector<u8> pixels(UI::ScreenW * UI::ScreenH * 3, 0);
+    const UI::Surface fb = { pixels.data(), 3, UI::ScreenW * 3, UI::PixelFormat::BGR8, UI::ScreenW, UI::ScreenH };
+    FakeGame fake;
+    BattleSnapshot snap = fake.snap;
+    snap.menu = GameMenu::Bag;
+    fake.Pocket(BattlePocketBalls);
+    snap.bagPocket = BattlePocketBalls;
+    snap.bagItemCount = fake.snap.bagItemCount;
+    for (u8 i = 0; i < fake.snap.bagItemCount; i++) snap.bagItems[i] = fake.snap.bagItems[i];
+    snap.bagDescription = "Restores one move by ten. And a second line that is long enough to need a third one on it, too.";
+    UI::Record::Init();
+    const u32 flags = UI::Record::BlockForTest().hostFlags;
+    for (BattleLayout layout : { BattleLayout::Classic, BattleLayout::Bar, BattleLayout::Rail })
+        for (bool taps : { false, true })
+        {
+            UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws | (taps ? UI::Record::HostTouchSpansPicture : 0u);
+            BattleMenu menu;
+            menu.SetLayout(layout);
+            menu.Update(snap, 0);
+            UI::Layer layer;
+            layer.Setup(fb, menu.Area(), 0, nullptr, 0);
+            std::vector<UI::Theme::PromptHit> hits;
+            UI::Theme::CapturePrompts(&hits);
+            { UI::Canvas canvas = layer.Begin(); CHECK(canvas.Recording()); menu.Draw(canvas, snap); }
+            UI::Theme::CapturePrompts(nullptr);
+            layer.Present(fb);
+            bool back = false;
+            for (const auto &h : hits) back = back || (h.button == UI::Theme::Button::B && h.r.Bottom() <= menu.Area().Bottom());
+            CHECK(back == taps);
+            std::string drawn;
+            for (const UI::Record::Slot &r : UI::Record::BlockForTest().slot) if (r.used != 0) drawn.append((const char *)r.data, r.used);
+            CHECK(drawn.find("Restores one") != std::string::npos);
+        }
+    UI::Record::BlockForTest().hostFlags = flags;
 }
 
 // Every page draws inside its own area and nowhere else.
@@ -2110,8 +2419,92 @@ static void TestBattlePower(void)
     BattleMenu unavailable; auto snap = MovesSnap(); Idle(unavailable, snap, 40);
     const auto out = unavailable.Update(snap, BattleKeys::R);
     CHECK(!out.tap && !out.action && unavailable.PowerSelected() == BattlePower::None);
-    CHECK(unavailable.Note().find("not confirmed") != std::string::npos);
+    CHECK(unavailable.Note().empty());
     CHECK((out.keys & BattleKeys::R) != 0);
+}
+
+// A move the game refuses with Mega or Ultra Burst sent (Torment, Disable, Choice): it stays on its list with its toggle on,
+// and the next move isn't tapped again for it. R then turned off only HD's, and the game Mega Evolved anyway (Pro review,
+// F4). Now R taps the game's toggle too: both off. A tap that never ran leaves both on, and with no button seen R changes
+// nothing: HD says what the game will do either way.
+static void TestPowerAfterRefusal(void)
+{
+    for (BattlePower power : { BattlePower::Mega, BattlePower::Burst })
+        for (int way = 0; way < 5; way++)       // R: its tap runs, never runs, no button seen; no R (as before); R twice
+        {
+            BattleMenu menu;
+            BattleSnapshot snap = MovesSnap();
+            snap.power = power;
+            snap.promptText = "What will Torracat do?";
+            snap.nowMs = 1000;
+            Idle(menu, snap, 40);
+            CHECK(!menu.Update(snap, BattleKeys::R).tap && menu.PowerSelected() == power);
+            BattleMenuOutput out = menu.Update(snap, BattleKeys::A);
+            CHECK(out.tap && std::string(out.tap) == "battle_moves.mega" && menu.PowerSent());
+            snap.powerStepSucceeded = false; snap.actionRunning = true;     // as BattleScreen reports the power step
+            Idle(menu, snap, 18);
+            snap.actionRunning = false; snap.powerStepSucceeded = true;
+            const char *move = Idle(menu, snap, 40);
+            CHECK(move && std::string(move) == "battle-move1");
+            // Refused: the game types its reason and stays on its list.
+            snap.actionRunning = true;
+            Idle(menu, snap, 4);
+            snap.promptText = "Torracat can't use the same move twice in a row due to the torment!";
+            const char *stop = nullptr;
+            for (u32 i = 0; i <= BattleMenu::RefusedSettleFrames && stop == nullptr; i++) stop = menu.Update(snap, 0).action;
+            CHECK(stop && std::string(stop) == "cancel");
+            snap.actionRunning = false;
+            menu.Update(snap, 0);
+            CHECK(!menu.Pending() && menu.Refused() && menu.PowerSent() && menu.PowerSelected() == power);
+            if (way == 0)
+            {
+                // The game's message is still up: R waits for it to stand still, and nothing else goes meanwhile.
+                out = menu.Update(snap, BattleKeys::R);
+                CHECK(!out.tap && menu.PowerSelected() == power && menu.PowerSent());
+                out = menu.Update(snap, BattleKeys::A);
+                CHECK(!out.tap && !out.action);
+                int frames = 2;
+                for (out = menu.Update(snap, 0); !out.tap && frames < 40; out = menu.Update(snap, 0)) frames++;
+                CHECK(frames >= (int)BattleMenu::StepSettleFrames - 2 && frames < 40);
+                CHECK(out.tap && std::string(out.tap) == "battle_moves.mega");      // the game's toggle: off
+                CHECK(menu.PowerSelected() == BattlePower::None && !menu.PowerSent());
+                snap.powerStepSucceeded = false; snap.actionRunning = true;
+                for (int i = 0; i < 18; i++) CHECK(!menu.Update(snap, BattleKeys::A).action);
+                snap.actionRunning = false; snap.powerStepSucceeded = true;
+                Idle(menu, snap, BattleMenu::ListSettleFrames);
+                CHECK(menu.PowerSelected() == BattlePower::None && !menu.PowerSent() && menu.Note().empty());
+            }
+            else if (way == 1)
+            {
+                out = menu.Update(snap, BattleKeys::R);
+                CHECK(!out.tap && menu.PowerSelected() == power);
+                snap.promptText = "What will Torracat do?";     // the game's prompt is back: the tap goes at once
+                out = menu.Update(snap, 0);
+                CHECK(out.tap && std::string(out.tap) == "battle_moves.mega" && menu.PowerSelected() == BattlePower::None);
+                snap.powerStepSucceeded = false;        // the step was refused: it never ran, and nothing runs
+                Idle(menu, snap, BattleMenu::ListSettleFrames + 1);
+                CHECK(menu.PowerSelected() == power && menu.PowerSent() && menu.Note().find("still on") != std::string::npos);
+            }
+            else if (way == 2)
+            {
+                snap.power = BattlePower::None;         // its button not seen
+                out = menu.Update(snap, BattleKeys::R);
+                CHECK(!out.tap && menu.PowerSelected() == power && menu.PowerSent() && !menu.Note().empty());
+                snap.power = power;
+            }
+            else if (way == 4)
+            {
+                // R, and R again while the first waits: it stays on, and nothing is tapped.
+                CHECK(!menu.Update(snap, BattleKeys::R).tap);
+                CHECK(!menu.Update(snap, BattleKeys::R).tap);
+                for (int i = 0; i < 40; i++) CHECK(!menu.Update(snap, 0).tap);
+                CHECK(menu.PowerSelected() == power && menu.PowerSent());
+            }
+            // The next move: with the power as HD shows it, and its button not tapped again (the game's toggle is as HD says).
+            out = menu.Update(snap, BattleKeys::A);
+            CHECK(!out.tap && out.action && std::string(out.action) == "battle-move1");
+            CHECK(menu.PowerSelected() == (way == 0 ? BattlePower::None : power));
+        }
 }
 
 // Z-Crystals: type crystals match their type, signature crystals one move (item IDs checked
@@ -2148,6 +2541,27 @@ static void TestTypeEffect(void)
     CHECK(TypeEffect(11, waterGround) == 2);     // Grass on Water/Ground: 4x is still "super"
     CHECK(TypeEffect(9, waterGround) == 3);      // Fire on Water/Ground: 1/2 x 1
     CHECK(TypeEffect(0, none) == 1);
+    // The three moves the chart alone gets wrong.
+    const u8 water[3] = { 10, 10, 18 }, ghostOnly[3] = { 7, 7, 18 }, grassFighting[3] = { 11, 1, 18 }, fireFlying[3] = { 9, 2, 18 };
+    CHECK(TypeEffect(14, water) == 3 && MoveEffect(573, 14, water) == 2);               // Freeze-Dry; Ice Beam not
+    CHECK(MoveEffect(573, 14, waterGround) == 2 && MoveEffect(58, 14, water) == 3);
+    CHECK(MoveEffect(614, 4, normalFlying) == 1 && MoveEffect(614, 4, fireFlying) == 1);  // Thousand Arrows
+    CHECK(MoveEffect(89, 4, fireFlying) == 0);                                           // Earthquake
+    CHECK(TypeEffect(1, grassFighting) == 1 && MoveEffect(560, 1, grassFighting) == 2 && MoveEffect(560, 1, ghostOnly) == 0);   // Flying Press
+    CHECK(MoveEffect(573, 14, none) == 1);
+    // The target page has no list any more: it goes by the type the game's list gave the chosen move.
+    for (int z = 0; z < 2; z++)
+    {
+        BattleSnapshot s = MovesSnap();
+        s.moves[0].move = 573; s.moves[0].type = 14; s.moves[0].category = 2;
+        BattleMenu menu;
+        menu.Update(s, 0);
+        Idle(menu, s, 30);
+        if (z) { s.power = BattlePower::Z; menu.Update(s, BattleKeys::R); }
+        menu.Update(s, BattleKeys::A);
+        s.moves[0].type = 0;
+        CHECK(menu.MoveType() == 14 && menu.MoveId() == (z ? 0 : 573));     // Subzero Slammer goes by its type
+    }
 }
 
 static void TestZCrystals(void)
@@ -2170,6 +2584,111 @@ static void TestZCrystals(void)
     CHECK(ZMoveFor(777, 261, 9, 0) == 0);     // Will-O-Wisp: a status move stays Z-Will-O-Wisp
     CHECK(ZMoveFor(777, 57, 10, 2) == 0);     // no match
     CHECK(ZMoveFor(777, 53, 9, 0xFF) == 0);   // category unknown
+}
+
+// The Bag and the list as the D / E panel: what it is told, its rows, its taps, its clock.
+static void TestPanel(void)
+{
+    UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws | UI::Record::HostSlices;
+    const auto spot = [](float x, float y) { return UI::Design::SpotRect(x - 9.f, y - 9.f, 18.f, 18.f); };
+    for (UiStyle style : { UiStyle::AlolaEdge, UiStyle::Honeycomb, UiStyle::Current })
+    {
+        const bool styled = style != UiStyle::Current;
+        FakeGame game;
+        BattleMenu menu;
+        game.snap.uiStyle = style;
+        game.snap.nowMs = 1000;
+        game.snap.menu = GameMenu::Bag;
+        game.Pocket(1);
+        game.Frame(menu);
+        CHECK(menu.PanelPage() == styled && menu.ShownBagRows() == (styled ? BattleMenu::StyledBagRows : BattleMenu::BagRows));
+        if (!styled) continue;
+        CHECK(menu.Moving(game.snap) && menu.PanelView(game.snap).kind == BattlePanelView::Bag);
+        game.snap.nowMs += 2000;
+        CHECK(!menu.Moving(game.snap));
+        // An item: the first tap goes there, the second uses it. Row 3 (Fresh Water).
+        const UI::Rect row = spot(1300.f, 236.f + 2 * 84.f + 36.f);
+        CHECK(menu.TapBag(row.x, row.y, game.snap) == 0 && menu.BagCursor() == 2);
+        game.Frame(menu);
+        CHECK(menu.Moving(game.snap) && menu.PanelClock(game.snap).from == 0);
+        CHECK(menu.TapBag(row.x, row.y, game.snap) == BattleKeys::A);
+        // A pocket opens itself: the third from the second.
+        const UI::Rect pocket = spot(style == UiStyle::AlolaEdge ? 1152.f + 2 * 102.f + 45.f : 1144.f + 2 * 94.f + 38.f, 126.f);
+        CHECK(menu.TapBag(pocket.x + 1, pocket.y + 1, game.snap) == 0 && menu.WantPocket() == 2 && menu.Busy());
+        CHECK(menu.TapBag(row.x, row.y, game.snap) == 0);       // not while it does
+        game.snap.nowMs += 2000;
+        for (int i = 0; i < 200 && menu.Busy(); i++) game.Frame(menu);
+        CHECK(game.snap.bagPocket == 2 && menu.BagCursor() == 0);
+        CHECK(menu.PanelClock(game.snap).pocket < 0.01f && menu.PanelClock(game.snap).dir == 1 && menu.PanelClock(game.snap).from == -1);
+        // The list: a tap opens the popup, one on Cancel closes it.
+        FakeGame other;
+        BattleMenu list;
+        other.snap.uiStyle = style;
+        other.snap.nowMs = 1000;
+        other.snap.menu = GameMenu::Pokemon;
+        other.Run(list, BattleMenu::ListSettleFrames + 2);
+        CHECK(list.PanelPage() && list.PanelView(other.snap).kind == BattlePanelView::Party);
+        int can = -1;
+        for (int i = 1; i < other.snap.partyCount && can < 0; i++) if (other.snap.party[i].hp > 0) can = i;
+        const UI::Rect mon = spot(1400.f, 156.f + can * 114.f + 52.f);
+        const u32 key = list.TapParty(mon.x, mon.y, other.snap);
+        CHECK(key == BattleKeys::A && list.Cursor() == can);
+        other.snap.nowMs += 100;
+        other.Frame(list, key);
+        CHECK(list.PopupOpen() && list.PanelView(other.snap).popup == 0 && list.PanelClock(other.snap).popup < 0.01f);
+        CHECK(list.TapParty(mon.x, mon.y, other.snap) == 0);    // under the popup
+        const float top = std::max(330.f, std::min(742.f - 248.f, 156.f + can * 114.f + (104.f - 248.f) / 2.f));
+        const UI::Rect cancel = spot(800.f, top + 80.f + 76.f + 31.f);
+        CHECK(list.TapParty(cancel.x, cancel.y, other.snap) == BattleKeys::A && list.PopupCursor() == 1);
+        other.Frame(list, BattleKeys::A);
+        CHECK(!list.PopupOpen() && other.switchedTo < 0);
+    }
+    // Chosen on the command menu: drawn ahead of the game's list, sliding in from its first frame.
+    {
+        BattleMenu menu;
+        BattleSnapshot cmd = CommandSnap();
+        cmd.uiStyle = UiStyle::AlolaEdge;
+        cmd.nowMs = 5000;
+        cmd.partyCount = 3;
+        cmd.party[0].hp = cmd.party[1].hp = 10;
+        menu.Update(cmd, 0);
+        Idle(menu, cmd, BattleMenu::QuickShowFrames);
+        menu.Update(cmd, BattleKeys::DUp);
+        CHECK(menu.Cursor() == (u8)BattleCommand::Pokemon);
+        cmd.nowMs += 5000;
+        menu.Update(cmd, BattleKeys::A);
+        CHECK(menu.Peeking() && menu.PanelPage() && menu.PanelClock(cmd).shown == 0.f && menu.Moving(cmd));
+        cmd.nowMs += 16;
+        menu.Update(cmd, 0);
+        CHECK(menu.PanelClock(cmd).shown < 0.02f && menu.Moving(cmd));
+        cmd.motionOff = true;       // Menu Motion Off: there at once
+        CHECK(menu.PanelClock(cmd).still && !menu.Moving(cmd));
+    }
+    // A host without our slices keeps the docks.
+    UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws;
+    FakeGame game;
+    BattleMenu menu;
+    game.snap.uiStyle = UiStyle::Honeycomb;
+    game.snap.menu = GameMenu::Bag;
+    game.Pocket(1);
+    game.Frame(menu);
+    CHECK(!menu.PanelPage() && menu.ShownBagRows() == BattleMenu::BagRows);
+    // Nor any other part of the new battle: the whole of it is Classic there (its marks, types and Mega / Z button are slices).
+    for (UiStyle style : { UiStyle::Current, UiStyle::AlolaEdge, UiStyle::Honeycomb })
+        for (bool slices : { false, true })
+        {
+            UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws | (slices ? (u32)UI::Record::HostSlices : 0u);
+            const bool look = slices && style != UiStyle::Current;
+            for (BattleSnapshot snap : { CommandSnap(), MovesSnap() })
+            {
+                BattleMenu page;
+                snap.uiStyle = style;
+                page.Update(snap, 0);
+                Idle(page, snap, BattleMenu::MovesSettleFrames);
+                CHECK(StyledBattle(snap) == look && page.StyledPage() == look);
+            }
+        }
+    UI::Record::BlockForTest().hostFlags = 0;
 }
 
 // In a double the partner on the field is no choice, and a Switch that ended on
@@ -2229,6 +2748,7 @@ int main(int argc, char **argv)
     TestAnimatedPowerEvidence();
     TestZRowsAndBack();
     TestBattlePower();
+    TestPowerAfterRefusal();
     TestPages();
     TestCommand();
     TestMoves();
@@ -2238,12 +2758,19 @@ int main(int argc, char **argv)
     TestParty();
     TestListInDoubles();
     TestBag();
+    TestPanel();
     TestQuestion();
     TestTarget();
+    TestTargetKind();
+    TestSwitchRefused();
+    TestBagEther();
+    TestBagPickAtOnce();
+    TestBagWalkStop();
     TestFoeRules();
     TestTargetDrawing();
     TestButtons();
     TestDrawing();
+    TestBagBack();
     TestLayouts();
     TestLayoutDrawing();
     TestMoveDetails();

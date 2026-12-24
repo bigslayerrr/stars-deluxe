@@ -130,9 +130,18 @@ namespace OneScreen
             fallback ? " (ProtectMemory fallback; permissions restored)" : "");
     }
 
+    // While a cutscene is being skipped, text is instant whatever the setting says.
+    static bool s_skipInstant = false;
+    void FastTextSkipInstant(bool on)
+    {
+        if (on == s_skipInstant) return;
+        s_skipInstant = on;
+        if (!GetSettings().instantText) PatchText(on);
+    }
+
     std::string ApplyFastTextSettings(uint32_t sceneManager)
     {
-        std::string report = PatchText(GetSettings().instantText);
+        std::string report = PatchText(GetSettings().instantText || s_skipInstant);
         const std::string battle = FastTextFrame(sceneManager);
         if (!battle.empty()) report += "\n" + battle;
         return report;

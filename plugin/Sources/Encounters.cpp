@@ -1,13 +1,19 @@
 #include "Encounters.hpp"
+#include "WildExtras.hpp"
 #include "BattleRules.hpp"
+#include "Where.hpp"
+#include "Settings.hpp"
+#include "CutsceneSkip.hpp"
+#include "Follower.hpp"
+#include "Scene.hpp"
 
 #include <cstring>
 
 #include <3ds.h>
 #include <CTRPluginFramework.hpp>
 
-// Stars Deluxe: Ultra Moon exclusives and rare SOS answers (owner, 11 Dec; plan "Trade
-// evolutions and Ultra Moon exclusives"). Ultra Sun v1.2 addresses (static.crs exports and the
+// Stars Deluxe: Ultra Moon exclusives and rare SOS answers (owner,
+// 11 Dec). Ultra Sun v1.2 addresses (static.crs exports and the
 // code at each):
 //
 // A zone's wild table (world data "EA" entries, copied into Field::Encount::PokeSet at +0x21C)
@@ -131,6 +137,12 @@ namespace OneScreen
         volatile u32 s_versionCalls = 0, s_versionMoon = 0;
         volatile u16 s_versionZones[6] = {};       // the last zones whose scripts asked
         u32 s_rand = 0;
+        // Wild extras (WildExtras.hpp): off unless wild_extras = on.
+        volatile bool s_extras = false;
+        volatile u32 s_extraZone = 0, s_extraWater = 0, s_extraStarter = 0, s_extraScan = 0;
+        volatile u16 s_extraLast = 0, s_extraLastZone = 0xFFFF;
+        volatile u8 s_extraLastLevel = 0;
+        volatile u32 s_extraForce = 0;   // test only: 1 zone pick, 2 starter, every wild battle
 
         // The plugin's own random numbers, so the game's own sequence is left as it is.
         u32 Next(void)
@@ -151,6 +163,8 @@ namespace OneScreen
             const u32 r = Next() % 100;
             return r < 30 ? 1 : r < 70 ? 0 : r < 90 ? 2 : 3;
         }
+
+        u32 ZoneNow(void);
 
         u32 MakeHook(u32 set, u32 out, u32 levelMax, u32 slot, u32 a4, u32 a5, u32 a6, u32 a7)
         {
@@ -184,7 +198,42 @@ namespace OneScreen
                     slot = (u32)&s_slot;
                 }
             }
+            // Wild extras: a Pokémon Ultra Sun has no wild slot for, now and then (not for SOS
+            // allies, not in Ultra Space, not over a swap above).
+            u16 extra = 0;
+            bool asIs = false;   // an Island Scan Pokemon keeps its species at any level
+            if (hit == nullptr && !sos && slot != 0 && s_testMon == 0 && (s_extras || s_extraForce != 0))
+            {
+                const u32 zone = ZoneNow();
+                if (zone < UltraSpaceFirst || zone > UltraSpaceLast)
+                {
+                    const u32 roll = s_extraForce == 1 ? 0 : s_extraForce == 2 ? WildExtras::ZoneRate
+                                     : s_extraForce == 3 ? WildExtras::ZoneRate + WildExtras::StarterRate : Next() % 1000;
+                    WildExtras::Kind kind;
+                    extra = WildExtras::Pick(ZoneAreaKey((u16)zone), *(const u16 *)slot, roll, Next(), kind);
+                    if (extra != 0)
+                    {
+                        asIs = kind == WildExtras::Kind::Scan;
+                        if (kind == WildExtras::Kind::Scan) s_extraScan++;
+                        else if (kind == WildExtras::Kind::Starter) s_extraStarter++;
+                        else if (kind == WildExtras::Kind::Water) s_extraWater++;
+                        else s_extraZone++;
+                        s_extraLastZone = (u16)zone;
+                    }
+                }
+            }
             const u32 result = HookContext::GetCurrent().OriginalFunction<u32>(set, out, levelMax, slot, a4, a5, a6, a7);
+            if (extra != 0 && out != 0)
+            {
+                // The game has made the slot's Pokémon (species +0, level +4, form +5): the
+                // extra one takes its place at the same level, at the stage that level reaches.
+                const u8 level = *(volatile u8 *)(out + 4);
+                const u16 made = asIs ? extra : WildExtras::StageFor(extra, level);
+                *(volatile u16 *)out = made;
+                *(volatile u8 *)(out + 5) = 0;
+                s_extraLast = made;
+                s_extraLastLevel = level;
+            }
             if (hit != nullptr && out != 0 && (hit->minLevel != 0 || hit->levelBonus != 0))
             {
                 u32 level = *(volatile u8 *)(out + 4) + hit->levelBonus;
@@ -374,13 +423,37 @@ namespace OneScreen
         // gets the odds setting and the Shiny Charm like any other.
         const u32 CoreFromSpec = 0x3267F0, SpecSize = 0x38, SpecSpecies = 0x18;
         Hook s_specHook;
-        struct SpecSeen { u16 zone, species, made; u8 form, level, rolls; u32 rare; };
+        struct SpecSeen { u16 zone, species, made; u8 form, level, rolls; u32 rare, rareHi; u32 native; s32 args[3]; bool script; u32 calls[8]; };
+
+        // Return addresses on the stack (a word in code whose previous instruction is a BL or
+        // BLX): the call chain that is making this Pokémon, nearest first.
+        bool CodeAddress(u32 w) { return (w >= 0x100000 && w < 0x600000) || (w >= 0x6E0000 && w < 0x900000); }
+        u32 CallChain(u32 sp, u32 *out, u32 max)
+        {
+            u32 n = 0;
+            for (u32 a = sp; a < sp + 0x600 && n < max; a += 4)
+            {
+                if ((a & 0xFFF) == 0 && !Process::CheckAddress(a, MEMPERM_READ)) break;
+                const u32 w = *(const u32 *)a;
+                if (!CodeAddress(w) || (w & 3) != 0 || !Process::CheckAddress(w - 4, MEMPERM_READ)) continue;
+                const u32 ins = *(const u32 *)(w - 4);
+                if ((ins & 0x0F000000) == 0x0B000000 || (ins & 0xFE000000) == 0xFA000000 || (ins & 0x0FFFFFF0) == 0x012FFF30)
+                    out[n++] = w;
+            }
+            return n;
+        }
         SpecSeen s_specs[8];
         volatile u32 s_specCount = 0, s_specSwaps = 0, s_movesFixed = 0;
         // The Pokémon made by the last swap: the caller then sets its moves from the original's
         // data (a den gives Ho-Oh Sacred Fire, ...), which SetWazaHook maps to the new one's.
         volatile u32 s_swapSelf = 0;
         volatile u16 s_swapFrom = 0, s_swapTo = 0;
+        // A static (symbol) battle's Pokemon, from its call chain (return addresses on the stack,
+        // Ultra Sun v1.2 code.bin): 3207B4 <- 4BC664 <- 399C18 <- 399610 <- 3A7DF8.
+        const u32 StaticCaller = 0x399610;
+
+        [[maybe_unused]] bool Has(const u32 *chain, u32 n, u32 addr) { for (u32 i = 0; i < n; i++) if (chain[i] == addr) return true; return false; }
+
         const u32 SetWazaAt = 0x3262C0;          // CoreParam::SetWaza(slot, WazaNo)
         const u32 MovesAt = 0x14;                // four u16 moves in a static record
         Hook s_wazaHook;
@@ -388,7 +461,7 @@ namespace OneScreen
         // Record moves, cached while the table is loaded (it is gone during a battle).
         struct MoveCache { u16 species; u16 moves[4]; };
         MoveCache s_moveCache[112];
-        u32 s_moveCacheCount = 0;
+        volatile u32 s_moveCacheCount = 0;
         volatile u32 s_wazaCalls = 0;
 
         // Every record of the species (some have more than one, with different moves).
@@ -404,9 +477,13 @@ namespace OneScreen
                 u32 a = 0, b = 0;
                 Process::Read32(at[r] + MovesAt, a);
                 Process::Read32(at[r] + MovesAt + 4, b);
-                MoveCache &c = s_moveCache[s_moveCacheCount++];
+                // Filled first, counted after: the game thread's MovesCached / move mapping read the
+                // count without a lock, and must never see an entry whose moves aren't written yet.
+                MoveCache &c = s_moveCache[s_moveCacheCount];
                 c.species = species;
                 c.moves[0] = (u16)a; c.moves[1] = (u16)(a >> 16); c.moves[2] = (u16)b; c.moves[3] = (u16)(b >> 16);
+                __sync_synchronize();
+                s_moveCacheCount = s_moveCacheCount + 1;
             }
         }
 
@@ -500,6 +577,13 @@ namespace OneScreen
         DenBattle s_den = {};
         volatile u32 s_denFlagsCleared = 0;
 
+        bool MovesCached(u16 species)
+        {
+            for (u32 i = 0; i < s_moveCacheCount; i++)
+                if (s_moveCache[i].species == species) return true;
+            return false;
+        }
+
         // Whether this den legendary becomes its partner: never a partner already caught; always
         // when only the Ultra Sun one is caught; otherwise half the time.
         // (The test command's pair counts as one more, always swapped while its partner is free.)
@@ -513,7 +597,7 @@ namespace OneScreen
                 if (p.sun == 0 || p.sun != species) continue;
                 const int sun = CaughtOf(p.sun), moon = CaughtOf(p.moon);
                 if (s_uspaceMode == 1 && !isTest) return 0;
-                const bool swap = moon == 0 && (isTest || s_uspaceMode == 2 || sun == 1 || Chance(SwapPercent));
+                const bool swap = moon == 0 && MovesCached(p.sun) && MovesCached(p.moon) && (isTest || s_uspaceMode == 2 || sun == 1 || Chance(SwapPercent));
                 s_den.sun = p.sun;
                 s_den.moon = p.moon;
                 s_den.battled = swap ? p.moon : p.sun;
@@ -551,9 +635,9 @@ namespace OneScreen
         // What an Ultra Sun Ultra Beast becomes (0: stays), by the setting.
         u16 BeastRoll(const Pair &p)
         {
-            if (s_uspaceMode == 1) return 0;
-            if (Chance(StakatakaPercent)) return Stakataka;
-            return s_uspaceMode == 2 || Chance(SwapPercent) ? p.moon : 0;
+            if (s_uspaceMode == 1 || !MovesCached(p.sun)) return 0;
+            if (MovesCached(Stakataka) && Chance(StakatakaPercent)) return Stakataka;
+            return MovesCached(p.moon) && (s_uspaceMode == 2 || Chance(SwapPercent)) ? p.moon : 0;
         }
 
         u16 BeastSwap(u16 species)
@@ -564,8 +648,115 @@ namespace OneScreen
             return 0;
         }
 
+        // The Ultra Beast standing in its world showed
+        // Ultra Sun's beast when the battle was Ultra Moon's. The swap above is rolled when the
+        // battle's Pokémon is made (CoreSpecHook), long after the world's script has made the
+        // beast's model from the Ultra Sun species. With "uspace model on" (off by default):
+        //  1. The visit's roll is made once, by BeastRoll with the same odds and setting, the first
+        //     time the beast is asked about in that world (its model, or its battle), and every
+        //     battle of the visit uses it (fleeing and coming back meets the same beast).
+        //  2. Cosmetic only: when the script's trial model (FieldScriptSystem's ScriptTrialModel,
+        //     Follower.cpp: the BtlPokeMdl* natives load Pokémon through it) creates a model of the
+        //     Ultra Sun beast in a beast world, the model is made as the visit's beast instead. The
+        //     battle's species still comes only from step 1 in CoreSpecHook, as without this switch.
+        //     [inferred] That the world's beast is a trial model is not verified: if "uspace" shows
+        //     "models seen 0" there, the beast is placed another way, and the natives logged below
+        //     (calls carrying the beast's species) say which one.
+        const u16 BeastWorldFirst = 326, BeastWorldLast = 332;   // Ultra Jungle .. Ultra Ruin (see UltraSpaceFirst)
+        bool BeastWorld(u32 zone) { return zone >= BeastWorldFirst && zone <= BeastWorldLast; }
+        volatile bool s_beastModel = false;
+        // The visit's plan (game thread; the plugin thread only clears it on a zone change).
+        volatile u16 s_planZone = 0xFFFF, s_planFrom = 0, s_planTo = 0;
+        volatile u32 s_planRolls = 0, s_planUses = 0;
+
+        // What Ultra Sun beast `species` becomes in this visit (0: stays); outside the beast
+        // worlds a fresh roll, as BeastSwap.
+        u16 PlannedBeast(u16 species)
+        {
+            const Pair *pair = nullptr;
+            for (const Pair &p : BeastPairs)
+                if (p.sun == species)
+                    pair = &p;
+            if (pair == nullptr)
+                return 0;
+            const u16 zone = (u16)ZoneNow();
+            if (!BeastWorld(zone))
+                return BeastRoll(*pair);
+            if (s_planZone != zone || s_planFrom != species)
+            {
+                s_planTo = BeastRoll(*pair);
+                s_planFrom = species;
+                s_planZone = zone;
+                s_planRolls = s_planRolls + 1;
+            }
+            s_planUses = s_planUses + 1;
+            return s_planTo;
+        }
+
+        // The trial model's CreateModel goes through code.bin's import thunk 0x10F54C (literal
+        // 0x10F550 -> FieldRo), with r2 the PokeModel simple param: +0 species u16, +2 form
+        // (Follower.cpp, CreateShim). Follower.cpp points the literal at its own shim while it
+        // loads the following Pokémon; it keeps whatever it found there and puts it back after.
+        const u32 ModelThunkLiteral = 0x10F550;
+        volatile u32 s_modelOrig = 0;
+        volatile u32 s_modelSeen = 0, s_modelSwaps = 0;
+        volatile u16 s_modelLastFrom = 0, s_modelLastTo = 0, s_modelLastZone = 0;
+
+        u32 BeastModelShim(u32 a0, u32 a1, u32 param, u32 option)
+        {
+            // FollowerLoadingModel: the call is the following Pokémon's own load, never touched.
+            if (s_beastModel && param != 0 && !FollowerLoadingModel())
+            {
+                const u16 zone = (u16)ZoneNow();
+                if (BeastWorld(zone))
+                {
+                    const u16 species = *(volatile u16 *)param;
+                    s_modelSeen = s_modelSeen + 1;
+                    s_modelLastFrom = species;
+                    s_modelLastZone = zone;
+                    const u16 to = PlannedBeast(species);
+                    if (to != 0)
+                    {
+                        *(volatile u16 *)param = to;
+                        *(volatile u8 *)(param + 2) = 0;    // form 0 (all three have one form)
+                        s_modelSwaps = s_modelSwaps + 1;
+                        s_modelLastTo = to;
+                    }
+                }
+            }
+            return ((u32 (*)(u32, u32, u32, u32))s_modelOrig)(a0, a1, param, option);
+        }
+
+        // Each frame while the switch is on: the literal points at FieldRo's CreateModel again after
+        // every FieldRo load, so the shim goes back in whenever it does (never over Follower's).
+        // Game thread only (UltraSpaceModelTick, from FollowerGameTick): Follower's InstallShim
+        // patches the same literal on that thread, so the two never interleave. From the plugin
+        // thread, a Follower install landing between the read and the Patch below was overwritten,
+        // and that follower load ran without its CreateShim.
+        void BeastModelInstall(void)
+        {
+            u32 cur = 0;
+            if (!Process::Read32(ModelThunkLiteral, cur) || cur == 0 || cur == (u32)&BeastModelShim)
+                return;
+            const u32 module = CroModuleOf(cur);
+            if (module == 0 || CroModuleName(module) != "FieldRo")
+                return;             // Follower's shim is in (it hands on to what it found), or not linked yet
+            s_modelOrig = cur;
+            Process::Patch(ModelThunkLiteral, (u32)&BeastModelShim);
+        }
+
+        // Research, game thread (CutsceneSkip's native hook): in a beast world, the last script
+        // natives called with an Ultra Sun beast's species among their first three arguments.
+        struct BeastNative { u32 fn; u16 zone, species; u8 arg; };
+        BeastNative s_beastNatives[4] = {};
+        volatile u32 s_beastNativeCount = 0;
+
         u32 CoreSpecHook(u32 self, u32 heap, u32 spec)
         {
+            u32 sp;
+            __asm__ volatile("mov %0, sp" : "=r"(sp));
+            u32 chain[8] = {};
+            [[maybe_unused]] const u32 chainCount = CallChain(sp, chain, 8);
             u8 copy[SpecSize];
             std::memcpy(copy, (const void *)spec, SpecSize);
             u16 species;
@@ -578,7 +769,7 @@ namespace OneScreen
             else if (s_testFrom != 0 && species == s_testFrom)
                 to = s_testTo;
             else if (save)
-                to = BeastSwap(species);
+                to = s_beastModel ? PlannedBeast(species) : BeastSwap(species);
             SpecSeen &seen = s_specs[s_specCount % 8];
             seen.zone = (u16)ZoneNow();
             seen.species = species;
@@ -586,7 +777,11 @@ namespace OneScreen
             seen.form = copy[SpecSpecies + 2];
             seen.level = copy[SpecSpecies + 3];
             seen.rolls = copy[0x23];
+            seen.native = CutsceneLastNative(seen.args);   // research: which script call made it
+            seen.script = CutsceneSkipScriptRunning();
+            std::memcpy(seen.calls, chain, sizeof(chain));
             std::memcpy(&seen.rare, copy + 8, 4);
+            std::memcpy(&seen.rareHi, copy + 12, 4);
             s_specCount = s_specCount + 1;
             if (to != 0)
             {
@@ -755,6 +950,9 @@ namespace OneScreen
             !Process::Read32(location + LocWork, work) || work == 0 || !Process::Read32(work + WorkZone, zone))
             return "";
         std::string report = UltraSpaceFrame();
+        // A beast world's plan lasts for the visit: forgotten once the player is in another zone.
+        if (s_planZone != 0xFFFF && s_planZone != (u16)zone)
+            s_planZone = 0xFFFF;
         if ((u16)zone != s_zoneSeen)
         {
             if (KonikoniBuilding(s_zoneSeen) && s_konikoniAsked)
@@ -782,18 +980,33 @@ namespace OneScreen
     }
 
     void EncountersForce(bool always) { s_force = always; }
+    void WildExtrasSetEnabled(bool on) { s_extras = on; }
+    void WildExtrasForce(unsigned mode) { s_extraForce = mode <= 3 ? mode : 0; }
+    std::string WildExtrasStatus(void)
+    {
+        const u16 zone = s_extraLastZone != 0xFFFF ? s_extraLastZone : (u16)ZoneNow();
+        const u16 key = ZoneAreaKey((u16)ZoneNow());
+        return Utils::Format("wild extras: %s%s, zone %u (area %u) land #%u water #%u scan #%u/#%u; made %lu zone, %lu water, %lu starters, %lu scan; last #%u Lv %u in zone %u",
+                             s_extras ? "on" : "off", s_extraForce == 1 ? " (test: zone pick always)" : s_extraForce == 2 ? " (test: starter always)"
+                             : s_extraForce == 3 ? " (test: Island Scan always)" : "",
+                             (unsigned)ZoneNow(), (unsigned)key, (unsigned)WildExtras::ZoneLand(key), (unsigned)WildExtras::ZoneWater(key),
+                             (unsigned)WildExtras::ScanSpecies(key, false), (unsigned)WildExtras::ScanSpecies(key, true),
+                             (unsigned long)s_extraZone, (unsigned long)s_extraWater, (unsigned long)s_extraStarter, (unsigned long)s_extraScan,
+                             (unsigned)s_extraLast, (unsigned)s_extraLastLevel, (unsigned)zone);
+    }
     void EncountersMoon(bool on) { s_moon = on; }
     void EncountersTest(u16 species, u16 form) { s_testMon = species == 0 ? 0 : Mon(species, form); }
 
     std::string EncountersStatus(void)
     {
-        return Utils::Format("encounters: %s%s%s, set %08lX, wild %lu, sos %lu, Ultra Moon swaps %lu, rare answers %lu, new spawns %lu, last %u/%u -> %s %u/%u",
+        std::string out = Utils::Format("encounters: %s%s%s, set %08lX, wild %lu, sos %lu, Ultra Moon swaps %lu, rare answers %lu, new spawns %lu, last %u/%u -> %s %u/%u",
                              s_ready ? "on" : "off", s_force ? " (forced)" : "", s_testMon ? " (test mon)" : "", (unsigned long)s_set, (unsigned long)s_wild, (unsigned long)s_sos,
                              (unsigned long)s_swapped, (unsigned long)s_rare, (unsigned long)s_spawned, s_lastFrom & 0x7FF, s_lastFrom >> 11,
                              Name(s_lastTo), s_lastTo & 0x7FF, s_lastTo >> 11) +
                Utils::Format("; Ultra Space visits %lu (Ultra Moon %lu), fossil visits %lu; version asked %lu (Ultra Moon %lu%s), zones %u %u %u %u %u %u", (unsigned long)s_spaceVisits, (unsigned long)s_spaceMoon, (unsigned long)s_fossilVisits,
                              (unsigned long)s_versionCalls, (unsigned long)s_versionMoon, s_moon ? ", test: Ultra Moon everywhere" : "", s_versionZones[0], s_versionZones[1],
                              s_versionZones[2], s_versionZones[3], s_versionZones[4], s_versionZones[5]);
+        return out;
     }
     void UltraSpaceTest(u16 from, u16 to)
     {
@@ -805,6 +1018,51 @@ namespace OneScreen
 
     void UltraSpaceSetMode(unsigned mode) { s_uspaceMode = mode <= 2 ? mode : 0; }
 
+    void UltraSpaceBeastModel(bool on)
+    {
+        s_beastModel = on;   // the shim goes in on the next game frame (UltraSpaceModelTick)
+        // Off: the shim stays where it is and only passes calls on (taking it out while
+        // Follower's shim holds what it found would leave Follower handing on to nothing).
+    }
+
+    void UltraSpaceModelTick(void)
+    {
+        if (s_beastModel)
+            BeastModelInstall();
+    }
+
+    void UltraSpaceNativeSeen(u32 fn, const s32 *params)
+    {
+        if (!s_beastModel || params == nullptr)
+            return;
+        const s32 n = params[0] / 4;
+        for (s32 k = 0; k < n && k < 3; k++)
+        {
+            const s32 v = params[k + 1];
+            if (v != BeastPairs[0].sun && v != BeastPairs[1].sun)
+                continue;
+            const u16 zone = (u16)ZoneNow();
+            if (!BeastWorld(zone))
+                return;
+            const u32 i = s_beastNativeCount;
+            s_beastNatives[i % 4] = BeastNative{ fn, zone, (u16)v, (u8)k };
+            s_beastNativeCount = i + 1;
+            return;
+        }
+    }
+
+    unsigned long GameSaveBase(void) { return SaveNow(); }
+    unsigned short GameWork(unsigned n) { const u32 save = SaveNow(); return save && n < 1000 ? WorkOf(save, n) : 0; }
+    bool GameFlag(unsigned n) { const u32 save = SaveNow(); return save && FlagOf(save, n); }
+    void SetGameWork(unsigned n, unsigned short value)
+    {
+        const u32 save = SaveNow();
+        if (save && n < 1000)
+            Process::Write16(save + SaveWork + n * 2, value);
+    }
+    unsigned GameZone(void) { return ZoneNow(); }
+    int GameCaught(unsigned short species) { return CaughtOf(species); }
+
     std::string UltraSpaceStatus(void)
     {
         std::string out = Utils::Format("ultra space: mode %s; table %s%08lX, loads %lu, scans %lu, SetWaza calls %lu, moves mapped %lu, cached %lu, test #%u -> #%u",
@@ -815,8 +1073,25 @@ namespace OneScreen
         for (u32 i = 0; i < 8 && i < s_specCount; i++)
         {
             const SpecSeen &e = s_specs[(s_specCount - 1 - i) % 8];
-            out += Utils::Format(" [z%u #%u->#%u f%u L%u rolls %u shiny-mode %08lX]", (unsigned)e.zone, (unsigned)e.species, (unsigned)e.made,
-                                 (unsigned)e.form, (unsigned)e.level, (unsigned)e.rolls, (unsigned long)e.rare);
+            const char *nm = CutsceneNativeName(e.native);
+            out += Utils::Format(" [z%u #%u->#%u f%u L%u rolls %u shiny-mode %08lX:%08lX script %d last %08lX %s(%ld,%ld,%ld)]", (unsigned)e.zone, (unsigned)e.species, (unsigned)e.made,
+                                 (unsigned)e.form, (unsigned)e.level, (unsigned)e.rolls, (unsigned long)e.rareHi, (unsigned long)e.rare, e.script ? 1 : 0, (unsigned long)e.native,
+                                 nm ? nm : "?", (long)e.args[0], (long)e.args[1], (long)e.args[2]);
+            out += " calls";
+            for (u32 c : e.calls) out += Utils::Format(" %lX", (unsigned long)c);
+        }
+        out += Utils::Format("; beast model %s: plan zone %u #%u -> #%u (rolls %lu, uses %lu), models seen %lu swapped %lu (last #%u -> #%u in zone %u), literal %08lX",
+                             s_beastModel ? "on" : "off", (unsigned)s_planZone, (unsigned)s_planFrom, (unsigned)s_planTo,
+                             (unsigned long)s_planRolls, (unsigned long)s_planUses, (unsigned long)s_modelSeen, (unsigned long)s_modelSwaps,
+                             (unsigned)s_modelLastFrom, (unsigned)s_modelLastTo, (unsigned)s_modelLastZone,
+                             (unsigned long)[] { u32 v = 0; Process::Read32(ModelThunkLiteral, v); return v; }());
+        out += Utils::Format(", natives with the beast %lu:", (unsigned long)s_beastNativeCount);
+        for (u32 i = 0; i < 4 && i < s_beastNativeCount; i++)
+        {
+            const BeastNative &n = s_beastNatives[(s_beastNativeCount - 1 - i) % 4];
+            const char *nm = CutsceneNativeName(n.fn);
+            out += Utils::Format(" [%08lX %s arg %u #%u zone %u]", (unsigned long)n.fn, nm ? nm : "?", (unsigned)n.arg,
+                                 (unsigned)n.species, (unsigned)n.zone);
         }
         out += Utils::Format("; den: #%u/#%u battled #%u zone %u flags %u,%u was-caught %d captured %d, flag clears %lu",
                              (unsigned)s_den.sun, (unsigned)s_den.moon, (unsigned)s_den.battled, (unsigned)s_den.zone, (unsigned)s_den.flags[0],

@@ -32,6 +32,8 @@ namespace OneScreen
     // Whether the map is open, and closing it from another screen (the
     // Rotom prompt, Screens/RotomPrompt.hpp); `why` goes in the log line.
     bool MapIsOpen(void);
+    // The name of the place the player is in (the game's own, in its language), or "".
+    std::string MapPlaceName(void);
     void MapClose(const char *why, std::vector<std::string> &log);
 
     // "map on|off|open|close|status" (the part after "map "). False if it

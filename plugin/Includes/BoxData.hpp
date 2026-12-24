@@ -25,6 +25,7 @@ namespace OneScreen
     static const u32 SaveDataBoxPokemon = 0x4184;  // vtable 0x64F044 (N8Savedata10BoxPokemonE)
     // Inside Savedata::BOX (offsets from its object, data starts at +4).
     static const u32 BoxLayoutNames = 0x004;       // 32 x 0x22 bytes
+    static const u32 BoxLayoutWallpapers = 0x5C4;  // u8 per tray, 0-15; a new save has 0-15 twice
     static const u32 BoxLayoutUnlocked = 0x5E5;    // u8: boxes the player can use
     // Inside Savedata::BoxPokemon.
     static const u32 BoxPokemonData = 0x004;
@@ -82,9 +83,18 @@ namespace OneScreen
         u32 target = 0;         // where the HD layout says the cursor goes
         u32 from = 0;           // the cursor is put here first ...
         u32 dir = 0;            // ... then this key steps it onto target
+        bool none = false;      // nothing that way: the key does nothing
+        int turn = 0;           // the previous (-1) or next (1) box instead
     };
     BoxNavMove BoxNavFor(u32 cursor, u32 dir);
-    // Straight onto a box slot, party slot or the Box List from anywhere (a tap there).
+    // The same for Alola Edge and Hau'oli Honeycomb: the party is a column at the right there, the
+    // box name above the box and the Box List button below it. `column`: the box column the cursor
+    // was last in; `back`: the slot it left for the Box List button.
+    BoxNavMove BoxNavForStyled(u32 cursor, u32 dir, u32 column, u32 back);
+    // The next key from field `from` to field `to` of the Marking window (0-5 the marks, two to a
+    // row, 6 Confirm and 7 Cancel under them); 0: there.
+    u32 BoxMarkStep(int from, int to);
+    // Straight onto a box slot, party slot, the box name or the Box List from anywhere (a tap there).
     BoxNavMove BoxNavTo(u32 target);
     // The keys (BoxNav bits) the HD screen takes at this cursor.
     u32 BoxNavCaptured(u32 cursor);
@@ -98,9 +108,18 @@ namespace OneScreen
     // empty name comes back as "Box N" (tray + 1), as the game shows it.
     std::string BoxNameText(const u16 *units, u32 tray);
 
-    // The name to show for a Pokémon: its nickname, "Egg" for eggs, empty if
-    // the slot is empty (species 0) or unreadable.
+    // The name to show for a Pokémon: its nickname, the player's language's
+    // word for eggs (TR "mon.egg": "Egg", "Ei"...), empty if the slot is empty
+    // (species 0) or unreadable.
     std::string BoxMonLabel(const Pk7 &mon);
+
+    // The wallpaper a box shows (0-15), or BoxNoWallpaper for a number the game's list doesn't have.
+    static const u32 BoxWallpapers = 16;
+    static const u8  BoxNoWallpaper = 0xFF;
+    u8 BoxWallpaperOf(u8 stored);
+    // Ours: a box with one of a few names shows an extra wallpaper of ours, whatever its own.
+    static const u8  BoxExtraWall = BoxWallpapers;
+    bool BoxNameIsExtra(const std::string &name);
 
     // Unlocked box count from the save byte, kept to 1..BoxCount.
     u32 BoxUnlockedCount(u8 stored);

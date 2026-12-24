@@ -3,6 +3,7 @@
 #include "UI/Record.hpp"
 #include "UI/Raster.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -162,6 +163,33 @@ int main(void)
         Canvas plain(surface);
         CHECK(!plain.Gradient(Rect{ 0, 0, 10, 10 }, 2, Rgb(1, 1, 1), Rgb(2, 2, 2), Rgb(3, 3, 3)));
         Record::Hide(&g);
+    }
+
+    // StretchX (Alola Edge on the whole picture, 20 Dec): x * a + b, widths * a, edges rounded on
+    // their own (boxes that touched still touch), OpWide first, and the next Begin resets it.
+    {
+        int w = 0;
+        const int ws = Record::Begin(&w, Rect{ 0, 0, 400, 240 }, 0);
+        CHECK(ws >= 0);
+        const float a = 4.8f / 4.5f, b = -40.f / 3.f;
+        Record::StretchX(ws, a, b);
+        Record::FillRect(ws, Rect{ 0, 10, 37, 5 }, 0, Rgb(1, 2, 3));
+        Record::FillRect(ws, Rect{ 37, 10, 363, 5 }, 0, Rgb(4, 5, 6));
+        const Record::Slot &q = block.slot[ws];
+        CHECK(q.data[0] == Record::OpWide);
+        const uint8_t *f1 = q.data + 4, *f2 = f1 + f1[1] * 4;
+        CHECK(f1[0] == Record::OpFillRect && f2[0] == Record::OpFillRect);   // not merged into strips
+        CHECK(S16(f1 + 4) == (int16_t)std::lround(b * 8.f));                  // 0 -> -13.33
+        CHECK(S16(f2 + 4) + S16(f2 + 8) == (int16_t)std::lround((400.f * a + b) * 8.f));   // 400 -> 413.33
+        CHECK(S16(f1 + 4) + S16(f1 + 8) == S16(f2 + 4));                     // they still touch
+        CHECK(S16(f1 + 6) == 10 * 8 && S16(f1 + 10) == 5 * 8);                // y unchanged
+        float ga = 0.f, gb = 1.f;
+        Record::StretchOf(ws, ga, gb);
+        CHECK(ga == a && gb == b);
+        Record::Begin(&w, Rect{ 0, 0, 400, 240 }, 0);
+        Record::StretchOf(ws, ga, gb);
+        CHECK(ga == 1.f && gb == 0.f);
+        Record::Hide(&w);
     }
 
     if (s_failures != 0)

@@ -14,9 +14,9 @@ static void Check(const char *line, bool fullForce, bool want, const std::vector
 int main()
 {
     // Before and during the cut-scene: still hidden. The game types each line out.
-    Check("Marshadow surrounded itself with its Z-Power! ", false, false);
-    Check("Marshadow unlea ", false, false);
-    Check("Marshadow unleashes its full-force Z-Move! ", false, false);
+    Check("Decidueye surrounded itself with its Z-Power! ", false, false);
+    Check("Decidueye unlea ", false, false);
+    Check("Decidueye unleashes its full-force Z-Move! ", false, false);
     Check("   ", true, false);
     Check("N ", true, false);
     Check("Never-Ending Ni ", true, false);
@@ -28,8 +28,8 @@ int main()
     Check("The wild Furfrou called for help! ", true, true);
     Check("Its help didn't appear! ", true, true);
     // A status Z-Move has no full-force line; the move it becomes is a plain "used".
-    Check("Marshadow boosted its Attack using its Z-Power! ", false, false);
-    Check("Marshadow used Z-Bulk Up! ", false, true);
+    Check("Decidueye boosted its Attack using its Z-Power! ", false, false);
+    Check("Decidueye used Z-Bulk Up! ", false, true);
     // Move names not loaded: show the text rather than lose it.
     Check("It doesn't affect the wild Furfrou... ", true, true, nullptr);
     std::puts(fails ? "zmove_text_test: FAILED" : "zmove_text_test: ok");

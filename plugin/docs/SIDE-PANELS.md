@@ -101,8 +101,8 @@ At 16:9 there is only room for slot number, HP bar and a colored status marker.
 The 1x cache limits content to 56 pixels; hi-res uses the full side width.
 Species text falls back to dex number. No icons or new assets are loaded.
 
-Status comes from the battler's checked PokemonParam (matching species and valid
-stats), otherwise unknown. Party samples every six plugin frames; unchanged
+Status comes from the battle record (`BattleMon::status`, `docs/RE1-battle.md`), not
+from the PokemonParam. Party samples every six plugin frames; unchanged
 snapshots do not rasterize/upload. Field uses ReadParty and draws only the left
 panel while walking. Scene changes, full menus, Map and manual bottom panels
 suppress strips. Retained native Battle Party/Bag pages are checked through the

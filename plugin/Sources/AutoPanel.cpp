@@ -25,6 +25,7 @@ namespace OneScreen
     // messages run along the bottom of the top screen, where a corner panel covered them.
     static bool s_afterEvolution = false;
     static bool s_kisekae = false;        // the clothing shop's HD screen is up (AutoPanelSetKisekae)
+    static bool s_photo = false;          // the photo screen's strip is up (AutoPanelSetPhoto)
     static bool s_nativeScreen = false;   // an HD screen draws the scene (AutoPanelSetNativeScreen)
     static PanelWait s_wait;            // no panel flash between two screens
     static bool s_battleGamePage = false; // the native battle menu is on a game screen it has no page for
@@ -110,7 +111,7 @@ namespace OneScreen
 
         PanelMode want = s_nativeBattle && (s_scene == SceneBattle || s_afterBattle)
                                ? (s_battleGamePage ? PanelMode::Panel : PanelMode::Off)
-                               : s_afterEvolution || s_nativeScreen || s_kisekae ? PanelMode::Off
+                               : s_afterEvolution || s_nativeScreen || s_kisekae || s_photo ? PanelMode::Off
                                : s_largePage ? PanelMode::Full
                                : (PanelMode)ModeForScene(GetSettings(), s_scene, s_menuOpen);
         if (s_smallPage && want == PanelMode::Full)
@@ -158,6 +159,11 @@ namespace OneScreen
     void AutoPanelSetKisekae(bool on)
     {
         s_kisekae = on;
+    }
+
+    void AutoPanelSetPhoto(bool on)
+    {
+        s_photo = on;
     }
 
     void AutoPanelSetNativeScreen(bool on)

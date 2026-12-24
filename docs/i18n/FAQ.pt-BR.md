@@ -449,8 +449,7 @@ desenvolvedor da Apple (cerca de 20 MB). Em iOS mais antigos, use o StikDebug.
 
 **Posso usar o Mystery Gift?**
 Não pela internet: a Nintendo desligou os servidores online do 3DS em abril de 2024, então o Mystery
-Gift pela internet não consegue se conectar e não há nada para resgatar. O Stars Deluxe também não
-tem jogo online (Battle e Trade da Festival Plaza, Quick Link): veja
+Gift pela internet não consegue se conectar e não há nada para resgatar. Veja
 [Limitações conhecidas](PLAYING.pt-BR.md#limitações-conhecidas).
 
 **Vocês podem compartilhar Pokémon de evento ou presentes?**

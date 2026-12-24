@@ -571,6 +571,36 @@
       "scene": "FieldRo",
       "reach": "X menu: Festival Plaza; JoinFestaSubScreen CRO",
       "buttons": {
+        "battle": {
+          "rect": [
+            22,
+            55,
+            140,
+            170
+          ],
+          "tap": [
+            80,
+            113
+          ],
+          "does": "opens the Battle menu (Link Battle, Battle Spot...)",
+          "verified": "tap",
+          "evidence": "X on the Plaza bar"
+        },
+        "trade": {
+          "rect": [
+            180,
+            55,
+            298,
+            170
+          ],
+          "tap": [
+            240,
+            113
+          ],
+          "does": "opens the Trade menu (Link Trade, Wonder Trade, GTS)",
+          "verified": "tap",
+          "evidence": "Y on the Plaza bar"
+        },
         "pokemon": {
           "rect": [
             170,
@@ -584,7 +614,7 @@
           ],
           "does": "opens native Party",
           "verified": "tap",
-          "evidence": "docs/RESEARCH-REMAINING-SCREENS.md Festival Plaza; rs-fp1 / rs-fp-quit / rs-fp-prof2; Party capture not copied"
+          "evidence": "Festival Plaza research; rs-fp1 / rs-fp-quit / rs-fp-prof2; Party capture not copied"
         },
         "bag": {
           "rect": [
@@ -599,7 +629,7 @@
           ],
           "does": "opens native Bag",
           "verified": "tap",
-          "evidence": "docs/RESEARCH-REMAINING-SCREENS.md Festival Plaza; rs-fp1 / rs-fp-quit / rs-fp-prof2; Party capture not copied"
+          "evidence": "Festival Plaza research; rs-fp1 / rs-fp-quit / rs-fp-prof2; Party capture not copied"
         },
         "profile": {
           "rect": [
@@ -614,7 +644,7 @@
           ],
           "does": "opens JoinFestaProfile",
           "verified": "tap",
-          "evidence": "docs/RESEARCH-REMAINING-SCREENS.md Festival Plaza; rs-fp1 / rs-fp-quit / rs-fp-prof2; Party capture not copied"
+          "evidence": "Festival Plaza research; rs-fp1 / rs-fp-quit / rs-fp-prof2; Party capture not copied"
         },
         "back": {
           "rect": [
@@ -629,7 +659,7 @@
           ],
           "does": "opens quit prompt",
           "verified": "tap",
-          "evidence": "docs/RESEARCH-REMAINING-SCREENS.md Festival Plaza; rs-fp1 / rs-fp-quit / rs-fp-prof2; Party capture not copied"
+          "evidence": "Festival Plaza research; rs-fp1 / rs-fp-quit / rs-fp-prof2; Party capture not copied"
         },
         "quit": {
           "rect": [
@@ -644,7 +674,7 @@
           ],
           "does": "quits Festival Plaza (equivalent to Y)",
           "verified": "tap",
-          "evidence": "docs/RESEARCH-REMAINING-SCREENS.md Festival Plaza; rs-fp1 / rs-fp-quit / rs-fp-prof2; Party capture not copied"
+          "evidence": "Festival Plaza research; rs-fp1 / rs-fp-quit / rs-fp-prof2; Party capture not copied"
         }
       },
       "notes": [

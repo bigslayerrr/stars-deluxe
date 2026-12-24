@@ -27,6 +27,8 @@ namespace OneScreen
     // one of those.
     bool SubScreensCommand(const std::string &args, std::vector<std::string> &log);
     bool SubScreenUp(void);
+    // The name of the HD screen the drawing thread shows (nullptr: none).
+    const char *SubScreenDrawn(void);
     // The HD screen up (Ride Pager, ...) takes taps itself: the host's tap block can be lifted.
     bool SubScreenTakesTaps(void);
 

@@ -454,8 +454,7 @@ StikDebug.
 
 **Posso usare Mystery Gift?**
 Non via Internet: Nintendo ha chiuso i server online del 3DS ad aprile 2024, quindi Mystery Gift via
-Internet non può collegarsi e non c'è niente da ricevere. Stars Deluxe non ha nemmeno il gioco
-online (Lotta e Scambio della Festival Plaza, Quick Link): vedi
+Internet non può collegarsi e non c'è niente da ricevere. Vedi
 [Limiti noti](PLAYING.it.md#limiti-noti).
 
 **Potete condividere Pokémon evento o doni?**

@@ -11,6 +11,9 @@
 // Read by the asm below (game threads): 0 stock step, 1 whole steps on even vblanks only,
 // 2 half steps. And the rotation-wrap fix's switch and counter.
 extern "C" volatile u32 g_fps60Step = 0;
+// Cutscene skip: while non-zero, every animation step is multiplied by this (motions, camera
+// animations and effects finish sooner at no extra cost per frame). 0 = stock.
+extern "C" volatile float g_skipStepMul = 0.0f;
 extern "C" volatile u32 g_rotFixOn = 1;
 extern "C" volatile u32 g_shortLoopWhole = 1;
 // Per animation class (by the caller of UpdateFrame): bit set = whole steps on even vblanks
@@ -252,7 +255,12 @@ Fps60AnimStep:                          @ replaces 0x36B7AC: vldr s1,[r0,#4] (th
     str     r12, [r1]
     vldr    s2, [r0, #8]
     vsub.f32 s1, s3, s2                 @ step = end - frame: lands on the end, wraps to the start
-1:  ldr     pc, =0x0036B7B0
+1:  ldr     r1, =g_skipStepMul          @ cutscene skip (r1 and s2 are free here: s2 is loaded again
+    vldr    s2, [r1]                    @ right after the return)
+    vcmp.f32 s2, #0
+    vmrs    APSR_nzcv, fpscr
+    vmulne.f32 s1, s1, s2
+    ldr     pc, =0x0036B7B0
 .Lhalf: .float 0.5
 .Lone2: .float 1.0
 
@@ -546,7 +554,7 @@ Fps60JumpFrames:                        @ replaces FieldRo 0x764084: strh r0,[r4
     cmp     r1, #0                      @ mode the animation plays at half steps, so the count is
     beq     1f                          @ doubled: at 60 the move ended halfway up the arc and the
     ldrb    r1, [r1, #9]                @ player dropped to the landing spot in one frame
-    cmp     r1, #0                      @ (Tiñin, beta.7: "looks like you teleport to the ground").
+    cmp     r1, #0                      @ (a player, beta.7: "looks like you teleport to the ground").
     lsleq   r0, r0, #1
 1:  strh    r0, [r4]
     ldr     pc, =0x00764088
@@ -568,7 +576,7 @@ Fps60JumpRoot:                          @ replaces 0x3AAC34: vldr s17,[sp,#56] (
     ldr     r1, [r4, #0xE4]             @ only while the jump runs this update (+0xE0, copied to
     cmp     r1, #0                      @ +0xE4 before the jump object steps; cleared when it ends):
     beq     1f                          @ the type stays 6 after landing, and halving then left the
-                                        @ player at half speed until a talk reset it (PuggyPup, beta.8)
+                                        @ player at half speed until a talk reset it (a player, beta.8)
     vpush   {s2}
     ldr     r1, =0x3F000000             @ 0.5f
     vmov    s2, r1
@@ -593,7 +601,7 @@ namespace OneScreen
 {
     using namespace CTRPluginFramework;
 
-    // Ultra Sun / Ultra Moon v1.2 (docs/research/60fps-notes.md).
+    // Ultra Sun / Ultra Moon v1.2.
     static const u32 GameManagerPtr = 0x006A59C4;   // GameSys::GameManager singleton
     static const u32 ReqFrameMode = 8, FrameMode = 9;   // bytes: 0 = 60, 1 = 30, request 2 = none
     static const u32 AnimUpdate = 0x0036B7AC;       // AnimationSlot::UpdateFrame: vldr s1,[r0,#4]
@@ -707,6 +715,9 @@ namespace OneScreen
         s_patchFailed = false;
         return true;
     }
+
+    // The cutscene skip needs the step patch even when 60 is off (at step 0 it is stock).
+    bool Fps60EnsurePatch(void) { return InstallPatch(); }
 
     // The rail mover in FieldRo.cro (loaded at 0x6DF000; re-applied after every reload, as the
     // module is unloaded for battles): its first instruction branches to the cave's last slot.

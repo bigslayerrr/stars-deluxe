@@ -42,6 +42,9 @@ namespace OneScreen
     // the new one and a `medium` value becomes `small`, once (true if changed); other values
     // stay, and a file with the new comment is left alone, so a later choice of Medium stays.
     bool MigrateOldBattleSizeDefault(std::string &text);
+    // Since 19 Dec (owner): Alola Edge (d) is the default Battle/UI Style; a file
+    // with the old comment and ui_style = current moves to d once. Options keeps a later choice.
+    bool MigrateOldUiStyleDefault(std::string &text);
 
     // [battle] layout values: classic, bar, rail (case-insensitive, '-', '_'
     // and spaces ignored). Invalid input leaves `out` unchanged.

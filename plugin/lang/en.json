@@ -1,4 +1,108 @@
 {
+  "bag.ask.do": {
+    "text": "What to do with it",
+    "note": "Heading over the item menu. Max 24"
+  },
+  "bag.ask.give": {
+    "text": "Give it to which Pokémon?",
+    "note": "Bag question over the party. Max 36"
+  },
+  "bag.ask.switch": {
+    "text": "Would you like to switch the two items?",
+    "note": "Bag question, Yes / No: the Pokémon already holds something. Max 46"
+  },
+  "bag.ask.teach": {
+    "text": "Teach it to which Pokémon?",
+    "note": "Bag question over the party, for a TM. Max 36"
+  },
+  "bag.ask.use": {
+    "text": "Use it on which Pokémon?",
+    "note": "Bag question over the party. Max 36"
+  },
+  "bag.ask.what_with": {
+    "text": "What do you want to do with the {item}?",
+    "note": "Question over the item menu; {item} an item. Max 50"
+  },
+  "bag.ask.yes_no": {
+    "text": "{item}: Yes or No?",
+    "note": "Bag question whose text is on the game's own screen; {item} an item. Max 34"
+  },
+  "bag.card.count": {
+    "text": "In the Bag: ×{count}",
+    "note": "Item card; {count} a number. Max 26"
+  },
+  "bag.card.needs": {
+    "text": "Who needs it",
+    "note": "Item card section label for medicine. Max 20"
+  },
+  "bag.card.nobody": {
+    "text": "Nobody needs it right now",
+    "note": "Item card, medicine nobody in the party needs. Max 28"
+  },
+  "bag.cmd.free": {
+    "text": "Move to Free Space",
+    "note": "Item menu entry; Free Space is the pocket's name. Max 26"
+  },
+  "bag.cmd.give": {
+    "text": "Give",
+    "note": "Item menu entry: give it to a Pokémon to hold. Max 14"
+  },
+  "bag.cmd.off": {
+    "text": "Off",
+    "note": "Item menu entry: turn a Key Item off. Max 14"
+  },
+  "bag.cmd.on": {
+    "text": "On",
+    "note": "Item menu entry: turn a Key Item on. Max 14"
+  },
+  "bag.cmd.return": {
+    "text": "Return to Pocket",
+    "note": "Item menu entry: from the Free Space back to its own pocket. Max 26"
+  },
+  "bag.cmd.use": {
+    "text": "Use",
+    "note": "Item menu entry. Max 14"
+  },
+  "bag.empty": {
+    "text": "Nothing in this pocket",
+    "note": "Bag list when the open pocket is empty. Max 40"
+  },
+  "bag.failed": {
+    "text": "That didn't work: use the bottom screen (L+R)",
+    "note": "Bag message; L+R are the buttons. Max 60"
+  },
+  "bag.learned": {
+    "text": "Learned",
+    "note": "Party column on a TM: already knows it. Max 10"
+  },
+  "bag.level.from": {
+    "text": "from Lv. {level}",
+    "note": "Level-up card, under the new level; {level} the old one. Max 18"
+  },
+  "bag.level.grew": {
+    "text": "{mon} grew to Lv. {level}!",
+    "note": "Level-up card and Bag message; {mon} a Pokémon, {level} a number. Max 42"
+  },
+  "bag.new": {
+    "text": "NEW",
+    "note": "Badge on a newly found item, capitals. Max 6"
+  },
+  "bag.party": {
+    "text": "Your party",
+    "note": "Heading over the party beside the Bag. Max 20"
+  },
+  "bag.pick.give": {
+    "text": "Which Pokémon do you want to give it to?",
+    "note": "Bag question while a Pokémon is picked. Max 50"
+  },
+  "bag.pick.teach": {
+    "text": "Which Pokémon do you want to teach it to?",
+    "note": "Bag question while a Pokémon is picked. Max 50"
+  },
+  "bag.pick.use": {
+    "text": "Which Pokémon do you want to use this item on?",
+    "note": "Bag question while a Pokémon is picked. Max 50"
+  },
   "bag.pocket.berries": {
     "text": "Berries",
     "note": "HD Bag pocket name, in its header pill. Max 14"
@@ -35,6 +139,398 @@
     "text": "Nothing in {pocket}",
     "note": "HD Bag heading when a pocket is empty; {pocket} is its name. Max 28"
   },
+  "bag.result.evolved": {
+    "text": "{mon} evolved!",
+    "note": "Bag message; {mon} a Pokémon. Max 50"
+  },
+  "bag.result.evolved_into": {
+    "text": "{mon} evolved into {species}!",
+    "note": "Bag message; {mon} a nickname, {species} what it is now. Max 50"
+  },
+  "bag.result.free": {
+    "text": "{item} moved to the Free Space",
+    "note": "Bag message; {item} an item. Max 50"
+  },
+  "bag.result.holds": {
+    "text": "{mon} now holds {item}",
+    "note": "Bag message; {mon} a Pokémon, {item} an item. Max 50"
+  },
+  "bag.result.hp": {
+    "text": "{mon} recovered {hp} HP!",
+    "note": "Bag message; {mon} a Pokémon, {hp} a number. Max 50"
+  },
+  "bag.result.learned": {
+    "text": "{mon} learned {move}!",
+    "note": "Bag message; {mon} a Pokémon, {move} a move. Max 50"
+  },
+  "bag.result.no_effect": {
+    "text": "{item} had no effect on {mon}",
+    "note": "Bag message; {item} an item, {mon} a Pokémon. Max 50"
+  },
+  "bag.result.not_learned": {
+    "text": "{mon} did not learn the move",
+    "note": "Bag message, after a TM; {mon} a Pokémon. Max 50"
+  },
+  "bag.result.not_used": {
+    "text": "{item} wasn't used",
+    "note": "Bag message; {item} an item. Max 50"
+  },
+  "bag.result.nothing": {
+    "text": "{mon} still holds nothing",
+    "note": "Bag message; {mon} a Pokémon. Max 50"
+  },
+  "bag.result.off": {
+    "text": "{item} turned off",
+    "note": "Bag message; {item} a Key Item. Max 50"
+  },
+  "bag.result.on": {
+    "text": "{item} turned on",
+    "note": "Bag message; {item} a Key Item. Max 50"
+  },
+  "bag.result.pp": {
+    "text": "{mon}'s PP was restored!",
+    "note": "Bag message; {mon} a Pokémon. Max 50"
+  },
+  "bag.result.return": {
+    "text": "{item} returned to its pocket",
+    "note": "Bag message; {item} an item. Max 50"
+  },
+  "bag.result.still": {
+    "text": "{mon} still holds {item}",
+    "note": "Bag message; {mon} a Pokémon, {item} an item. Max 50"
+  },
+  "bag.result.swapped": {
+    "text": "{mon} now holds {item}. {old} is back in the Bag.",
+    "note": "Bag message; {mon} a Pokémon, {item} and {old} items. Max 70"
+  },
+  "bag.result.used": {
+    "text": "Used {item}",
+    "note": "Bag message; {item} an item. Max 50"
+  },
+  "bag.result.used_on": {
+    "text": "Used {item} on {mon}",
+    "note": "Bag message; {item} an item, {mon} a Pokémon. Max 50"
+  },
+  "bag.sell": {
+    "text": "Sell",
+    "note": "Button hint beside A: sell this many. Max 10"
+  },
+  "bag.title": {
+    "text": "Bag",
+    "note": "Title of the Bag, as the game names it. Max 12"
+  },
+  "bag.unread": {
+    "text": "{command}: use the bottom screen (L+R)",
+    "note": "Bag message; {command} a menu entry, L+R the buttons. Max 60"
+  },
+  "battle.ask.what": {
+    "text": "What will {mon} do?",
+    "note": "Classic battle: over the commands; {mon} your Pokémon. Max 30 besides the name"
+  },
+  "battle.ask.what_you": {
+    "text": "What will you do?",
+    "note": "Classic battle: over the commands when the Pokémon's name isn't known. Max 30"
+  },
+  "battle.caught": {
+    "text": "Caught!",
+    "note": "Gold tag under the Pokémon you just caught. Max 12"
+  },
+  "battle.cmd.bag": {
+    "text": "BAG",
+    "note": "Battle command button (styles D/E), caps. Max 8"
+  },
+  "battle.cmd.fight": {
+    "text": "FIGHT",
+    "note": "Battle command button (styles D/E), caps. Max 8"
+  },
+  "battle.cmd.pokemon": {
+    "text": "POKÉMON",
+    "note": "Battle command button (styles D/E), caps. Max 9"
+  },
+  "battle.cmd.run": {
+    "text": "RUN",
+    "note": "Battle command button (styles D/E), caps. Max 8"
+  },
+  "battle.command.fight": {
+    "text": "Fight",
+    "note": "Battle command (Classic look). Max 8"
+  },
+  "battle.effect.none": {
+    "text": "No effect",
+    "note": "Move plate tag (styles D/E): the move won't affect the target. Max 18"
+  },
+  "battle.effect.normal": {
+    "text": "Effective",
+    "note": "Move plate tag (styles D/E): normal damage. Max 18"
+  },
+  "battle.effect.super": {
+    "text": "Super effective",
+    "note": "Move plate tag (styles D/E). Max 18"
+  },
+  "battle.effect.weak": {
+    "text": "Not very effective",
+    "note": "Move plate tag (styles D/E). Max 18"
+  },
+  "battle.help.a_nick": {
+    "text": "Nickname? A: yes (keyboard below)",
+    "note": "Classic battle, after a catch: A opens the keyboard on the bottom screen. A is the button (keep it). Max 36"
+  },
+  "battle.help.asks": {
+    "text": "The game asks",
+    "note": "Title over a question on the game's own bottom screen. Max 20"
+  },
+  "battle.help.b_no_nick": {
+    "text": "B: next, no nickname",
+    "note": "Classic battle, after a catch. B is the button (keep it). Max 30"
+  },
+  "battle.help.below": {
+    "text": "Choose below",
+    "note": "On the game's own bottom screen: pick there. Max 18"
+  },
+  "battle.help.below_keys": {
+    "text": "Choose below: D-pad, A, B",
+    "note": "Classic battle (HD), one line while the game's own screen is up: answer there. D-pad, A and B are the buttons (keep A and B). Max 30"
+  },
+  "battle.help.buttons_game": {
+    "text": "Buttons go to the game",
+    "note": "Classic battle, under that title: the buttons work the game's own screen. Max 32"
+  },
+  "battle.help.choices": {
+    "text": "The choices are below",
+    "note": "The answers are on the game's own bottom screen. Max 32"
+  },
+  "battle.help.dpad": {
+    "text": "D-pad: move   A: choose   B: back",
+    "note": "Classic battle, help on the game's own screen. A and B are the buttons (keep them). Max 40"
+  },
+  "battle.help.game_screen": {
+    "text": "Game screen",
+    "note": "Classic battle, title while one of the game's own screens is up. Max 20"
+  },
+  "battle.help.nick": {
+    "text": "Give a nickname (keyboard below)",
+    "note": "Beside A, after a catch: the keyboard comes on the bottom screen. Max 36"
+  },
+  "battle.help.no_nick": {
+    "text": "Next, no nickname",
+    "note": "Beside B, after a catch. Max 28"
+  },
+  "battle.help.show": {
+    "text": "Show the bottom screen",
+    "note": "Beside the key that shows it. Max 30"
+  },
+  "battle.help.show_key": {
+    "text": "{key}: show the bottom screen",
+    "note": "Classic battle, help under the game's own screen; {key} the button. Max 32 besides it"
+  },
+  "battle.help.up_down": {
+    "text": "Up/Down + A: choose",
+    "note": "Classic battle, under the game's question: how to answer. A is the button (keep it). Max 32"
+  },
+  "battle.help.up_down_back": {
+    "text": "Up/Down + A: choose   B: back",
+    "note": "Classic battle, under the game's question: how to answer. A and B are the buttons (keep them). Max 36"
+  },
+  "battle.hint.card_keys": {
+    "text": "L/B Close  Up/Down Move",
+    "note": "Classic battle move card, its last line: L or B closes it, up and down go to the next move. L and B are the buttons (keep them). Max 26"
+  },
+  "battle.hint.move_info": {
+    "text": "Move info",
+    "note": "Chip beside L in move select (styles D/E): the move's card. Max 14"
+  },
+  "battle.hint.next_move": {
+    "text": "Next move",
+    "note": "Chip beside up and down on a move's card (styles D/E). Max 14"
+  },
+  "battle.info.caught": {
+    "text": "[Caught]",
+    "note": "Classic battle foe window, after its types: you have caught one before. Max 10"
+  },
+  "battle.info.foe": {
+    "text": "Foe: {mon}",
+    "note": "Classic battle foe window, its first line; {mon} the foe. Max 8 besides the name"
+  },
+  "battle.info.you": {
+    "text": "You: {stages}",
+    "note": "Classic battle foe window: your Pokémon's stat changes; {stages} like 'Atk+1 Spe-1'. Max 8 besides them"
+  },
+  "battle.marker.foe": {
+    "text": "F",
+    "note": "Classic battle, before the shiny / Hidden Ability marks: the foe. Max 1"
+  },
+  "battle.marker.player": {
+    "text": "P",
+    "note": "Classic battle, before the shiny / Hidden Ability marks: your Pokémon. Max 1"
+  },
+  "battle.move.acc": {
+    "text": "Acc",
+    "note": "Classic battle move list: short for Accuracy, before its number. Max 4"
+  },
+  "battle.move.number": {
+    "text": "Move {n}",
+    "note": "Battle move list when a move's name can't be read; {n} its number. Max 16"
+  },
+  "battle.next.question": {
+    "text": "Use next Pokémon?",
+    "note": "Your Pokémon fainted (styles D/E): the message flag. Max 32"
+  },
+  "battle.next.run": {
+    "text": "Run",
+    "note": "Your Pokémon fainted (styles D/E): the blue plate. Max 10"
+  },
+  "battle.next.use": {
+    "text": "Use Next Pokémon",
+    "note": "Your Pokémon fainted (styles D/E): the green plate. Max 22"
+  },
+  "battle.power.burst": {
+    "text": "Ultra Burst",
+    "note": "Battle, beside R in move select (every look): Necrozma's Ultra Burst. Honeycomb puts each word on a line of its own. Max 14"
+  },
+  "battle.power.mega": {
+    "text": "Mega Evolve",
+    "note": "Battle, beside R in move select (every look): Mega Evolution. Honeycomb puts each word on a line of its own. Max 14"
+  },
+  "battle.power.no_z": {
+    "text": "No Z-Move",
+    "note": "Move plate tag (styles D/E) while Z-Power is on: this move has no Z-Move. Max 18"
+  },
+  "battle.power.off": {
+    "text": "{power} OFF",
+    "note": "Classic battle, beside R: the power (Mega Evolve, Z-Power...) is switched off; {power} its name. Max 24 with the name"
+  },
+  "battle.power.on": {
+    "text": "{power} ON",
+    "note": "Classic battle, beside R: the power (Mega Evolve, Z-Power...) is switched on; {power} its name. Max 24 with the name"
+  },
+  "battle.power.sent": {
+    "text": "{power} sent",
+    "note": "Classic battle, beside R: the game has the power (Mega Evolve, Z-Power...); {power} its name. Max 24 with the name"
+  },
+  "battle.power.z": {
+    "text": "Z-Power",
+    "note": "Battle, beside R in move select (every look): use a Z-Move. Max 14"
+  },
+  "battle.power.z_back": {
+    "text": "B Normal moves; base names",
+    "note": "Classic battle move list with Z-Power on: B goes back to the normal moves; the rows show the moves' own names. B is the button (keep it). Max 32"
+  },
+  "battle.power.z_lit": {
+    "text": "Z-Power: choose a lit move",
+    "note": "Classic battle (HD bar) with Z-Power on: pick one of the lit moves. Max 30"
+  },
+  "battle.power.z_rows": {
+    "text": "Z-Power: gold rows only",
+    "note": "Classic battle move list with Z-Power on: only the gold moves have a Z-Move. Max 32"
+  },
+  "battle.switch.choose": {
+    "text": "Choose",
+    "note": "Switch prompt: the A chip under the plates. Max 12"
+  },
+  "battle.switch.keep": {
+    "text": "Keep Battling",
+    "note": "Switch prompt: the pink plate and the B chip (keep the one in battle). Max 16"
+  },
+  "battle.switch.question": {
+    "text": "Will you switch your Pokémon?",
+    "note": "Switch prompt, line 2 (the question), when the game's own message can't be read. Max 40"
+  },
+  "battle.switch.sending": {
+    "text": "Your opponent is about to send in another Pokémon.",
+    "note": "Switch prompt, line 1, when the game's own message can't be read. Max 52"
+  },
+  "battle.switch.switch": {
+    "text": "Switch Pokémon",
+    "note": "Switch prompt: the green plate (send in another of yours). Max 16"
+  },
+  "battle.target.as_below": {
+    "text": "As on the bottom screen ({key})",
+    "note": "Classic battle target choice, under the title; {key} the button that shows the bottom screen. Max 36"
+  },
+  "battle.target.bottom_left": {
+    "text": "Bottom left",
+    "note": "Doubles target choice: a place whose Pokémon has no name we can read. Max 12"
+  },
+  "battle.target.bottom_right": {
+    "text": "Bottom right",
+    "note": "Doubles target choice: a place whose Pokémon has no name we can read. Max 12"
+  },
+  "battle.target.choose": {
+    "text": "Choose a target",
+    "note": "Classic battle target choice, title. Max 24"
+  },
+  "battle.target.confirm": {
+    "text": "Confirm move",
+    "note": "Classic battle target choice, title: the move only hits its user. Max 24"
+  },
+  "battle.target.confirm_spread": {
+    "text": "Confirm spread move",
+    "note": "Classic battle target choice, title: the move hits several Pokémon. Max 24"
+  },
+  "battle.target.level": {
+    "text": "Lv.{level}",
+    "note": "Classic battle target choice (HD bar), under the name; {level} a number. Max 7"
+  },
+  "battle.target.pick": {
+    "text": "Target",
+    "note": "D/E doubles target select: the A chip. Max 12"
+  },
+  "battle.target.self": {
+    "text": "Self",
+    "note": "Classic battle target choice: the Pokémon using the move. Max 10"
+  },
+  "battle.target.top_left": {
+    "text": "Top left",
+    "note": "Doubles target choice: a place whose Pokémon has no name we can read. Max 12"
+  },
+  "battle.target.top_right": {
+    "text": "Top right",
+    "note": "Doubles target choice: a place whose Pokémon has no name we can read. Max 12"
+  },
+  "battle.target.use": {
+    "text": "Use {move}?",
+    "note": "D/E doubles target select: the message flag for a move that hits several Pokémon, or only its user. {move} is the move's name. Max 40"
+  },
+  "battle.target.which": {
+    "text": "Use {move} on which Pokémon?",
+    "note": "D/E doubles target select: the message flag. {move} is the move's name. Max 40"
+  },
+  "battle.target.you": {
+    "text": "You",
+    "note": "Classic battle target choice: the place of the Pokémon using the move, when it can't be picked. Max 10"
+  },
+  "battle_bag.changed": {
+    "text": "The Bag changed, choose again",
+    "note": "Battle Bag note. Max 60"
+  },
+  "battle_bag.full": {
+    "text": "Your party and PC Boxes are full!",
+    "note": "Battle Bag note on a ball. Max 60"
+  },
+  "battle_bag.item_number": {
+    "text": "Item {n}",
+    "note": "Battle Bag when an item's name can't be read; {n} its number. Max 16"
+  },
+  "battle_bag.last": {
+    "text": "Last used",
+    "note": "Tag on the item used last in this battle. Max 16"
+  },
+  "battle_bag.no_effect": {
+    "text": "It won't have any effect.",
+    "note": "Battle Bag note. Max 48"
+  },
+  "battle_bag.no_items": {
+    "text": "No items in this battle",
+    "note": "Battle menu note when Bag is chosen. Max 48"
+  },
+  "battle_bag.no_royal": {
+    "text": "No Bag in a Battle Royal",
+    "note": "Battle menu note when Bag is chosen. Max 48"
+  },
+  "battle_bag.none_here": {
+    "text": "No items here",
+    "note": "Classic battle Bag (HD dock): the pocket is empty. Max 26"
+  },
   "battle_bag.pocket.balls": {
     "text": "Poké Balls",
     "note": "Battle Bag pocket name. Max 16"
@@ -54,6 +550,346 @@
   "battle_bag.pocket.status": {
     "text": "Status Restore",
     "note": "Battle Bag pocket name. Max 16"
+  },
+  "battle_bag.pocket_none": {
+    "text": "No items in this pocket",
+    "note": "Classic battle Bag: the open pocket is empty. Max 40"
+  },
+  "battle_bag.refused": {
+    "text": "The game didn't use it",
+    "note": "Battle Bag note. Max 48"
+  },
+  "battle_bag.silent": {
+    "text": "The game didn't answer, try again",
+    "note": "Battle menu note. Max 60"
+  },
+  "battle_bag.tab.balls": {
+    "text": "Balls",
+    "note": "Classic battle Bag, short pocket tab: Poké Balls. Max 8"
+  },
+  "battle_bag.tab.hp_pp": {
+    "text": "HP/PP",
+    "note": "Classic battle Bag, short pocket tab: HP/PP Restore. Max 8"
+  },
+  "battle_bag.throwing": {
+    "text": "Throwing {item}...",
+    "note": "Battle Bag: what is happening, a ball. Max 48"
+  },
+  "battle_bag.use_on": {
+    "text": "Use on it",
+    "note": "Button hint beside A: use the item on this Pokémon. Max 12"
+  },
+  "battle_bag.using": {
+    "text": "Using {item}...",
+    "note": "Battle Bag: what is happening. Max 48"
+  },
+  "battle_bag.using_on": {
+    "text": "Using {item} on {mon}...",
+    "note": "Battle Bag: what is happening. Max 60"
+  },
+  "battle_bag.which": {
+    "text": "Use on which?",
+    "note": "Classic battle Bag (HD dock), heading over the party: who gets the item. Max 18"
+  },
+  "battle_note.no_escape": {
+    "text": "You can't escape!",
+    "note": "Battle menu note. Max 48"
+  },
+  "battle_note.no_pp": {
+    "text": "{move} has no PP left",
+    "note": "Battle menu note. Max 32"
+  },
+  "battle_note.refused": {
+    "text": "The game refused that move, pick another",
+    "note": "Battle menu note. Max 48"
+  },
+  "battle_note.trainer": {
+    "text": "Can't run from a trainer",
+    "note": "Battle menu note. Max 48"
+  },
+  "battle_party.active": {
+    "text": "{mon} is already in battle!",
+    "note": "Battle Pokémon list note. Max 60"
+  },
+  "battle_party.choose": {
+    "text": "Choose a Pokémon to send out",
+    "note": "Battle Pokémon list: title when one has fainted, and the note if B is pressed. Max 40"
+  },
+  "battle_party.egg": {
+    "text": "An Egg can't battle!",
+    "note": "Battle Pokémon list note. Max 48"
+  },
+  "battle_party.fainted": {
+    "text": "{mon} has no energy left to battle!",
+    "note": "Battle Pokémon list note. Max 60"
+  },
+  "battle_party.go": {
+    "text": "Come back! Go, {mon}!",
+    "note": "Battle: switching to {mon}. Max 48"
+  },
+  "battle_party.go_forced": {
+    "text": "Go, {mon}!",
+    "note": "Battle: sending {mon} out. Max 48"
+  },
+  "battle_party.in_battle": {
+    "text": "In battle",
+    "note": "Tag on a Pokémon that is in battle now. Max 12"
+  },
+  "battle_party.refused": {
+    "text": "The game didn't allow this switch",
+    "note": "Battle Pokémon list note, in a double battle or when one has fainted. Max 60"
+  },
+  "battle_party.trapped": {
+    "text": "{mon} can't be switched out (trapped)",
+    "note": "Battle Pokémon list note. Max 60"
+  },
+  "battle_party.type": {
+    "text": "Type",
+    "note": "Summary in a battle: row label. Max 14"
+  },
+  "clothes.buy": {
+    "text": "Buy",
+    "note": "Clothing shop, button hint beside A: buy this piece. Max 10"
+  },
+  "clothes.owned": {
+    "text": "Owned",
+    "note": "Clothing shop, pill on a piece the player has already. Max 10"
+  },
+  "clothes.tab.accessories": {
+    "text": "Accessories",
+    "note": "Category in the clothing shop (the game's own word). Max 26"
+  },
+  "clothes.tab.bags": {
+    "text": "Bags",
+    "note": "Category in the clothing shop (the game's own word). Max 26"
+  },
+  "clothes.tab.bottoms": {
+    "text": "Bottoms",
+    "note": "Category in the clothing shop: trousers and skirts (the game's own word). Max 26"
+  },
+  "clothes.tab.eyewear": {
+    "text": "Eyewear",
+    "note": "Category in the clothing shop: glasses (the game's own word). Max 26"
+  },
+  "clothes.tab.hats": {
+    "text": "Hats",
+    "note": "Category in the clothing shop (the game's own word). Max 26"
+  },
+  "clothes.tab.other": {
+    "text": "Type {n}",
+    "note": "Clothing shop, a category without a known name; {n} is its number. Max 14"
+  },
+  "clothes.tab.shoes": {
+    "text": "Shoes",
+    "note": "Category in the clothing shop (the game's own word). Max 26"
+  },
+  "clothes.tab.socks": {
+    "text": "Socks",
+    "note": "Category in the clothing shop (the game's own word). Max 26"
+  },
+  "clothes.tab.tops": {
+    "text": "Tops",
+    "note": "Category in the clothing shop (the game's own word). Max 26"
+  },
+  "clothes.turn": {
+    "text": "Turn",
+    "note": "Clothing shop, button hint beside L and R: turn the character round. Max 12"
+  },
+  "dex.alola_no": {
+    "text": "Alola No.",
+    "note": "Entry: number in the Alola dex. Max 12"
+  },
+  "dex.caught": {
+    "text": "Caught",
+    "note": "Pokédex count label (ball). Max 12"
+  },
+  "dex.change": {
+    "text": "Change",
+    "note": "Pokédex search: button hint beside A. Max 10"
+  },
+  "dex.choose": {
+    "text": "Choose a Pokédex",
+    "note": "Pokédex: heading over the five of them. Max 24"
+  },
+  "dex.cry": {
+    "text": "Cry",
+    "note": "Pokédex button: plays the cry. Max 8"
+  },
+  "dex.evaluation": {
+    "text": "Pokédex Evaluation",
+    "note": "Row that opens the Pokédex rating. Max 22"
+  },
+  "dex.habitat": {
+    "text": "Habitat",
+    "note": "Button hint beside A on an entry: where it lives. Max 12"
+  },
+  "dex.height": {
+    "text": "Height",
+    "note": "Info row label. Max 10"
+  },
+  "dex.hide": {
+    "text": "Hide info",
+    "note": "Button hint beside R on an entry: hides the cards. Max 14"
+  },
+  "dex.hide_short": {
+    "text": "Hide",
+    "note": "Pokédex entry, button hint beside R: hide the cards. Max 10"
+  },
+  "dex.island.akala": {
+    "text": "Akala",
+    "note": "Akala Island's short name, beside a number. Max 12"
+  },
+  "dex.island.alola": {
+    "text": "Alola",
+    "note": "The Alola region's name, beside a number. Max 12"
+  },
+  "dex.island.melemele": {
+    "text": "Melemele",
+    "note": "Melemele Island's short name, beside a number. Max 12"
+  },
+  "dex.island.poni": {
+    "text": "Poni",
+    "note": "Poni Island's short name, beside a number. Max 12"
+  },
+  "dex.island.ulaula": {
+    "text": "Ula’ula",
+    "note": "Ula’ula Island's short name, beside a number. Max 12"
+  },
+  "dex.name.akala": {
+    "text": "Akala Pokédex",
+    "note": "The Pokédex of Akala Island. Max 24"
+  },
+  "dex.name.alola": {
+    "text": "Alola Pokédex",
+    "note": "The Pokédex of all Alola. Max 24"
+  },
+  "dex.name.melemele": {
+    "text": "Melemele Pokédex",
+    "note": "The Pokédex of Melemele Island. Max 24"
+  },
+  "dex.name.poni": {
+    "text": "Poni Pokédex",
+    "note": "The Pokédex of Poni Island. Max 24"
+  },
+  "dex.name.ulaula": {
+    "text": "Ula’ula Pokédex",
+    "note": "The Pokédex of Ula’ula Island. Max 24"
+  },
+  "dex.national": {
+    "text": "National {n}",
+    "note": "Pokédex: the National number. Max 16"
+  },
+  "dex.national_no": {
+    "text": "National No.",
+    "note": "Entry: National Pokédex number. Max 14"
+  },
+  "dex.next_seen": {
+    "text": "Next seen",
+    "note": "Pokédex entry, beside up and down: the next Pokémon that was seen. Max 14"
+  },
+  "dex.not_caught": {
+    "text": "Not caught yet.",
+    "note": "Pokédex entry: instead of the text of one only seen. Max 26"
+  },
+  "dex.not_seen": {
+    "text": "Not seen yet",
+    "note": "Pokédex count label (circle). Max 18"
+  },
+  "dex.not_visited": {
+    "text": "Not visited yet",
+    "note": "Locked island on the Pokédex. Max 22"
+  },
+  "dex.number": {
+    "text": "No. {n}",
+    "note": "Pokédex: a Pokémon's number. Max 10"
+  },
+  "dex.of": {
+    "text": "of {total} caught",
+    "note": "Under the big number of caught ones; {total} a number. Max 24"
+  },
+  "dex.open": {
+    "text": "Open",
+    "note": "Button hint beside A in the Pokédex. Max 10"
+  },
+  "dex.progress": {
+    "text": "{caught} of {total} caught",
+    "note": "Pokédex progress; numbers fill in. Max 26"
+  },
+  "dex.reset": {
+    "text": "Reset",
+    "note": "Pokédex search: button hint beside X, clears the form. Max 14"
+  },
+  "dex.search": {
+    "text": "Search",
+    "note": "Pokédex: the search, as a title and beside Y. Max 14"
+  },
+  "dex.seen": {
+    "text": "Seen",
+    "note": "Pokédex count label (eye). Max 12"
+  },
+  "dex.set": {
+    "text": "Set",
+    "note": "Pokédex search, Shape row: a shape is chosen (its picture isn't shown). Max 10"
+  },
+  "dex.show": {
+    "text": "Show info",
+    "note": "Button hint beside R on an entry: the cards come back. Max 14"
+  },
+  "dex.state.caught": {
+    "text": "Caught",
+    "note": "Pokédex: this one Pokémon was caught. Max 12"
+  },
+  "dex.state.seen": {
+    "text": "Seen",
+    "note": "Pokédex: this one Pokémon was seen. Max 12"
+  },
+  "dex.state.unseen": {
+    "text": "Not seen",
+    "note": "Pokédex entry: this Pokémon wasn't seen yet. Max 14"
+  },
+  "dex.title": {
+    "text": "Pokédex",
+    "note": "Title of the Pokédex, as the game names it. Max 12"
+  },
+  "dex.weight": {
+    "text": "Weight",
+    "note": "Info row label. Max 10"
+  },
+  "judge.best": {
+    "text": "Best",
+    "note": "Summary, how good an IV is: 31. Max 18"
+  },
+  "judge.decent": {
+    "text": "Decent",
+    "note": "Summary, how good an IV is: 1-15. Max 18"
+  },
+  "judge.fantastic": {
+    "text": "Fantastic",
+    "note": "Summary, how good an IV is: 30. Max 18"
+  },
+  "judge.hyper": {
+    "text": "Hyper trained",
+    "note": "Summary, beside an IV: the stat was raised by Hyper Training. Max 20"
+  },
+  "judge.no_good": {
+    "text": "No good",
+    "note": "Summary, how good an IV is: 0. Max 18"
+  },
+  "judge.pretty_good": {
+    "text": "Pretty good",
+    "note": "Summary, how good an IV is: 16-25. Max 18"
+  },
+  "judge.very_good": {
+    "text": "Very good",
+    "note": "Summary, how good an IV is: 26-29. Max 18"
+  },
+  "kb.full": {
+    "text": "The name is full: B deletes, START goes to OK",
+    "note": "Name keyboard; B and START are the buttons, keep them. Max 52"
+  },
+  "kb.switching": {
+    "text": "Switching the game's keyboard back to QWERTY...",
+    "note": "Name keyboard, for a moment. Max 52"
   },
   "keyboard.key.delete": {
     "text": "Delete",
@@ -83,6 +919,78 @@
     "text": "Type",
     "note": "HD name keyboard footer: A types the key under the cursor. Max 8"
   },
+  "learn.ask_forget": {
+    "text": "Forget {move}?",
+    "note": "Move learning, question; {move} a move. Max 34"
+  },
+  "learn.ask_skip": {
+    "text": "Don't learn {move}?",
+    "note": "Move learning, question; {move} a move. Max 34"
+  },
+  "learn.dont": {
+    "text": "Don't learn",
+    "note": "Move learning, button hint beside B: goes to that entry. Max 16"
+  },
+  "learn.forget_it": {
+    "text": "Forget it",
+    "note": "Move learning, the answer's button. Max 20"
+  },
+  "learn.forgot": {
+    "text": "{name} forgot {move}",
+    "note": "Move learning, result, first line; {name} a Pokémon, {move} a move. Max 36"
+  },
+  "learn.it": {
+    "text": "It",
+    "note": "Move learning, in the place of the Pokémon's name at the start of a sentence. Max 12"
+  },
+  "learn.keep_all": {
+    "text": "Keep all four moves",
+    "note": "Move learning, heading while “Don't learn” is chosen. Max 28"
+  },
+  "learn.keeps": {
+    "text": "{name} keeps its moves.",
+    "note": "Move learning, under the question; {name} a Pokémon. Max 40"
+  },
+  "learn.learned": {
+    "text": "and learned {move}!",
+    "note": "Move learning, result, second line, after “X forgot Y”; {move} a move. Max 36"
+  },
+  "learn.learns": {
+    "text": "{name} learns {move}.",
+    "note": "Move learning, under the question; {name} a Pokémon, {move} a move. Max 40"
+  },
+  "learn.no_answer": {
+    "text": "No answer from the game, try again",
+    "note": "Move learning note. Max 40"
+  },
+  "learn.not_learned": {
+    "text": "{name} did not learn {move}",
+    "note": "Move learning, result; {name} a Pokémon, {move} a move. Max 44"
+  },
+  "learn.not_taken": {
+    "text": "The game didn't take it, try again",
+    "note": "Move learning note. Max 40"
+  },
+  "learn.skip": {
+    "text": "Don't learn {move}",
+    "note": "Move learning, the last entry; {move} a move. Max 34"
+  },
+  "learn.skip_it": {
+    "text": "Don't learn it",
+    "note": "Move learning, the answer's button. Max 20"
+  },
+  "learn.wants": {
+    "text": "wants to learn {move}",
+    "note": "Move learning, the line under the Pokémon's name; {move} a move. Max 34"
+  },
+  "learn.which": {
+    "text": "Forget which move?",
+    "note": "Move learning, over the four moves. Max 28"
+  },
+  "learn.your_mon": {
+    "text": "Your Pokémon",
+    "note": "Move learning, in the place of its name. Max 16"
+  },
   "linkcable.clamperl": {
     "text": "What will Clamperl become?",
     "note": "Clamperl choice card title. Max 32"
@@ -107,6 +1015,310 @@
     "text": "Link Cables",
     "note": "Item name, plural (\"2 Link Cables\"). Max 16"
   },
+  "map.indoors": {
+    "text": "Indoors",
+    "note": "Map: small pill, the player is inside a building. Max 12"
+  },
+  "map.island.akala": {
+    "text": "Akala Island",
+    "note": "Map: the island's name as the game writes it. Max 24"
+  },
+  "map.island.melemele": {
+    "text": "Melemele Island",
+    "note": "Map: the island's name as the game writes it. Max 24"
+  },
+  "map.island.poni": {
+    "text": "Poni Island",
+    "note": "Map: the island's name as the game writes it. Max 24"
+  },
+  "map.island.ulaula": {
+    "text": "Ula'ula Island",
+    "note": "Map: the island's name as the game writes it. Max 24"
+  },
+  "mon.ability": {
+    "text": "Ability",
+    "note": "Info row label. Max 14"
+  },
+  "mon.base": {
+    "text": "Base",
+    "note": "Label of the base stat bar. Max 6"
+  },
+  "mon.characteristic": {
+    "text": "Characteristic",
+    "note": "Info row label; the value is the game's characteristic line. Max 16"
+  },
+  "mon.dexno": {
+    "text": "No.",
+    "note": "Info row label: Pokédex number. Max 8"
+  },
+  "mon.egg": {
+    "text": "Egg",
+    "note": "Name shown for an Egg. Max 10"
+  },
+  "mon.ev": {
+    "text": "EV",
+    "note": "Column label: effort value. Max 4"
+  },
+  "mon.exp": {
+    "text": "EXP",
+    "note": "EXP label, as the game abbreviates it. Max 4"
+  },
+  "mon.fainted": {
+    "text": "Fainted",
+    "note": "Status instead of HP. Max 12"
+  },
+  "mon.ha": {
+    "text": "HA",
+    "note": "Pill beside a hidden ability, abbreviated. Max 3"
+  },
+  "mon.hp": {
+    "text": "HP",
+    "note": "HP label, as the game abbreviates it. Max 3"
+  },
+  "mon.id": {
+    "text": "ID No.",
+    "note": "Info row label, trainer ID. Max 8"
+  },
+  "mon.item": {
+    "text": "Held item",
+    "note": "Info row label. Max 14"
+  },
+  "mon.iv": {
+    "text": "IV",
+    "note": "Column label: individual value. Max 4"
+  },
+  "mon.judge": {
+    "text": "Judge",
+    "note": "Section label: the Judge's words about the stats. Max 14"
+  },
+  "mon.level": {
+    "text": "Lv. {level}",
+    "note": "Level on plates and cards; {level} a number. Max 8"
+  },
+  "mon.met": {
+    "text": "Met",
+    "note": "Info row label; the value is the game's met text. Max 12"
+  },
+  "mon.moves": {
+    "text": "Moves",
+    "note": "Section label. Max 14"
+  },
+  "mon.nature": {
+    "text": "Nature",
+    "note": "Info row label. Max 14"
+  },
+  "mon.no_item": {
+    "text": "No item",
+    "note": "Value when nothing is held. Max 16"
+  },
+  "mon.ot": {
+    "text": "OT",
+    "note": "Info row label, the original trainer, abbreviated as the game does. Max 4"
+  },
+  "mon.short.atk": {
+    "text": "Atk",
+    "note": "Stat on the hexagon/tile, abbreviated. Max 4"
+  },
+  "mon.short.def": {
+    "text": "Def",
+    "note": "Stat on the hexagon/tile, abbreviated. Max 4"
+  },
+  "mon.short.spa": {
+    "text": "SpA",
+    "note": "Stat on the hexagon/tile, abbreviated. Max 4"
+  },
+  "mon.short.spd": {
+    "text": "SpD",
+    "note": "Stat on the hexagon/tile, abbreviated. Max 4"
+  },
+  "mon.short.spe": {
+    "text": "Spe",
+    "note": "Stat on the hexagon/tile, abbreviated. Max 4"
+  },
+  "mon.species": {
+    "text": "Species",
+    "note": "Info row label. Max 14"
+  },
+  "mon.stat.atk": {
+    "text": "Attack",
+    "note": "Stat name, stats row. Max 12"
+  },
+  "mon.stat.def": {
+    "text": "Defense",
+    "note": "Stat name, stats row. Max 12"
+  },
+  "mon.stat.spa": {
+    "text": "Sp. Atk",
+    "note": "Stat name, stats row. Max 12"
+  },
+  "mon.stat.spd": {
+    "text": "Sp. Def",
+    "note": "Stat name, stats row. Max 12"
+  },
+  "mon.stat.spe": {
+    "text": "Speed",
+    "note": "Stat name, stats row. Max 12"
+  },
+  "mon.status.brn": {
+    "text": "BRN",
+    "note": "Status pill: burned, as the game abbreviates it. Max 4"
+  },
+  "mon.status.fnt": {
+    "text": "FNT",
+    "note": "Status pill: fainted, as the game abbreviates it. Max 4"
+  },
+  "mon.status.frz": {
+    "text": "FRZ",
+    "note": "Status pill: frozen, as the game abbreviates it. Max 4"
+  },
+  "mon.status.par": {
+    "text": "PAR",
+    "note": "Status pill: paralysis, as the game abbreviates it. Max 4"
+  },
+  "mon.status.psn": {
+    "text": "PSN",
+    "note": "Status pill: poisoned, as the game abbreviates it. Max 4"
+  },
+  "mon.status.slp": {
+    "text": "SLP",
+    "note": "Status pill: asleep, as the game abbreviates it. Max 4"
+  },
+  "move.accuracy": {
+    "text": "Accuracy",
+    "note": "Move detail label. Max 12"
+  },
+  "move.cat.physical": {
+    "text": "Physical",
+    "note": "Move category. Max 10"
+  },
+  "move.cat.special": {
+    "text": "Special",
+    "note": "Move category. Max 10"
+  },
+  "move.cat.status": {
+    "text": "Status",
+    "note": "Move category. Max 10"
+  },
+  "move.category": {
+    "text": "Category",
+    "note": "Move detail label. Max 12"
+  },
+  "move.no_description": {
+    "text": "Description unavailable",
+    "note": "Move card in battle. Max 40"
+  },
+  "move.power": {
+    "text": "Power",
+    "note": "Move detail label. Max 12"
+  },
+  "move.pp": {
+    "text": "PP",
+    "note": "PP label, as the game abbreviates it. Max 3"
+  },
+  "nature.adamant": {
+    "text": "Adamant",
+    "note": "Nature name. Max 12"
+  },
+  "nature.bashful": {
+    "text": "Bashful",
+    "note": "Nature name. Max 12"
+  },
+  "nature.bold": {
+    "text": "Bold",
+    "note": "Nature name. Max 12"
+  },
+  "nature.brave": {
+    "text": "Brave",
+    "note": "Nature name. Max 12"
+  },
+  "nature.calm": {
+    "text": "Calm",
+    "note": "Nature name. Max 12"
+  },
+  "nature.careful": {
+    "text": "Careful",
+    "note": "Nature name. Max 12"
+  },
+  "nature.docile": {
+    "text": "Docile",
+    "note": "Nature name. Max 12"
+  },
+  "nature.gentle": {
+    "text": "Gentle",
+    "note": "Nature name. Max 12"
+  },
+  "nature.hardy": {
+    "text": "Hardy",
+    "note": "Nature name. Max 12"
+  },
+  "nature.hasty": {
+    "text": "Hasty",
+    "note": "Nature name. Max 12"
+  },
+  "nature.impish": {
+    "text": "Impish",
+    "note": "Nature name. Max 12"
+  },
+  "nature.jolly": {
+    "text": "Jolly",
+    "note": "Nature name. Max 12"
+  },
+  "nature.lax": {
+    "text": "Lax",
+    "note": "Nature name. Max 12"
+  },
+  "nature.lonely": {
+    "text": "Lonely",
+    "note": "Nature name. Max 12"
+  },
+  "nature.mild": {
+    "text": "Mild",
+    "note": "Nature name. Max 12"
+  },
+  "nature.modest": {
+    "text": "Modest",
+    "note": "Nature name. Max 12"
+  },
+  "nature.naive": {
+    "text": "Naive",
+    "note": "Nature name. Max 12"
+  },
+  "nature.naughty": {
+    "text": "Naughty",
+    "note": "Nature name. Max 12"
+  },
+  "nature.quiet": {
+    "text": "Quiet",
+    "note": "Nature name. Max 12"
+  },
+  "nature.quirky": {
+    "text": "Quirky",
+    "note": "Nature name. Max 12"
+  },
+  "nature.rash": {
+    "text": "Rash",
+    "note": "Nature name. Max 12"
+  },
+  "nature.relaxed": {
+    "text": "Relaxed",
+    "note": "Nature name. Max 12"
+  },
+  "nature.sassy": {
+    "text": "Sassy",
+    "note": "Nature name. Max 12"
+  },
+  "nature.serious": {
+    "text": "Serious",
+    "note": "Nature name. Max 12"
+  },
+  "nature.timid": {
+    "text": "Timid",
+    "note": "Nature name. Max 12"
+  },
+  "notice.menu_link": {
+    "text": "The Stars Deluxe menu opens after you leave Festival Plaza",
+    "note": "Notice when the plugin menu can't open in Festival Plaza or a link from it. Max 64"
+  },
   "notice.old3ds": {
     "text": "Turn on New 3DS mode (Settings > System) for touch",
     "note": "Notice when the emulator runs as an old 3DS: taps don't work and the game is slower. Max 60"
@@ -115,13 +1327,9 @@
     "text": "Photo mode: not enough memory for the frozen frame",
     "note": "Notice when photo mode has no memory. Max 64"
   },
-  "notice.photo_refused": {
-    "text": "Photo mode: refused - {reason}",
-    "note": "Notice when photo mode can't start; {reason} is in English. Keep it short"
-  },
-  "notice.photo_unavailable": {
-    "text": "Photo mode: refused - frame/input unavailable or state changed",
-    "note": "Notice when photo mode can't start. Max 64"
+  "notice.photo_not_now": {
+    "text": "Photo mode can't start right now",
+    "note": "Notice when photo mode can't start. Max 44"
   },
   "notice.rotom_loto_soon": {
     "text": "Rotom is happy! Roto Loto soon",
@@ -131,10 +1339,6 @@
     "text": "Rotom isn't ready to chat yet",
     "note": "Notice when the player presses Up or clicks to talk to Rotom before Rotom wants to talk. Max 40"
   },
-  "notice.save_problem": {
-    "text": "Save: {result}",
-    "note": "Notice when a quick save didn't happen; {result} is a reason in English. Keep it short"
-  },
   "notice.saved": {
     "text": "Saved · {time}",
     "note": "Notice after a quick save; {time} is the clock, e.g. 1:14 PM. Max 24"
@@ -142,6 +1346,578 @@
   "notice.saving": {
     "text": "Saving...",
     "note": "Notice while a quick save runs. Max 20"
+  },
+  "online.again.cant": {
+    "text": "Can’t participate",
+    "note": "15 again-cant: tag on the greyed option. Max 20"
+  },
+  "online.again.choosing": {
+    "text": "{name} is choosing too",
+    "note": "14 again: the row at the bottom; {name} the partner. Max 32"
+  },
+  "online.again.different_sub": {
+    "text": "Choose the battle type and rules again",
+    "note": "14 again: line under 'different rules'. Max 44"
+  },
+  "online.again.no_fit": {
+    "text": "Your party no longer fits these rules.",
+    "note": "15 again-cant: the row at the bottom of the card. Max 48"
+  },
+  "online.again.same_rules": {
+    "text": "{rules} · pick your team again",
+    "note": "14 again: line under 'same rules'; {rules} like Single Battle · Normal Rules. Max 60"
+  },
+  "online.again.same_sub": {
+    "text": "Pick your team again",
+    "note": "14 again: line under 'same rules' when the rules aren't known. Max 40"
+  },
+  "online.again.series_lost": {
+    "text": "you lost {score}",
+    "note": "14 again: after the sub line, when this player is behind over the link's battles; {score} like 2–3, this player's wins first. Max 16"
+  },
+  "online.again.series_tied": {
+    "text": "tied {score}",
+    "note": "14 again: after the sub line, when the link's battles are level; {score} like 2–2. Max 16"
+  },
+  "online.again.series_won": {
+    "text": "you won {score}",
+    "note": "14 again: after the sub line, when this player is ahead over the link's battles; {score} like 3–1, this player's wins first. Max 16"
+  },
+  "online.again.stop": {
+    "text": "Stop playing",
+    "note": "14 again: B prompt. Max 16"
+  },
+  "online.again.sub": {
+    "text": "Link Battle with {name}",
+    "note": "14 again: under the title; {name} the partner. Max 32"
+  },
+  "online.again.title": {
+    "text": "Would you like to keep playing?",
+    "note": "14 again: card title. Max 36"
+  },
+  "online.back": {
+    "text": "Back",
+    "note": "Online screens: B prompt. Max 14"
+  },
+  "online.cancel": {
+    "text": "Cancel",
+    "note": "Wait card prompt (B). Max 12"
+  },
+  "online.cancel.body": {
+    "text": "You and {name} stop playing and go back to the Plaza. Nothing is lost.",
+    "note": "16 cancel: the card's line; {name} the partner. Max 72"
+  },
+  "online.card.ability": {
+    "text": "ABILITY",
+    "note": "Online trade card row label, capitals. Max 16"
+  },
+  "online.card.item": {
+    "text": "HELD ITEM",
+    "note": "Online trade card row label, capitals. Max 16"
+  },
+  "online.card.nature": {
+    "text": "NATURE",
+    "note": "Online trade card row label, capitals. Max 16"
+  },
+  "online.card.none": {
+    "text": "None",
+    "note": "Online trade card: no held item. Max 12"
+  },
+  "online.card.ot": {
+    "text": "ORIGINAL TRAINER",
+    "note": "Online trade card row label, capitals. Max 18"
+  },
+  "online.choose": {
+    "text": "Choose",
+    "note": "Online screens: A prompt. Max 14"
+  },
+  "online.conn.internet": {
+    "text": "Online · Internet",
+    "note": "Plaza connection pill. Max 24"
+  },
+  "online.conn.local": {
+    "text": "Online · Local wireless",
+    "note": "Plaza connection pill. Max 24"
+  },
+  "online.ending.note": {
+    "text": "No button needed: this closes by itself.",
+    "note": "Note under the ending card. Max 44"
+  },
+  "online.ending.stopped": {
+    "text": "{name} stopped playing",
+    "note": "Ending card title. Max 30"
+  },
+  "online.ending.sub": {
+    "text": "Ending communication. You'll go back to your Plaza.",
+    "note": "Ending card subtitle. Max 56"
+  },
+  "online.ending.sub_own": {
+    "text": "You'll go back to your Plaza.",
+    "note": "Ending card subtitle. Max 40"
+  },
+  "online.ending.title": {
+    "text": "Ending communication",
+    "note": "Ending card title. Max 30"
+  },
+  "online.error.back": {
+    "text": "Back to the Plaza",
+    "note": "Error card button. Max 20"
+  },
+  "online.error.declined": {
+    "text": "{name} turned down the request",
+    "note": "Error card title. Max 34"
+  },
+  "online.error.declined.body": {
+    "text": "You can ask someone else in your Plaza.",
+    "note": "Error card text. Max 60"
+  },
+  "online.error.lost": {
+    "text": "The connection was lost",
+    "note": "Error card title. Max 34"
+  },
+  "online.error.lost.back": {
+    "text": "You'll go back to your Plaza.",
+    "note": "Error card text. Max 60"
+  },
+  "online.error.lost.body": {
+    "text": "Try again to call {name} back into your Plaza, or go back and pick someone else.",
+    "note": "Error card text. Max 90"
+  },
+  "online.error.lost.check": {
+    "text": "Check your boxes to see whether the trade went through.",
+    "note": "Error card text. Max 70"
+  },
+  "online.error.lost.sub": {
+    "text": "{name}'s game stopped responding.",
+    "note": "Under the error title. Max 44"
+  },
+  "online.error.lost.sub_any": {
+    "text": "The link stopped responding.",
+    "note": "Under the error title. Max 44"
+  },
+  "online.error.retry": {
+    "text": "Try again",
+    "note": "Error card button (A). Max 16"
+  },
+  "online.error.safe": {
+    "text": "Your Pokémon are safe. Nothing was traded.",
+    "note": "Error card reassurance line. Max 50"
+  },
+  "online.festival_plaza": {
+    "text": "Festival Plaza",
+    "note": "Header tab over the Plaza. Max 20"
+  },
+  "online.flow.guests": {
+    "text": "Guests in your Plaza",
+    "note": "Online: the guest list's heading. Max 30"
+  },
+  "online.flow.partner_ended": {
+    "text": "{name} stopped playing, so the battle is over.",
+    "note": "Online: the partner left the battle lobby. Max 70"
+  },
+  "online.guest.battling": {
+    "text": "Battling",
+    "note": "Guest status chip. Max 14"
+  },
+  "online.guest.in_plaza": {
+    "text": "In your Plaza",
+    "note": "Guest status chip. Max 14"
+  },
+  "online.guest.offline": {
+    "text": "Offline",
+    "note": "Guest status chip. Max 14"
+  },
+  "online.guest.trading": {
+    "text": "Trading",
+    "note": "Guest status chip. Max 14"
+  },
+  "online.guests": {
+    "text": "GUESTS IN YOUR PLAZA · {count}",
+    "note": "Plaza card section label, caps; {count} is a number. Max 30"
+  },
+  "online.guests_online": {
+    "text": "GUESTS IN YOUR PLAZA · {count} ONLINE",
+    "note": "Plaza card section label, caps; {count} is a number. Max 34"
+  },
+  "online.invite.block": {
+    "text": "Block list",
+    "note": "Invite prompt (X). Max 14"
+  },
+  "online.invite.join": {
+    "text": "Join",
+    "note": "Invite prompt (Y). Max 10"
+  },
+  "online.invite.line": {
+    "text": "{name} is inviting you to",
+    "note": "Invite card, above the mode name (\"Link Trade\"). Max 34"
+  },
+  "online.invite.not_now": {
+    "text": "Not now",
+    "note": "Invite prompt (B). Max 12"
+  },
+  "online.leave_plaza": {
+    "text": "Leave the Plaza",
+    "note": "Prompt on the Plaza. Max 20"
+  },
+  "online.link_battle": {
+    "text": "Link Battle",
+    "note": "Online mode name. Max 16"
+  },
+  "online.link_battle.sub": {
+    "text": "Single or Double, with a guest",
+    "note": "Under Link Battle on the Plaza card. Max 32"
+  },
+  "online.link_trade": {
+    "text": "Link Trade",
+    "note": "Online mode name. Max 16"
+  },
+  "online.link_trade.sub": {
+    "text": "Swap Pokémon with a guest",
+    "note": "Under Link Trade on the Plaza card. Max 32"
+  },
+  "online.no": {
+    "text": "No",
+    "note": "Online screens: B prompt on a question card. Max 10"
+  },
+  "online.offer.evolves": {
+    "text": "Evolves when traded → {name}",
+    "note": "08 offer: chip on a Pokémon that evolves by this trade; {name} what it becomes. Max 36"
+  },
+  "online.offer.ready": {
+    "text": "{name} is ready",
+    "note": "08 offer: chip on the partner's card. Max 20"
+  },
+  "online.offer.they": {
+    "text": "{name} offers",
+    "note": "08 offer: tab on the partner's card (shown in capitals); {name} the partner. Max 20"
+  },
+  "online.offer.you": {
+    "text": "YOU OFFER",
+    "note": "08 offer: tab on this player's card, capitals. Max 20"
+  },
+  "online.ok": {
+    "text": "OK",
+    "note": "Online screens: A prompt on a yes/no card. Max 10"
+  },
+  "online.order.1": {
+    "text": "1st",
+    "note": "Order badge on a link battle team plate. Max 4"
+  },
+  "online.order.2": {
+    "text": "2nd",
+    "note": "Order badge on a link battle team plate. Max 4"
+  },
+  "online.order.3": {
+    "text": "3rd",
+    "note": "Order badge on a link battle team plate. Max 4"
+  },
+  "online.order.4": {
+    "text": "4th",
+    "note": "Order badge on a link battle team plate. Max 4"
+  },
+  "online.order.5": {
+    "text": "5th",
+    "note": "Order badge on a link battle team plate. Max 4"
+  },
+  "online.order.6": {
+    "text": "6th",
+    "note": "Order badge on a link battle team plate. Max 4"
+  },
+  "online.partner": {
+    "text": "your partner",
+    "note": "Stands in for the other player's name when it isn't known (\"Connecting to your partner\"). Max 16"
+  },
+  "online.partner_title": {
+    "text": "Your partner",
+    "note": "Online screens: the other player when their name isn't known. Max 16"
+  },
+  "online.party": {
+    "text": "Party",
+    "note": "Prompt on the Plaza: open the party. Max 12"
+  },
+  "online.play_online": {
+    "text": "PLAY ONLINE",
+    "note": "Section label on the Plaza card, caps. Max 20"
+  },
+  "online.plaza.leave": {
+    "text": "Leave the Plaza",
+    "note": "Plaza quit question: the leave answer. Max 20"
+  },
+  "online.plaza.stay": {
+    "text": "Stay",
+    "note": "Plaza quit question: the stay answer. Max 20"
+  },
+  "online.rank": {
+    "text": "Rank {rank}",
+    "note": "Festival Plaza rank of a guest. Max 10"
+  },
+  "online.ready.count": {
+    "text": "{count} Pokémon each",
+    "note": "06 ready: chip, the team size. Max 20"
+  },
+  "online.ready.is_ready": {
+    "text": "{name} is ready",
+    "note": "06 ready: chip under the VS plates. Max 24"
+  },
+  "online.ready.level": {
+    "text": "Lv. {level}",
+    "note": "06 ready: the rules' level in the last chip, like 'Lv. 50'. Max 10"
+  },
+  "online.rules.double": {
+    "text": "Double",
+    "note": "04 rules: format tab (L/R). Max 10"
+  },
+  "online.rules.info": {
+    "text": "Info",
+    "note": "04 rules: Y chip, the format's details. Max 10"
+  },
+  "online.rules.let": {
+    "text": "Let {name} decide",
+    "note": "04 rules: the other answer; {name} the partner. Max 24"
+  },
+  "online.rules.myself": {
+    "text": "Decide myself",
+    "note": "04 rules: the answer this player gave. Max 24"
+  },
+  "online.rules.note": {
+    "text": "{name} sees your rules first and can still say no.",
+    "note": "04 rules: note under the left column; {name} the partner. Max 52"
+  },
+  "online.rules.single": {
+    "text": "Single",
+    "note": "04 rules: format tab (L/R). Max 10"
+  },
+  "online.rules.team": {
+    "text": "YOUR TEAM UNDER THESE RULES",
+    "note": "04 rules: section label over the party row, capitals. Max 32"
+  },
+  "online.rules.waiting": {
+    "text": "Waiting for your rules",
+    "note": "04 rules: status chip on the partner's plate. Max 24"
+  },
+  "online.rules.who": {
+    "text": "WHO DECIDES THE RULES?",
+    "note": "04 rules: section label, capitals. Max 28"
+  },
+  "online.step.accepted": {
+    "text": "You accepted",
+    "note": "Wait card step. Max 30"
+  },
+  "online.step.accepts": {
+    "text": "{name} accepts the rules",
+    "note": "Wait card step. Max 30"
+  },
+  "online.step.answers": {
+    "text": "{name} answers",
+    "note": "Wait card step. Max 30"
+  },
+  "online.step.back": {
+    "text": "Back to the Plaza",
+    "note": "Ending card step. Max 30"
+  },
+  "online.step.choosing": {
+    "text": "{name} is choosing the rules",
+    "note": "Wait card step. Max 30"
+  },
+  "online.step.chose_stop": {
+    "text": "{name} chose to stop",
+    "note": "Ending card step. Max 30"
+  },
+  "online.step.connect": {
+    "text": "Connecting",
+    "note": "Wait card step. Max 30"
+  },
+  "online.step.connected": {
+    "text": "Connected to {name}",
+    "note": "Wait card step. Max 30"
+  },
+  "online.step.connecting": {
+    "text": "Connecting to {name}",
+    "note": "Wait card step. Max 30"
+  },
+  "online.step.ending": {
+    "text": "Ending communication",
+    "note": "Ending card step. Max 30"
+  },
+  "online.step.exchanging": {
+    "text": "Exchanging data",
+    "note": "Wait card step. Max 30"
+  },
+  "online.step.invite_sent": {
+    "text": "Invitation sent to {name}",
+    "note": "Wait card step. Max 30"
+  },
+  "online.step.ready": {
+    "text": "Getting ready",
+    "note": "Wait card step. Max 30"
+  },
+  "online.step.sending": {
+    "text": "Sending the rules",
+    "note": "Wait card step. Max 30"
+  },
+  "online.step.waiting": {
+    "text": "Waiting for {name}",
+    "note": "Wait card step. Max 30"
+  },
+  "online.step.your_team": {
+    "text": "You choose your team",
+    "note": "Wait card step. Max 30"
+  },
+  "online.tconfirm.cancel": {
+    "text": "Cancel the trade",
+    "note": "09 tconfirm: B prompt under the card. Max 24"
+  },
+  "online.tconfirm.evolve": {
+    "text": "{name}’s {theirs} will evolve into {evo} when it arrives.",
+    "note": "09 tconfirm: card line; {name} partner, {theirs} their Pokémon, {evo} what it becomes. Max 64"
+  },
+  "online.tconfirm.partner": {
+    "text": "{name} is confirming",
+    "note": "09 tconfirm: step 2 (now). Max 32"
+  },
+  "online.tconfirm.starts": {
+    "text": "The trade starts",
+    "note": "09 tconfirm: step 3 (next). Max 32"
+  },
+  "online.tconfirm.title": {
+    "text": "Trade {mine} for {theirs}?",
+    "note": "09 tconfirm: card title; {mine} and {theirs} Pokémon names. Max 40"
+  },
+  "online.tconfirm.yes": {
+    "text": "You said yes",
+    "note": "09 tconfirm: step 1 (done). Max 32"
+  },
+  "online.team.allowed": {
+    "text": "{count} allowed",
+    "note": "05 team: after the count, like '3 to 6 allowed'. Max 24"
+  },
+  "online.team.choosing": {
+    "text": "Choosing",
+    "note": "05 team: status chip on this player's plate. Max 14"
+  },
+  "online.team.chosen": {
+    "text": "{count} chosen",
+    "note": "05 team: the count under the plates; {count} the number chosen (gold). Max 20"
+  },
+  "online.team.chosen_of": {
+    "text": "{count} of {total} chosen",
+    "note": "05 team: under 'You', like '3 of 6 chosen'. Max 24"
+  },
+  "online.team.confirm": {
+    "text": "Confirm",
+    "note": "05 team: the confirm plate. Max 12"
+  },
+  "online.team.count": {
+    "text": "{count} Pokémon",
+    "note": "05 team: rules chip, like '3 to 6 Pokémon'. Max 20"
+  },
+  "online.team.holding": {
+    "text": "Holding {item}",
+    "note": "05 team: tile menu, held item line. Max 30"
+  },
+  "online.team.pick": {
+    "text": "CHOOSE WHO TAKES PART · IN ORDER",
+    "note": "05 team: label over the plates, capitals. Max 40"
+  },
+  "online.team.rules": {
+    "text": "THE RULES",
+    "note": "05 team: label on the rules card, capitals. Max 20"
+  },
+  "online.team.start": {
+    "text": "Confirm",
+    "note": "05 team: START prompt. Max 14"
+  },
+  "online.team.their_rules": {
+    "text": "Set by {name}",
+    "note": "05 team: rules card title when the partner picked them. Max 24"
+  },
+  "online.team.time": {
+    "text": "Time left {time}",
+    "note": "05 team: the pick's countdown, {time} like 01:27. Max 20"
+  },
+  "online.tevo.arrived": {
+    "text": "{mon} arrived from {name}",
+    "note": "11 tevo: beside the header tab; {mon} the Pokémon, {name} the partner. Max 36"
+  },
+  "online.tevo.sub": {
+    "text": "Traded from {name} · it evolves into {evo}",
+    "note": "11 tevo: plate line; {name} the partner, {evo} the evolution. Max 52"
+  },
+  "online.tevo.title": {
+    "text": "What? {mon} is evolving!",
+    "note": "11 tevo: plate title; {mon} the Pokémon. Max 40"
+  },
+  "online.time_left": {
+    "text": "TIME LEFT",
+    "note": "Under the invite's countdown, small caps. Max 10"
+  },
+  "online.tpick.choice": {
+    "text": "YOUR CHOICE",
+    "note": "07 tpick: tab on the highlighted Pokémon's card, capitals. Max 20"
+  },
+  "online.tpick.choosing": {
+    "text": "{name} is choosing what to offer",
+    "note": "07 tpick: what the partner is doing. Max 40"
+  },
+  "online.tpick.offer": {
+    "text": "Offer this Pokémon",
+    "note": "07 tpick: A prompt. Max 22"
+  },
+  "online.tpick.party": {
+    "text": "Party",
+    "note": "07 tpick: tab. Max 12"
+  },
+  "online.tpick.summary": {
+    "text": "Summary",
+    "note": "07 tpick: Y prompt. Max 14"
+  },
+  "online.tsel.count": {
+    "text": "{count}/{need}",
+    "note": "Team select: chip, Pokémon of this team the mode takes, like 3/3. Max 8"
+  },
+  "online.tsend.coming": {
+    "text": "COMING TO YOU",
+    "note": "10 tsend: small label, capitals. Max 20"
+  },
+  "online.tsend.sending": {
+    "text": "Sending to {name}",
+    "note": "10 tsend: small label (shown in capitals); {name} the partner. Max 24"
+  },
+  "online.wait.communicating": {
+    "text": "Communicating with {name}",
+    "note": "Wait card title. Max 30"
+  },
+  "online.wait.connecting": {
+    "text": "Connecting to {name}",
+    "note": "Wait card title. Max 30"
+  },
+  "online.wait.deciding": {
+    "text": "{name} is deciding the rules",
+    "note": "Wait card title. Max 30"
+  },
+  "online.wait.inviting": {
+    "text": "Inviting {name}",
+    "note": "Wait card title (we sent an invite). Max 30"
+  },
+  "online.wait.sending": {
+    "text": "Sending the rules to {name}",
+    "note": "Wait card title. Max 30"
+  },
+  "online.wait.waiting": {
+    "text": "Waiting for {name}",
+    "note": "Wait card title. Max 30"
+  },
+  "online.with": {
+    "text": "with {name}",
+    "note": "Header subtitle beside the mode (\"with Kai\"). Max 22"
+  },
+  "online.yes": {
+    "text": "Yes",
+    "note": "Online screens: A prompt on a question card. Max 10"
+  },
+  "online.you": {
+    "text": "You",
+    "note": "Online screens: this player's plate. Max 10"
   },
   "options.desc.battle_size.extra_small": {
     "text": "The battle display at 65 %, each part toward\nits corner: small, and the most battlefield.",
@@ -157,6 +1933,34 @@
   },
   "options.desc.battle_size.small": {
     "text": "The battle display at 80 %, each part toward\nits corner, for more of the battlefield.",
+    "note": "Options description box, two lines split by \\n. Max 46 per line"
+  },
+  "options.desc.cutscene_skip.hold": {
+    "text": "Hold Y for a moment in a cut-scene to skip it.\nChoices and battles stay yours.",
+    "note": "Options description box, two lines split by \\n. Max 46 per line. Y is the button"
+  },
+  "options.desc.cutscene_skip.off": {
+    "text": "Cut-scenes play in full; Y does nothing in\nthem.",
+    "note": "Options description box, two lines split by \\n. Max 46 per line. Y is the button"
+  },
+  "options.desc.cutscene_skip.press": {
+    "text": "One press of Y skips a cut-scene. Choices\nand battles stay yours.",
+    "note": "Options description box, two lines split by \\n. Max 46 per line. Y is the button"
+  },
+  "options.desc.following.off": {
+    "text": "No Pokémon follows you. Uses less memory;\ntry it on a slow phone.",
+    "note": "Options description box, two lines split by \\n. Max 46 per line"
+  },
+  "options.desc.following.on": {
+    "text": "Your party's first Pokémon walks behind you\nin the field. If it runs slow, set 60 FPS off.",
+    "note": "Options description box, two lines split by \\n. Max 46 per line"
+  },
+  "options.desc.font.nunito": {
+    "text": "The new screens use a rounded HD font,\nas designed.",
+    "note": "Options description box, two lines split by \\n. Max 46 per line"
+  },
+  "options.desc.font.original": {
+    "text": "The new screens use the game's own font.",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.look_dragonite.off": {
@@ -197,6 +2001,18 @@
   },
   "options.desc.look_slowpoke.on": {
     "text": "Shiny Slowpoke in lavender, after hex's look\n(from the next one you meet).",
+    "note": "Options description box, two lines split by \\n. Max 46 per line"
+  },
+  "options.desc.menu_motion.full": {
+    "text": "Screens open from their X menu button with a\nzoom, in the button's colour.",
+    "note": "Options description box, two lines split by \\n. Max 46 per line"
+  },
+  "options.desc.menu_motion.off": {
+    "text": "Screens appear and go at once, with no zoom,\nfade or sliding.",
+    "note": "Options description box, two lines split by \\n. Max 46 per line"
+  },
+  "options.desc.menu_motion.reduced": {
+    "text": "Screens open with a plain fade: no zoom or\nsliding.",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.menu_size.medium": {
@@ -251,6 +2067,18 @@
     "text": "Button Mode",
     "note": "Options row (the game's own option; use the game's word). Max 16"
   },
+  "options.row.cutscene_skip": {
+    "text": "Cutscene Skip",
+    "note": "Options row: how a cut-scene is skipped. Max 22"
+  },
+  "options.row.following": {
+    "text": "Following Pokémon",
+    "note": "Options row: the party's first Pokemon walks behind the player. Max 22"
+  },
+  "options.row.font": {
+    "text": "Font",
+    "note": "Options row: the font of the redesigned HD screens (Nunito or the game's own). Max 22"
+  },
   "options.row.look_dragonite": {
     "text": "Blue Dragonite",
     "note": "Options row: shiny Dragonite recolour. Max 22"
@@ -270,6 +2098,10 @@
   "options.row.look_slowpoke": {
     "text": "Lavender Slowpoke",
     "note": "Options row: shiny Slowpoke recolour. Max 22"
+  },
+  "options.row.menu_motion": {
+    "text": "Menu Motion",
+    "note": "Options row: how screens open from the X menu. Max 22"
   },
   "options.row.menu_size": {
     "text": "Menu Size",
@@ -311,9 +2143,25 @@
     "text": "Fill",
     "note": "Options value (Screen Shape): fill a wide screen. Max 12"
   },
+  "options.value.font.nunito": {
+    "text": "Nunito",
+    "note": "Options value: the rounded HD font (a font name; keep it). Max 12"
+  },
+  "options.value.font.original": {
+    "text": "Original",
+    "note": "Options value: the game's own font. Max 12"
+  },
+  "options.value.full": {
+    "text": "Full",
+    "note": "Options value (Menu Motion): all animations. Max 12"
+  },
   "options.value.game_art": {
     "text": "Game art",
     "note": "Options value (Rotom): the game's own art. Max 12"
+  },
+  "options.value.hold": {
+    "text": "Hold",
+    "note": "Options value (Cutscene Skip): hold the button. Max 12"
   },
   "options.value.manual": {
     "text": "Manual",
@@ -343,6 +2191,14 @@
     "text": "Pixel",
     "note": "Options value (Rotom): pixel sprite. Max 12"
   },
+  "options.value.press": {
+    "text": "Press",
+    "note": "Options value (Cutscene Skip): one press. Max 12"
+  },
+  "options.value.reduced": {
+    "text": "Reduced",
+    "note": "Options value (Menu Motion): fewer animations. Max 12"
+  },
   "options.value.set": {
     "text": "Set",
     "note": "Options value (Battle Style). Game's word. Max 12"
@@ -362,6 +2218,330 @@
   "options.value.vector": {
     "text": "Vector",
     "note": "Options value (Rotom): smooth drawn art. Max 12"
+  },
+  "party.ask.forget": {
+    "text": "{name} wants to learn {move}.\nForget which move?",
+    "note": "Question over the list of moves, two lines (keep the line break); {name} a Pokémon, {move} a move. Max 44 per line"
+  },
+  "party.ask.game": {
+    "text": "The game asks about the {item}:\nYes or No? (L+R shows it)",
+    "note": "Question, two lines (keep the line break); {item} an item; L+R are the buttons. Max 44 per line"
+  },
+  "party.ask.game_menu": {
+    "text": "The game asks about the {item}\n(L+R shows the bottom screen)",
+    "note": "Heading over a menu of the game, two lines (keep the line break); {item} an item; L+R are the buttons. Max 44 per line"
+  },
+  "party.ask.give": {
+    "text": "Give an item to {name}",
+    "note": "Heading over the item list; {name} a Pokémon. Max 36"
+  },
+  "party.ask.pp": {
+    "text": "Restore PP of which move?",
+    "note": "Question over the list of moves. Max 40"
+  },
+  "party.ask.switch": {
+    "text": "{name} is already holding {old}.\nSwitch it for the {item}?",
+    "note": "Question, two lines (keep the line break); {name} a Pokémon, {old} and {item} items. Max 44 per line"
+  },
+  "party.ask.use": {
+    "text": "Use an item on {name}",
+    "note": "Heading over the item list; {name} a Pokémon. Max 36"
+  },
+  "party.ask.what": {
+    "text": "What would you like to do\nwith {name}?",
+    "note": "Party question over the menu, two lines (keep the line break); {name} a Pokémon. Max 34 per line"
+  },
+  "party.busy.back": {
+    "text": "Going back...",
+    "note": "Party footer while the game's Bag closes. Max 28"
+  },
+  "party.busy.giving": {
+    "text": "Giving {item}...",
+    "note": "Party footer while the game does it; {item} an item. Max 34"
+  },
+  "party.busy.moving": {
+    "text": "Moving {name}...",
+    "note": "Party footer while the game does it; {name} a Pokémon. Max 28"
+  },
+  "party.busy.summary": {
+    "text": "Summary: {name}...",
+    "note": "Party footer while the Summary opens; {name} a Pokémon. Max 28"
+  },
+  "party.busy.taking": {
+    "text": "Taking {item}...",
+    "note": "Party footer while the game does it; {item} an item. Max 34"
+  },
+  "party.busy.telling": {
+    "text": "Telling the game...",
+    "note": "While the game takes the player's answer. Max 34"
+  },
+  "party.busy.using": {
+    "text": "Using {item}...",
+    "note": "Party footer while the game does it; {item} an item. Max 34"
+  },
+  "party.exp_to_level": {
+    "text": "{exp} to Lv.{level}",
+    "note": "Party card, right of the EXP bar: points left to the next level; numbers. Max 15"
+  },
+  "party.give_to": {
+    "text": "Give to {name}",
+    "note": "Party, heading over the item list: who gets the item. Max 14 besides the name"
+  },
+  "party.hatch.far": {
+    "text": "It doesn't seem close to hatching yet.",
+    "note": "Party card of an Egg. Max 60"
+  },
+  "party.hatch.long": {
+    "text": "It will take a long time to hatch.",
+    "note": "Party card of an Egg. Max 60"
+  },
+  "party.hatch.near": {
+    "text": "It moves now and then. Hatching soon!",
+    "note": "Party card of an Egg. Max 60"
+  },
+  "party.hatch.now": {
+    "text": "It's about to hatch!",
+    "note": "Party card of an Egg. Max 60"
+  },
+  "party.menu.give": {
+    "text": "Give item",
+    "note": "Party menu entry: give this Pokémon an item to hold. Max 18"
+  },
+  "party.menu.take": {
+    "text": "Take item",
+    "note": "Party menu entry: take the held item back. Max 18"
+  },
+  "party.menu.use": {
+    "text": "Use item",
+    "note": "Party menu entry: use an item on this Pokémon. Max 18"
+  },
+  "party.moves": {
+    "text": "MOVES",
+    "note": "Party card, heading over the four moves, capitals. Max 14"
+  },
+  "party.none": {
+    "text": "(nothing here)",
+    "note": "Party's item list: the pocket is empty. Max 24"
+  },
+  "party.note.cant": {
+    "text": "Couldn't do that now",
+    "note": "Party note. Max 40"
+  },
+  "party.note.cant_hold": {
+    "text": "{item} can't be held",
+    "note": "Party note; {item} an item. Max 40"
+  },
+  "party.note.cant_use": {
+    "text": "{item} can't be used on {name}",
+    "note": "Party note; {item} an item, {name} a Pokémon. Max 44"
+  },
+  "party.note.finish_below": {
+    "text": "Finish on the bottom screen (L+R)",
+    "note": "Party note; L+R are the buttons. Max 44"
+  },
+  "party.note.give_failed": {
+    "text": "Couldn't give {item}",
+    "note": "Party note; {item} an item. Max 40"
+  },
+  "party.note.holding": {
+    "text": "{name} is now holding the {item}",
+    "note": "Party note; {name} a Pokémon, {item} an item. Max 44"
+  },
+  "party.note.kept": {
+    "text": "{name} kept its item",
+    "note": "Party note; {name} a Pokémon. Max 40"
+  },
+  "party.note.learned": {
+    "text": "{name} forgot {old} and learned {move}",
+    "note": "Party note; {name} a Pokémon, {old} and {move} moves. Max 60"
+  },
+  "party.note.learned_one": {
+    "text": "{name} learned {move}",
+    "note": "Party note; {name} a Pokémon, {move} a move. Max 40"
+  },
+  "party.note.moved": {
+    "text": "Moved {name}",
+    "note": "Party note: it has its new place; {name} a Pokémon. Max 34"
+  },
+  "party.note.no_bag": {
+    "text": "Couldn't open the Bag",
+    "note": "Party note. Max 40"
+  },
+  "party.note.no_effect": {
+    "text": "It won't have any effect",
+    "note": "Party note: the item does nothing. Max 40"
+  },
+  "party.note.no_summary": {
+    "text": "The summary didn't open",
+    "note": "Party note. Max 40"
+  },
+  "party.note.not_moved": {
+    "text": "The move didn't work",
+    "note": "Party note: moving a Pokémon to another place failed. Max 40"
+  },
+  "party.note.received": {
+    "text": "Received the {item} from {name}",
+    "note": "Party note: the held item is back in the Bag; {item} an item, {name} a Pokémon. Max 44"
+  },
+  "party.note.take_failed": {
+    "text": "Couldn't take the item",
+    "note": "Party note. Max 40"
+  },
+  "party.note.use_failed": {
+    "text": "Couldn't use {item}",
+    "note": "Party note; {item} an item. Max 40"
+  },
+  "party.note.used": {
+    "text": "{item} used on {name}",
+    "note": "Party note; {item} an item, {name} a Pokémon. Max 44"
+  },
+  "party.note.wrong": {
+    "text": "Something went wrong (see the log)",
+    "note": "Party note. Max 44"
+  },
+  "party.nothing": {
+    "text": "Nothing here",
+    "note": "Party, item list: the pocket is empty. Max 26"
+  },
+  "party.option": {
+    "text": "Option {n}",
+    "note": "A choice in a menu of the game that we can't read; {n} a number. Max 16"
+  },
+  "party.reading": {
+    "text": "Reading the party...",
+    "note": "Party screen, for a moment while it opens. Max 28"
+  },
+  "party.use_on": {
+    "text": "Use on {name}",
+    "note": "Party, heading over the item list: who the item is used on. Max 14 besides the name"
+  },
+  "passport.not_earned": {
+    "text": "Not earned yet",
+    "note": "Trainer Passport, on the plate of a stamp the player doesn't have. Max 24"
+  },
+  "pc.a_mon": {
+    "text": "a Pokémon",
+    "note": "PC, in the place of the held Pokémon's name, in “Moving ...” and “Putting ... down”. Max 14"
+  },
+  "pc.asking": {
+    "text": "The game is asking on the bottom screen (L+R shows it)",
+    "note": "PC footer; L+R are the buttons. Max 64"
+  },
+  "pc.box_list": {
+    "text": "Box List",
+    "note": "Box List title and the SELECT hint. Max 14"
+  },
+  "pc.box_options": {
+    "text": "Box options",
+    "note": "Button hint beside A on the box's name. Max 18"
+  },
+  "pc.boxes": {
+    "text": "Boxes",
+    "note": "Button hint beside Y: back to the boxes. Max 10"
+  },
+  "pc.busy.bottom": {
+    "text": "Bottom screen busy (L+R shows it)",
+    "note": "PC, when the game's own screen is busy; L+R are the buttons. Max 48"
+  },
+  "pc.busy.drop": {
+    "text": "Putting {mon} down...",
+    "note": "PC, while the game does it; {mon} a Pokémon. Max 36"
+  },
+  "pc.busy.menu": {
+    "text": "Options for {mon}...",
+    "note": "PC, while the game's menu opens; {mon} a Pokémon. Max 36"
+  },
+  "pc.busy.pick": {
+    "text": "Picking up {mon}...",
+    "note": "PC, while the game does it; {mon} a Pokémon. Max 36"
+  },
+  "pc.busy.turn": {
+    "text": "Turning the box...",
+    "note": "PC footer while the next box comes. Max 36"
+  },
+  "pc.drop": {
+    "text": "Drop",
+    "note": "PC, button hint beside A: put the held Pokémon down here. Max 10"
+  },
+  "pc.empty": {
+    "text": "Empty",
+    "note": "PC: nothing in this place. Max 12"
+  },
+  "pc.exit": {
+    "text": "Exit",
+    "note": "PC, button hint beside B: leave the PC. Max 10"
+  },
+  "pc.free": {
+    "text": "Free spaces: {count}",
+    "note": "Box List left column: total free space; {count} a number. Max 24"
+  },
+  "pc.go": {
+    "text": "Go to box",
+    "note": "Button hint beside A in the Box List. Max 16"
+  },
+  "pc.holding": {
+    "text": "HOLDING",
+    "note": "Left column label while a Pokémon rides the cursor, capitals. Max 12"
+  },
+  "pc.marking": {
+    "text": "Marking",
+    "note": "PC: title of the window with the six marks. Max 16"
+  },
+  "pc.move": {
+    "text": "Move",
+    "note": "Button hint beside A: pick this Pokémon up. Max 10"
+  },
+  "pc.moving": {
+    "text": "Moving {mon}",
+    "note": "PC, while a Pokémon is carried; {mon} its name. Max 26"
+  },
+  "pc.moving_short": {
+    "text": "Moving",
+    "note": "PC, beside the box's name while a Pokémon is held whose name isn't known. Max 12"
+  },
+  "pc.options": {
+    "text": "Options",
+    "note": "Button hint beside X: the game's menu for this Pokémon. Max 10"
+  },
+  "pc.party": {
+    "text": "Party",
+    "note": "PC: heading over the party's column. Max 10"
+  },
+  "pc.position": {
+    "text": "Box {n} of {count}",
+    "note": "PC: which box this is; two numbers. Max 20"
+  },
+  "pc.put_back": {
+    "text": "Put back",
+    "note": "Button hint beside B while holding. Max 12"
+  },
+  "pc.put_down": {
+    "text": "Put down",
+    "note": "Button hint beside A while holding. Max 12"
+  },
+  "pc.title": {
+    "text": "PC",
+    "note": "Title of the PC, as the game names it. Max 12"
+  },
+  "pc.turn": {
+    "text": "Box",
+    "note": "PC, button hint beside L/R: the next box. Max 6"
+  },
+  "pelago.isle": {
+    "text": "Isle",
+    "note": "Poké Pelago: L and R go to the previous / next isle. Max 10"
+  },
+  "pelago.leave": {
+    "text": "Leave",
+    "note": "Poké Pelago: B, back to the game's map. Max 12"
+  },
+  "pelago.mohn": {
+    "text": "Mohn",
+    "note": "Poké Pelago: START, Mohn's menu. The character's name. Max 12"
+  },
+  "photo.zoom": {
+    "text": "Zoom",
+    "note": "Taking the Trainer Passport's photo, button hint: zooms in and out. Max 12"
   },
   "prompt.back": {
     "text": "Back",
@@ -407,9 +2587,17 @@
     "text": "Move here",
     "note": "Button hint beside A: put the moved Pokémon here. Max 10"
   },
+  "prompt.next": {
+    "text": "Next",
+    "note": "Button hint beside A: the next page. Max 10"
+  },
   "prompt.no": {
     "text": "No",
     "note": "Answer No. Max 10"
+  },
+  "prompt.ok": {
+    "text": "OK",
+    "note": "Button hint beside A: go on. Max 10"
   },
   "prompt.pocket": {
     "text": "Pocket",
@@ -418,6 +2606,10 @@
   "prompt.send_out": {
     "text": "Send out",
     "note": "Button hint beside A in battle: send this Pokémon out. Max 10"
+  },
+  "prompt.summary": {
+    "text": "Summary",
+    "note": "Button hint beside Y (or a menu entry): open the Pokémon's Summary. Max 10"
   },
   "prompt.swap": {
     "text": "Swap",
@@ -435,9 +2627,841 @@
     "text": "Yes",
     "note": "Answer Yes. Max 10"
   },
+  "quicksave.busy": {
+    "text": "Can't save right now: try again in a moment",
+    "note": "Notice when a quick save can't happen because the game is busy (a menu, a talk, an event). Max 48"
+  },
+  "quicksave.failed": {
+    "text": "Save not confirmed: wait before trying again",
+    "note": "Notice when a quick save started but the game didn't confirm it. Max 48"
+  },
+  "quicksave.not_now": {
+    "text": "Can't save here",
+    "note": "Notice when a quick save can't happen here: before the adventure is under way, in a battle, the boxes or Festival Plaza. Max 48"
+  },
+  "ride.cant_call": {
+    "text": "Can't call it here",
+    "note": "Ride Pager row: it can't be called here. Max 22"
+  },
+  "ride.get_down": {
+    "text": "Get down",
+    "note": "Ride Pager, button hint beside A: get off the Pokémon. Max 12"
+  },
+  "ride.hint.charizard": {
+    "text": "This Charizard flies you to other places.",
+    "note": "Ride Pager line. Max 48"
+  },
+  "ride.hint.lapras": {
+    "text": "This Lapras allows you to fish on the water.",
+    "note": "Ride Pager line. Max 48"
+  },
+  "ride.hint.machamp": {
+    "text": "This Machamp can move heavy boulders.",
+    "note": "Ride Pager line. Max 48"
+  },
+  "ride.hint.mudsdale": {
+    "text": "This Mudsdale can run over rocky terrain.",
+    "note": "Ride Pager line. Max 48"
+  },
+  "ride.hint.sharpedo": {
+    "text": "This Sharpedo's tackle can break rocks.",
+    "note": "Ride Pager line. Max 48"
+  },
+  "ride.hint.stoutland": {
+    "text": "This Stoutland can search for buried items.",
+    "note": "Ride Pager line. Max 48"
+  },
+  "ride.hint.tauros": {
+    "text": "This Tauros's charge can break rocks.",
+    "note": "Ride Pager line. Max 48"
+  },
+  "ride.name.charizard": {
+    "text": "Charizard Glide",
+    "note": "Ride Pager row: the ride's name as the game writes it in your language, or just the Pokémon's name. Max 20"
+  },
+  "ride.name.lapras": {
+    "text": "Lapras Paddle",
+    "note": "Ride Pager row: the ride's name as the game writes it in your language, or just the Pokémon's name. Max 20"
+  },
+  "ride.name.machamp": {
+    "text": "Machamp Shove",
+    "note": "Ride Pager row: the ride's name as the game writes it in your language, or just the Pokémon's name. Max 20"
+  },
+  "ride.name.mudsdale": {
+    "text": "Mudsdale Gallop",
+    "note": "Ride Pager row: the ride's name as the game writes it in your language, or just the Pokémon's name. Max 20"
+  },
+  "ride.name.sharpedo": {
+    "text": "Sharpedo Jet",
+    "note": "Ride Pager row: the ride's name as the game writes it in your language, or just the Pokémon's name. Max 20"
+  },
+  "ride.name.stoutland": {
+    "text": "Stoutland Search",
+    "note": "Ride Pager row: the ride's name as the game writes it in your language, or just the Pokémon's name. Max 20"
+  },
+  "ride.name.tauros": {
+    "text": "Tauros Charge",
+    "note": "Ride Pager row: the ride's name as the game writes it in your language, or just the Pokémon's name. Max 20"
+  },
+  "ride.no_call": {
+    "text": "You can't call this Pokémon here.",
+    "note": "Ride Pager line. Max 44"
+  },
+  "ride.no_down": {
+    "text": "You can't get down from this Pokémon here.",
+    "note": "Ride Pager line. Max 48"
+  },
+  "ride.not_here": {
+    "text": "Not here",
+    "note": "Ride Pager row: it can't be called here. Max 12"
+  },
+  "ride.please_wait": {
+    "text": "Please wait",
+    "note": "Ride Pager, button hint beside A while it is called. Max 16"
+  },
+  "ride.ride": {
+    "text": "Ride",
+    "note": "Ride Pager, button hint beside A: call it and ride. Max 12"
+  },
+  "ride.riding": {
+    "text": "Riding",
+    "note": "Ride Pager row: you are on this one now. Max 10"
+  },
+  "ride.title": {
+    "text": "RIDE",
+    "note": "Ride Pager heading. Max 14"
+  },
+  "ride.unavailable": {
+    "text": "Unavailable",
+    "note": "Ride Pager row: it can't be called now. Max 18"
+  },
+  "ride.wait": {
+    "text": "Wait",
+    "note": "Ride Pager, button hint beside A while it is called. Max 10"
+  },
+  "rotom.answering": {
+    "text": "Answering...",
+    "note": "On Rotom's text box while the player's answer is on its way. Max 20"
+  },
+  "rotom.dpad": {
+    "text": "D-pad",
+    "note": "On Rotom's plate, before an up arrow: the 3DS's + Control Pad (a bare arrow read as \"walk up\"). Max 14"
+  },
   "rotom.loto_waiting": {
     "text": "Roto Loto: press A to go on.",
     "note": "Rotom's box when the Roto Loto waits for a tap the plugin doesn't know. Max 60"
+  },
+  "rotom.name": {
+    "text": "Rotom",
+    "note": "Speaker tag of Rotom Dex. Max 16"
+  },
+  "rotom.reel_spinning": {
+    "text": "The reel is spinning!",
+    "note": "Rotom's text box while the Roto Loto's reel spins. Max 40"
+  },
+  "rotom.stop_reel": {
+    "text": "Stop the reel",
+    "note": "Button hint beside A while the Roto Loto's reel spins. Max 18"
+  },
+  "rotom.wants_to_talk": {
+    "text": "Rotom wants to talk",
+    "note": "Plate at the top right while Rotom has something to say. Max 26"
+  },
+  "settings.applies.battle": {
+    "text": "APPLIES: NEXT BATTLE",
+    "note": "Help card badge, capitals. Max 30"
+  },
+  "settings.applies.confirm": {
+    "text": "APPLIES: WHEN YOU CONFIRM",
+    "note": "Help card badge, capitals: the game's own options. Max 30"
+  },
+  "settings.applies.encounter": {
+    "text": "APPLIES: NEXT ENCOUNTER",
+    "note": "Help card badge, capitals. Max 30"
+  },
+  "settings.applies.one_met": {
+    "text": "APPLIES: NEXT TIME ONE APPEARS",
+    "note": "Help card badge, capitals. Max 30"
+  },
+  "settings.applies.wormhole": {
+    "text": "APPLIES: NEXT WORMHOLE",
+    "note": "Help card badge, capitals. Max 30"
+  },
+  "settings.badge.experimental": {
+    "text": "EXPERIMENTAL",
+    "note": "Row badge, capitals: still being tested. Max 14"
+  },
+  "settings.badge.game": {
+    "text": "GAME",
+    "note": "Row badge, capitals: the game's own option. Max 14"
+  },
+  "settings.badge.game.long": {
+    "text": "THE GAME’S OWN OPTION",
+    "note": "Help card badge, capitals. Max 30"
+  },
+  "settings.badge.live": {
+    "text": "LIVE",
+    "note": "Row badge, capitals. Max 14"
+  },
+  "settings.badge.live.long": {
+    "text": "CHANGES AT ONCE",
+    "note": "Help card badge, capitals. Max 30"
+  },
+  "settings.badge.new": {
+    "text": "NEW",
+    "note": "Row badge, capitals: new in this version. Max 14"
+  },
+  "settings.badge.next": {
+    "text": "NEXT SCREEN",
+    "note": "Row badge, capitals. Max 14"
+  },
+  "settings.badge.next.long": {
+    "text": "APPLIES ON THE NEXT SCREEN",
+    "note": "Help card badge, capitals. Max 30"
+  },
+  "settings.choices": {
+    "text": "CHOICES",
+    "note": "Help card heading, capitals. Max 24"
+  },
+  "settings.default": {
+    "text": "DEFAULT",
+    "note": "Help card strip label, capitals. Max 10"
+  },
+  "settings.foot.back": {
+    "text": "Back",
+    "note": "Footer chip. Max 10"
+  },
+  "settings.foot.category": {
+    "text": "Category",
+    "note": "Footer chip: L / R change the tab. Max 10"
+  },
+  "settings.foot.change": {
+    "text": "Change",
+    "note": "Footer chip. Max 10"
+  },
+  "settings.foot.close": {
+    "text": "Close",
+    "note": "Footer chip. Max 10"
+  },
+  "settings.foot.use": {
+    "text": "Use",
+    "note": "Footer chip: A picks the tile or language. Max 10"
+  },
+  "settings.group.looks": {
+    "text": "SHINY LOOKS",
+    "note": "Settings list heading, capitals: recoloured shiny Pokemon. Max 24"
+  },
+  "settings.group.wild": {
+    "text": "WILD POKÉMON",
+    "note": "Settings list heading, capitals. Max 24"
+  },
+  "settings.header.options": {
+    "text": "X menu",
+    "note": "Header tag: where Options opens from. Max 12"
+  },
+  "settings.header.stars": {
+    "text": "Select",
+    "note": "Header tag: the button that opens this menu. Max 12"
+  },
+  "settings.help.battle_effects": {
+    "text": "Move animations in battle.",
+    "note": "Settings help card (the game's own option). Max 120"
+  },
+  "settings.help.battle_layout": {
+    "text": "How the battle commands are laid out.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.battle_size": {
+    "text": "The size of the battle display. Smaller parts move toward their corners and show more of the battle.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.battle_speed": {
+    "text": "How fast battle messages and HP and EXP bars move.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.battle_style": {
+    "text": "Switch: you may swap Pokémon when a foe faints. Set: you may not.",
+    "note": "Settings help card (the game's own option). Max 120"
+  },
+  "settings.help.button_mode": {
+    "text": "L works as A.",
+    "note": "Settings help card (the game's own option). Max 120"
+  },
+  "settings.help.cutscene_skip": {
+    "text": "Hold Y to skip a scene, press Y once, or never.",
+    "note": "Settings help card. Y is the button. Max 120"
+  },
+  "settings.help.edge_blur": {
+    "text": "Turn off the game’s blur at the edges of the screen.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.following": {
+    "text": "Your first Pokémon walks behind you. Still being worked on: it may clip through scenery. Tell us about bugs!",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.font": {
+    "text": "Original is the game’s own lettering. Nunito is rounder and easier to read on a big screen.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.fps60": {
+    "text": "60 frames per second while walking around. Battles and scenes stay at the game’s speed.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.glyphs": {
+    "text": "Which button letters and shapes the prompts show.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.instant_text": {
+    "text": "Text appears at once. The end of each page still waits for a press.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.look": {
+    "text": "A recolour for this shiny Pokémon.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.menu_motion": {
+    "text": "Reduced opens every screen with a plain fade, no zoom or slide.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.menu_size": {
+    "text": "The size of the X menu.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.opponent_party": {
+    "text": "Show how many Pokémon the other Trainer has left, and which have fainted.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.outlines": {
+    "text": "The game’s black edge lines around Pokémon and people.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.party_bar": {
+    "text": "When your party shows in battle: while choosing a command, always, or never.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.party_box": {
+    "text": "Where a caught Pokémon goes when your party is full.",
+    "note": "Settings help card (the game's own option). Max 120"
+  },
+  "settings.help.quick_reset": {
+    "text": "L + R + Start goes straight back to your save.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.rotom": {
+    "text": "How Rotom looks beside the text box.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.screen_shape": {
+    "text": "Keep the 16:9 picture, or fill a wider screen.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.shiny_odds": {
+    "text": "The chance of a shiny Pokémon each time. The Shiny Charm and SOS chains still add theirs.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.steady_player": {
+    "text": "Steady moves your character at 30 Hz to avoid small glitches at 60 FPS.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.text_speed": {
+    "text": "How fast text appears.",
+    "note": "Settings help card (the game's own option). Max 120"
+  },
+  "settings.help.ui_style": {
+    "text": "How menus and battles look. Alola Edge: hex plates and stripes. Honeycomb: capsules and hex gems.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.ultra_space": {
+    "text": "Which legendaries and Ultra Beasts the Ultra Wormhole gives.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.help.wild_extras": {
+    "text": "A few Pokémon Ultra Sun has no wild spot for, and every region’s starters.",
+    "note": "Settings help card. Max 120"
+  },
+  "settings.kept_in": {
+    "text": "KEPT IN",
+    "note": "Help card strip label, capitals. Max 10"
+  },
+  "settings.kept_in.game": {
+    "text": "Your game file",
+    "note": "Help card strip: where the game's own options are saved. Max 24"
+  },
+  "settings.language.auto": {
+    "text": "Follow the game",
+    "note": "Language list: use the game's language. Max 26"
+  },
+  "settings.language.head": {
+    "text": "LANGUAGE",
+    "note": "Help card heading, capitals. Max 24"
+  },
+  "settings.language.help": {
+    "text": "The language of Stars Deluxe’s own menus. The game’s text keeps the game’s language.",
+    "note": "Help card. Max 120"
+  },
+  "settings.language.titles": {
+    "text": "THIS MENU’S TITLE IN EACH",
+    "note": "Help card heading on the Language tab, capitals. Max 30"
+  },
+  "settings.list.range": {
+    "text": "{from}–{to} of {total}",
+    "note": "Settings list: which rows show. Max 16"
+  },
+  "settings.no": {
+    "text": "No",
+    "note": "The game's No. Max 10"
+  },
+  "settings.now": {
+    "text": "NOW",
+    "note": "Help card: the setting's current value, capitals. Max 16"
+  },
+  "settings.quick.anywhere": {
+    "text": "ANYWHERE IN THE FIELD",
+    "note": "Help card heading, capitals. Max 30"
+  },
+  "settings.quick.bottom": {
+    "text": "Bottom Screen",
+    "note": "Quick tile title. Max 18"
+  },
+  "settings.quick.bottom.help": {
+    "text": "Shows the game’s bottom screen on the top screen: off, a small panel or the full view. For the map, or when the game asks you to tap.",
+    "note": "Help card. Max 140"
+  },
+  "settings.quick.bottom.sub": {
+    "text": "Off · Small panel · Full view",
+    "note": "Quick tile line. Max 30"
+  },
+  "settings.quick.combo": {
+    "text": "Button combo",
+    "note": "Help card label. Max 16"
+  },
+  "settings.quick.file": {
+    "text": "Settings File",
+    "note": "Quick tile title. Max 18"
+  },
+  "settings.quick.file.done": {
+    "text": "Settings read again",
+    "note": "Notice after reading the settings file again. Max 30"
+  },
+  "settings.quick.file.help": {
+    "text": "Reads the settings file again, after you change it on the SD card or in the app.",
+    "note": "Help card. Max 140"
+  },
+  "settings.quick.file.sub": {
+    "text": "Read it again",
+    "note": "Quick tile line. Max 30"
+  },
+  "settings.quick.pc": {
+    "text": "Open PC (Boxes)",
+    "note": "Quick tile title. Max 18"
+  },
+  "settings.quick.pc.help": {
+    "text": "Opens your PC Boxes when this menu closes, as at a Pokémon Center. Only in the overworld, when nothing else is going on.",
+    "note": "Help card. Max 140"
+  },
+  "settings.quick.pc.sub": {
+    "text": "Opens when this menu closes",
+    "note": "Quick tile line. Max 30"
+  },
+  "settings.quick.photo": {
+    "text": "Photo Mode",
+    "note": "Quick tile title. Max 18"
+  },
+  "settings.quick.photo.help": {
+    "text": "Freezes the game and hides the overlays when this menu closes. Press B to leave.",
+    "note": "Help card. Max 140"
+  },
+  "settings.quick.photo.sub": {
+    "text": "Freeze the game for photos",
+    "note": "Quick tile line. Max 30"
+  },
+  "settings.quick.reset_now": {
+    "text": "Quick Reset Now",
+    "note": "Quick tile title. Max 18"
+  },
+  "settings.quick.reset_now.help": {
+    "text": "Back to your save. Anything since then is lost, so press A or tap twice, with a short pause. Hold B to stop at the title.",
+    "note": "Help card. Max 140"
+  },
+  "settings.quick.reset_now.sub": {
+    "text": "Back to your save",
+    "note": "Quick tile line. Max 30"
+  },
+  "settings.quick.save": {
+    "text": "Quick Save",
+    "note": "Quick tile title. Max 18"
+  },
+  "settings.quick.save.help": {
+    "text": "Saves your adventure through the game’s own save flow when this menu closes. Only in the overworld, when nothing else is going on.",
+    "note": "Help card. Max 140"
+  },
+  "settings.quick.save.sub": {
+    "text": "Uses the game’s own save",
+    "note": "Quick tile line. Max 30"
+  },
+  "settings.quick.where": {
+    "text": "QUICK · {n} OF {total}",
+    "note": "Help card: where you are, capitals. Max 30"
+  },
+  "settings.row.battle_layout": {
+    "text": "Battle Layout",
+    "note": "Settings row: how the battle commands are laid out. Max 22"
+  },
+  "settings.row.battle_speed": {
+    "text": "Battle Speed",
+    "note": "Settings row: how fast battle messages and bars move. Max 22"
+  },
+  "settings.row.edge_blur": {
+    "text": "Edge Blur",
+    "note": "Settings row (experimental): the game's blur at the screen edges. Max 22"
+  },
+  "settings.row.font": {
+    "text": "Font",
+    "note": "Settings row: the lettering on Stars Deluxe's screens. Max 22"
+  },
+  "settings.row.fps60": {
+    "text": "60 FPS Field",
+    "note": "Settings row: 60 frames per second while walking. Max 22"
+  },
+  "settings.row.glyphs": {
+    "text": "Button Glyphs",
+    "note": "Settings row: which button letters the prompts show. Max 22"
+  },
+  "settings.row.instant_text": {
+    "text": "Instant Text",
+    "note": "Settings row: text appears at once. Max 22"
+  },
+  "settings.row.opponent_party": {
+    "text": "Opponent Party",
+    "note": "Settings row: show the other Trainer's party in battle. Max 22"
+  },
+  "settings.row.outlines": {
+    "text": "Outlines",
+    "note": "Settings row: the game's black edge lines around models. Max 22"
+  },
+  "settings.row.party_bar": {
+    "text": "Party Bar",
+    "note": "Settings row: when your party shows in battle. Max 22"
+  },
+  "settings.row.quick_reset": {
+    "text": "Quick Reset",
+    "note": "Settings row: L + R + Start goes back to your save. Max 22"
+  },
+  "settings.row.shiny_odds": {
+    "text": "Shiny Odds",
+    "note": "Settings row: the chance of a shiny Pokemon. Max 22"
+  },
+  "settings.row.steady_player": {
+    "text": "Steady Player at 60 FPS",
+    "note": "Settings row (experimental): the player moves at 30 Hz. Max 26"
+  },
+  "settings.row.ui_style": {
+    "text": "Battle/UI Style",
+    "note": "Settings row: the look of the redesigned screens. Max 22"
+  },
+  "settings.row.ultra_space": {
+    "text": "Ultra Space",
+    "note": "Settings row: which game's Ultra Wormhole legendaries appear. Max 22"
+  },
+  "settings.row.wild_extras": {
+    "text": "Extra Wild Pokémon",
+    "note": "Settings row: Pokemon with no wild spot turn up. Max 22"
+  },
+  "settings.screens": {
+    "text": "SCREENS IT CHANGES",
+    "note": "Help card heading under the style preview, capitals. Max 30"
+  },
+  "settings.screens.style": {
+    "text": "Battle, X menu, Party, Summary, Bag, Pokédex, PC and these menus. Classic keeps the earlier look.",
+    "note": "Help card: the screens Battle/UI Style changes. Max 110"
+  },
+  "settings.tab.battle": {
+    "text": "Battle",
+    "note": "Settings menu tab. Max 14"
+  },
+  "settings.tab.display": {
+    "text": "Display",
+    "note": "Settings menu tab. Max 14"
+  },
+  "settings.tab.experimental": {
+    "text": "Experimental",
+    "note": "Settings menu tab: options still being tested. Max 14"
+  },
+  "settings.tab.gameplay": {
+    "text": "Gameplay",
+    "note": "Settings menu tab. Max 14"
+  },
+  "settings.tab.language": {
+    "text": "Language",
+    "note": "Settings menu tab. Max 14"
+  },
+  "settings.tab.quick": {
+    "text": "Quick",
+    "note": "Settings menu tab: quick actions (Stars menu). Max 14"
+  },
+  "settings.touch.language": {
+    "text": "Tap a language",
+    "note": "Touch hint, bottom right. Max 24"
+  },
+  "settings.touch.row": {
+    "text": "Tap a row, then ◀ ▶",
+    "note": "Touch hint, bottom right. Max 24"
+  },
+  "settings.touch.tile": {
+    "text": "Tap a tile",
+    "note": "Touch hint, bottom right. Max 24"
+  },
+  "settings.value.alola_edge": {
+    "text": "Alola Edge",
+    "note": "Settings value (Battle/UI Style): style name. Max 12"
+  },
+  "settings.value.always": {
+    "text": "Always",
+    "note": "Settings value (Party Bar). Max 12"
+  },
+  "settings.value.bar": {
+    "text": "Bar",
+    "note": "Settings value (Battle Layout). Max 12"
+  },
+  "settings.value.choosing": {
+    "text": "Choosing",
+    "note": "Settings value (Party Bar): while choosing a command. Max 12"
+  },
+  "settings.value.classic": {
+    "text": "Classic",
+    "note": "Settings value (Battle Layout). Max 12"
+  },
+  "settings.value.current": {
+    "text": "Classic",
+    "note": "Settings value (Battle/UI Style): the earlier look. Max 12"
+  },
+  "settings.value.custom": {
+    "text": "Custom",
+    "note": "Settings value (Battle Speed): messages and bars set apart in the settings file. Max 12"
+  },
+  "settings.value.fast": {
+    "text": "Fast",
+    "note": "Settings value (Battle Speed). Max 12"
+  },
+  "settings.value.honeycomb": {
+    "text": "Honeycomb",
+    "note": "Settings value (Battle/UI Style): style name. Max 12"
+  },
+  "settings.value.instant": {
+    "text": "Instant",
+    "note": "Settings value (Battle Speed). Max 12"
+  },
+  "settings.value.l_is_a": {
+    "text": "L=A",
+    "note": "Settings value (Button Mode). Game's word. Max 12"
+  },
+  "settings.value.mixed": {
+    "text": "Mixed",
+    "note": "Settings value (Ultra Space): both games' legendaries. Max 12"
+  },
+  "settings.value.normal": {
+    "text": "Normal",
+    "note": "Settings value (Battle Speed). Max 12"
+  },
+  "settings.value.original": {
+    "text": "Original",
+    "note": "Settings value (Font): the game's lettering. Max 12"
+  },
+  "settings.value.rail": {
+    "text": "Rail",
+    "note": "Settings value (Battle Layout). Max 12"
+  },
+  "settings.value.smooth": {
+    "text": "Smooth",
+    "note": "Settings value (Steady Player). Max 12"
+  },
+  "settings.value.steady": {
+    "text": "Steady",
+    "note": "Settings value (Steady Player). Max 12"
+  },
+  "settings.value.ultra_moon": {
+    "text": "Ultra Moon",
+    "note": "Settings value (Ultra Space): the game's name. Max 12"
+  },
+  "settings.value.ultra_sun": {
+    "text": "Ultra Sun",
+    "note": "Settings value (Ultra Space): the game's name. Max 12"
+  },
+  "settings.where": {
+    "text": "{category} · {n} OF {total}",
+    "note": "Help card: where you are, capitals. Max 30"
+  },
+  "settings.yes": {
+    "text": "Yes",
+    "note": "The game's Yes. Max 10"
+  },
+  "setup.done": {
+    "text": "All set!",
+    "note": "First-time setup, last page, big. Max 20"
+  },
+  "setup.font": {
+    "text": "Choose your font",
+    "note": "First-time setup, the question on top. Max 44"
+  },
+  "setup.font.nunito": {
+    "text": "Sharp at every size.",
+    "note": "First-time setup, under the question: the font Nunito. Max 70"
+  },
+  "setup.font.original": {
+    "text": "The game’s own font. It looks softer when it’s big.",
+    "note": "First-time setup, under the question: the game's font. Max 70"
+  },
+  "setup.font.sample": {
+    "text": "Alola! Nice to meet you!",
+    "note": "First-time setup, example text in a text box. Max 32"
+  },
+  "setup.hello": {
+    "text": "Alola!",
+    "note": "First-time setup, greeting, big. Max 14"
+  },
+  "setup.intro": {
+    "text": "A few quick choices, then you can play.",
+    "note": "First-time setup, under the greeting. Max 60"
+  },
+  "setup.look": {
+    "text": "Choose your look",
+    "note": "First-time setup, the question on top. Max 44"
+  },
+  "setup.look.classic": {
+    "text": "Simple blue glass, no flowers.",
+    "note": "First-time setup, under the question: the look Classic. Max 70"
+  },
+  "setup.look.edge": {
+    "text": "Bold shapes and hibiscus flowers.",
+    "note": "First-time setup, under the question: the look Alola Edge. Max 70"
+  },
+  "setup.look.honeycomb": {
+    "text": "Soft shapes and white plumeria flowers.",
+    "note": "First-time setup, under the question: the look Honeycomb. Max 70"
+  },
+  "setup.play": {
+    "text": "Play",
+    "note": "First-time setup, last page: to the title. Max 12"
+  },
+  "setup.shape": {
+    "text": "How should the picture fit?",
+    "note": "First-time setup, the question on top. Max 44"
+  },
+  "setup.shape.16_9": {
+    "text": "The whole picture, with bars at the sides.",
+    "note": "First-time setup, under the question: the shape 16:9. Max 70"
+  },
+  "setup.shape.fill": {
+    "text": "Fills your whole screen and shows more at the sides.",
+    "note": "First-time setup, under the question: the shape Fill. Max 70"
+  },
+  "setup.size": {
+    "text": "How big should battle menus be?",
+    "note": "First-time setup, the question on top. Max 44"
+  },
+  "setup.size.extra_small": {
+    "text": "Small, close to the corners.",
+    "note": "First-time setup, under the question: Battle Size Extra Small. Max 70"
+  },
+  "setup.size.medium": {
+    "text": "Big and easy to read.",
+    "note": "First-time setup, under the question: Battle Size Medium. Max 70"
+  },
+  "setup.size.minimal": {
+    "text": "Only thin HP bars.",
+    "note": "First-time setup, under the question: Battle Size Minimal. Max 70"
+  },
+  "setup.size.small": {
+    "text": "A little smaller, so you see more of the battle.",
+    "note": "First-time setup, under the question: Battle Size Small. Max 70"
+  },
+  "setup.skip": {
+    "text": "Skip",
+    "note": "First-time setup, top right beside the Start button: leaves the setup. Max 14"
+  },
+  "setup.stars": {
+    "text": "Stars menu",
+    "note": "First-time setup, last page: the menu behind Select. Max 20"
+  },
+  "setup.stars.sub": {
+    "text": "Quick, while you play.",
+    "note": "First-time setup, last page, under Stars menu. Max 60"
+  },
+  "setup.where": {
+    "text": "You can change everything later:",
+    "note": "First-time setup, last page: over the two menus. Max 50"
+  },
+  "setup.xmenu.sub": {
+    "text": "All of these settings, and many more.",
+    "note": "First-time setup, last page, under X menu > Options. Max 60"
+  },
+  "shop.in_bag": {
+    "text": "IN BAG",
+    "note": "Shop, over the list: how many of this item the Bag has, capitals. Max 13"
+  },
+  "skip.choice": {
+    "text": "Your choice",
+    "note": "Cut-scene skip hint when a choice came up (the skip lets go so the player answers). Max 16"
+  },
+  "skip.done": {
+    "text": "Skipped",
+    "note": "Cut-scene skip hint after a skipped scene ended. Max 14"
+  },
+  "skip.hold": {
+    "text": "Hold to skip",
+    "note": "Cut-scene skip hint beside the Y button: hold it to skip. Max 16"
+  },
+  "skip.label": {
+    "text": "CUTSCENE",
+    "note": "Cut-scene skip hint, small capitals above the main line. Max 12"
+  },
+  "skip.line": {
+    "text": "line",
+    "note": "Counter over a skipped cut-scene: 1 line answered. Max 10"
+  },
+  "skip.lines": {
+    "text": "lines",
+    "note": "Counter over a skipped cut-scene: lines answered. Max 10"
+  },
+  "skip.paused": {
+    "text": "SKIP PAUSED",
+    "note": "Cut-scene skip hint, small capitals above the main line when the skip let go at a choice. Max 14"
+  },
+  "skip.press": {
+    "text": "Press to skip",
+    "note": "Cut-scene skip hint beside the Y button: one press skips. Max 16"
+  },
+  "skip.running": {
+    "text": "Skipping",
+    "note": "Cut-scene skip hint while it skips. Max 16"
+  },
+  "skip.saved": {
+    "text": "%s s saved",
+    "note": "Cut-scene skip hint after a skipped scene: the time it saved (%s is the number of seconds). Max 12"
+  },
+  "skip.scene": {
+    "text": "scene",
+    "note": "Counter over a skipped cut-scene: 1 scene. Max 10"
+  },
+  "skip.scenes": {
+    "text": "scenes",
+    "note": "Counter over a skipped cut-scene: scenes it went through. Max 10"
+  },
+  "skip.stop_long": {
+    "text": "Stop skipping",
+    "note": "Chip over a skipped cut-scene, beside the B button: B stops the skip. Max 16"
+  },
+  "skip.stopped": {
+    "text": "Skip stopped",
+    "note": "Cut-scene skip hint after B stopped a skip. Max 16"
+  },
+  "skip.sub": {
+    "text": "Story events, items and flags still happen in order.",
+    "note": "Over the cut-scene while it is skipped: what still happens. Max 60"
+  },
+  "skip.title": {
+    "text": "Skipping ahead",
+    "note": "Over the cut-scene while it is skipped: the title. Max 22"
   },
   "stars.auto_panel.name": {
     "text": "Auto panel: {value}",
@@ -514,6 +3538,18 @@
   "stars.bottom.panel": {
     "text": "small panel",
     "note": "Stars menu value: bottom screen as a small corner panel. Max 12"
+  },
+  "stars.fps60.light": {
+    "text": "On this device 30 is the safer choice; 60 also needs the app's CPU clock at 200%.",
+    "note": "Stars menu description, added on lighter phones. Max 100"
+  },
+  "stars.fps60.name": {
+    "text": "60 FPS field: {value}",
+    "note": "Stars menu entry; {value} is on/off. Max 30"
+  },
+  "stars.fps60.note": {
+    "text": "60 frames per second while walking in the overworld (battles and menus stay at 30). A following Pokémon adds work: if the overworld runs slow, set this off. Saved to usum-onescreen.ini.",
+    "note": "Stars menu description. Max 200"
   },
   "stars.instant_text.name": {
     "text": "Instant text: {value}",
@@ -612,7 +3648,7 @@
     "note": "Stars menu entry; {value} is like 1/4096. Max 30"
   },
   "stars.shiny.note": {
-    "text": "Shiny odds per roll: 1/8192, 1/4096 (the game's), 1/2048, 1/1365 (the Shiny Charm's), 1/1024, 1/512. The Shiny Charm and SOS chains still add their rolls.",
+    "text": "Shiny odds per roll: 1/8192, 1/4096 (the game's), 1/2048, 1/1365 (the Shiny Charm's), 1/1024, 1/512, 1/100 (easy). The Shiny Charm and SOS chains still add their rolls.",
     "note": "Stars menu description. Max 200"
   },
   "stars.ultra_space.mixed": {
@@ -650,6 +3686,158 @@
   "stars.view_settings.note": {
     "text": "Show the settings in use, read from /usum-onescreen.ini at boot.",
     "note": "Stars menu description. Max 200"
+  },
+  "stars.wild_extras.name": {
+    "text": "Extra wild Pokemon: {value}",
+    "note": "Stars menu entry; {value} is on/off. Max 34"
+  },
+  "stars.wild_extras.note": {
+    "text": "On: Pokemon Ultra Sun has no wild slot for turn up now and then (one land and one water Pokemon per area), and every region's starters, rarely.",
+    "note": "Stars menu description. Max 200"
+  },
+  "summary.at_level": {
+    "text": "at Lv. {level}",
+    "note": "Summary, after the place where the Pokémon was met; {level} a number. Max 14"
+  },
+  "summary.choose_move": {
+    "text": "Move",
+    "note": "Button hint beside the left/right arrows on the Moves page: previous or next move. Max 10"
+  },
+  "summary.elsewhere": {
+    "text": "Elsewhere",
+    "note": "Summary, Met row: not a place in this game (another game, an event). Max 20"
+  },
+  "summary.ev_total": {
+    "text": "EV total: {n} / 510",
+    "note": "Summary, under the table; {n} a number. Max 30"
+  },
+  "summary.evs": {
+    "text": "EVs",
+    "note": "Summary, Stats page: row with the total of all effort values. Max 8"
+  },
+  "summary.exp": {
+    "text": "Exp. Points",
+    "note": "Summary, Info page: row label. Max 14"
+  },
+  "summary.hatch": {
+    "text": "Hatch",
+    "note": "Summary of an Egg: label of the line that says how close it is. Max 12"
+  },
+  "summary.hatched": {
+    "text": "from an Egg",
+    "note": "Summary, Met row, after the place: it hatched there. Max 16"
+  },
+  "summary.item": {
+    "text": "Item",
+    "note": "Summary row: the held item. Max 10"
+  },
+  "summary.judge_iv": {
+    "text": "Judge / IV",
+    "note": "Summary table heading over the ratings; IV is the stat's hidden value. Max 18"
+  },
+  "summary.markings": {
+    "text": "Markings",
+    "note": "Summary, Info page: the row with the six marks you can set. Max 14"
+  },
+  "summary.none": {
+    "text": "None",
+    "note": "Summary, held item: nothing. Max 14"
+  },
+  "summary.other_mon": {
+    "text": "Pokémon",
+    "note": "Button hint beside the up/down arrows: previous or next Pokémon. Max 10"
+  },
+  "summary.page.info": {
+    "text": "Info",
+    "note": "Summary page tab (L/R). Max 12"
+  },
+  "summary.page.moves": {
+    "text": "Moves",
+    "note": "Summary page tab (L/R). Max 12"
+  },
+  "summary.page.stats": {
+    "text": "Stats",
+    "note": "Summary page tab (L/R). Max 12"
+  },
+  "summary.reorder": {
+    "text": "Reorder",
+    "note": "Button hint beside A on the Moves page: change the order of the moves. Max 14"
+  },
+  "summary.stat": {
+    "text": "Stat",
+    "note": "Summary, Stats page: column of the stats' names. Max 8"
+  },
+  "summary.trainer": {
+    "text": "Original Trainer",
+    "note": "Summary, Info page: row label. Max 18"
+  },
+  "summary.value": {
+    "text": "Value",
+    "note": "Summary, Stats page: column of the stats' numbers. Max 8"
+  },
+  "team.holding": {
+    "text": "Holding {item}",
+    "note": "Choosing who takes part (Battle Tree): tile menu, held item line. Max 30"
+  },
+  "team.pick": {
+    "text": "CHOOSE WHO TAKES PART · IN ORDER",
+    "note": "Choosing who takes part (Battle Tree): label over the plates, capitals. Max 40"
+  },
+  "team.rules": {
+    "text": "THE RULES",
+    "note": "Choosing who takes part (Battle Tree): label on the rules card, capitals. Max 20"
+  },
+  "team.tsel.empty": {
+    "text": "This team is empty.",
+    "note": "Team select: card text for a team with no Pokémon, up to 2 lines"
+  },
+  "team.tsel.none": {
+    "text": "No team",
+    "note": "Team select: the card's title for an unset team. Max 20"
+  },
+  "team.tsel.qr": {
+    "text": "Scan a QR Code",
+    "note": "Team select: the card for a rental team from a QR Code (the game's own words). Max 20"
+  },
+  "team.tsel.qrbody": {
+    "text": "Use a Rental Team: press A to scan its QR Code.",
+    "note": "Team select: card text on the QR Code card, up to 2 lines"
+  },
+  "team.tsel.register": {
+    "text": "Register a team in the PC's Battle Box.",
+    "note": "Team select: card text for an unset team, up to 2 lines"
+  },
+  "team.tsel.title": {
+    "text": "Please select a Battle Team.",
+    "note": "Team select: the line under the title (the game's own text replaces it when read)."
+  },
+  "tree.choose_format": {
+    "text": "Choose a format",
+    "note": "Battle Tree, over the list of formats. Max 24"
+  },
+  "tree.choose_rank": {
+    "text": "Choose a rank",
+    "note": "Battle Royal, over the list of ranks. Max 24"
+  },
+  "video.empty": {
+    "text": "There is no Battle Video.",
+    "note": "Battle Video screen: nothing recorded yet. Max 34"
+  },
+  "video.intro": {
+    "text": "Open the Vs. Recorder!",
+    "note": "Battle Video screen: the message at the top before the Vs. Recorder opens. Max 34"
+  },
+  "video.open": {
+    "text": "Open the Vs. Recorder",
+    "note": "Battle Video screen: the option that opens the game's Vs. Recorder. Max 26"
+  },
+  "video.opening": {
+    "text": "Opening...",
+    "note": "Battle Video screen: shown on the option while the Vs. Recorder opens. Max 16"
+  },
+  "video.window": {
+    "text": "Use the small window (L+R) for this page.",
+    "note": "Battle Video screen: a page this screen doesn't show. The small window is the game's bottom screen. Max 50"
   },
   "xmenu.dock.battle_video": {
     "text": "Battle Video",
@@ -744,7 +3932,7 @@
     "note": "X menu button, two lines split by \\n. Game's own word. Max 10 per line"
   },
   "xmenu.not_here": {
-    "text": "Not available here: use the bottom screen (panel)",
+    "text": "Not available here: use the bottom screen (L+R)",
     "note": "X menu footer for an entry our menu can't open here. Max 52"
   },
   "xmenu.opening": {

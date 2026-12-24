@@ -193,6 +193,61 @@ a pocket change, and a 10-frame press moved two rows (key repeat); the
 action layer's 6-frame press moved exactly one row in every try. The driver
 doesn't count on either: it looks after each press.
 
+## Pocket changes (Stars Deluxe)
+
+After a tab tap the game's tab byte (param `+0x54`) is the new pocket at once,
+but its list (frame `+0x24` / `+0x28`) stays empty for about 0.4 s while it
+builds the new one (trailer recordings). The HD Bag used to show that: an empty
+list, and in Alola Edge / Honeycomb the old list slid out first, so it stood
+empty all that time. It also lost the pocket's own cursor: `FollowGame` took the
+new pocket as soon as the list read settled, from the empty list.
+
+`BagTurn` (`Screens/BagList.hpp`) covers a pocket change from the press until
+the game's list for the new pocket is in: the game on that tab, in its list,
+the window settled, the list the same for 3 frames, and its items in that
+pocket's MyItem slots (`BagGame::listPocket`, from the slot pointers and
+Party.cpp's pocket table, `BagListPocket`); the Free Space has no slots of its
+own, so there any list other than the one we came from. An empty list could
+still be building: it counts after 0.75 s on the tab (`EmptyFrames`). The tab
+highlight moves at the press. Meanwhile the HD Bag shows:
+
+- **The new pocket's rows from MyItem** (`BagPocketRows`, `Screens/BagRead.hpp`):
+  the pocket's slots in array order, without empty and count-0 slots (as
+  `RE3-party-bag.md` and the battle Bag's balls were seen), with the cursor where
+  the game had it in that pocket this opening. On its first visit too (frame by
+  frame on the device every pocket listed exactly so the first time). Each list
+  that comes in is checked against them (`bag: pocket P lists as in MyItem`); one
+  that comes out otherwise replaces them at once and slides in (`bag: pocket P
+  lists otherwise than MyItem ... corrected to the game's`), and that pocket is
+  not shown early again in the run. Never for the Free Space or a pocket with any
+  slot in it (whether the game still lists those in their own pocket wasn't seen).
+- **Otherwise** the pocket's name and icon change at the press and the old rows
+  leave with their item card (Alola Edge / Honeycomb: out to the side in 0.16 s;
+  the Current look: not drawn, its page cross-fades on the host; Reduced / Off: at
+  once), so nothing of the old pocket is read under the new name. The new list
+  slides in once the game has it.
+
+What the rows show (amounts or not, the icons' colour, the card's "In the Bag" or
+pocket line, the empty pocket's words) goes by the pocket they are of
+(`BagView::tab`, `BagShowPocket`), not by the game's tab byte: that turns some
+time after the press, and on the device the new rows showed for 0.5 s with the
+old pocket's kind ("Oran Berry / TMs", no amounts; "x1" on Key Items).
+
+Until then the cursor and taps wait, and `FollowGame` takes the new pocket's
+cursor from the game once the list is in.
+
+A second Left / Right (L / R) meanwhile was lost: `HandleInput` dropped every
+key while the driver's Tab goal ran (0.625 s after the first press was still
+too early), and a tab tap while the game's list is still building is the kind
+the driver can mistake for "no such pocket". Now one such press is held
+(`BagTurn::Hold`, also while the tab tap's action has the keys) and sent once
+the turn is over, the driver idle and the game in its list: the state in which
+a fresh press is taken anyway. At most one; another is not added; a press older
+than 1 s (`HoldFrames`) is dropped. Taps on the pocket icons are not held. Log:
+`bag: right held until the pocket is in`, `bag: held right sent`. Log: `bag: pocket -> P (N rows from
+MyItem)`, `bag: pocket P listed, N items`, `bag: pocket change given up, showing
+the game's list` (the game never got there: the driver failed or 2.5 s).
+
 ## Commands and log
 
 `bagui on|off` (default on), `bagui status` (also the icons loaded, the
@@ -254,7 +309,17 @@ Bag's first frame.
   handing over to another screen and coming back, Move to Free Space,
   Cancel, Close, a game that ignores taps, a wrong starting screen, the Bag
   closing, settling); drawing every mode over the whole screen, with and
-  without the game's icons.
+  without the game's icons. Pocket changes: the next pocket's rows from a made-up
+  MyItem (empty and count-0 slots, a slot in the Free Space, no copy), which
+  pocket a list lies in, and `BagTurn` against the fake Bag with the game's
+  0.4 s empty list (in its list mode and as Busy), predicted or not, to an
+  empty pocket, and a tap the game never takes; a second press during the load
+  sent once after it (and a third not), one dropped after 1 s; what each frame
+  shows (`BagShowPocket`) is of one pocket; `bag_styled_test`: the old rows and
+  card leave within 0.16 s while turning (at once in Reduced / Off);
+  `items_double_tap_test TURN`: Bag.cpp's own pocket change (SwitchTab,
+  CheckRows, HandleInput, FollowFinger) against a made-up MyItem and a game that
+  turns its tab early or late, drawn in all three looks every frame.
 - `scenarios/native-bag.txt`: Pichu is hurt in a wild battle (switched in for
   a free hit, then Run; battles repeat until `party` shows Pichu at 7-26 HP,
   `repeat N until-log` in `tools/scenario.py`); X menu -> Bag with auto on and

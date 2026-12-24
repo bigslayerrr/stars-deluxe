@@ -22,14 +22,18 @@ namespace OneScreen
     static const u32 ParamCore = 0x04, ParamCalc = 0x08;
 
     // App::Box::BoxLowBgDraw, one of the objects in the scene manager's
-    // first eight words while the Box screen is up.
-    static const u32 ManagerSlots   = 8;
+    // first words while the Box screen is up: within the first eight in the PC, at slot 10 in a
+    // link trade's box (gate 18 Dec: the Plaza's objects come first).
+    static const u32 ManagerSlots   = 16;
     static const u32 DrawListener   = 0x8C;     // current input listener (its vtable gives the mode)
     static const u32 DrawParam      = 0xC0;     // -> the Box app's parameter block
     static const u32 DrawWorkRef    = 0xC4;     // -> {work*, ...}
     static const u32 DrawCursor     = 0xDC;     // u32 cursor index
     // Parameter block: +0 Savedata::BOX*, +4 Savedata::BoxPokemon*, +0x60 tray.
     static const u32 ParamLayout = 0x00, ParamPokemon = 0x04, ParamTray = 0x60;
+    // A link trade's offers: four PokemonParam* from +0x3C (the received offer at +0x40 and
+    // +0x44 on the Mac, gate 18 Dec heap dump; work +8 / +0xC held zeroed placeholders).
+    static const u32 ParamOffers = 0x3C;
     // Work: +0 the parameter block, +0x1C 6 PokemonParam* (the screen's party).
     static const u32 WorkParam = 0x00, WorkParty = 0x1C;
 
@@ -134,7 +138,9 @@ namespace OneScreen
         if (!storage.valid || Read32(param + ParamLayout) != storage.layout
             || Read32(param + ParamPokemon) != storage.pokemon)
             return view;
-        const u32 tray = Read32(param + ParamTray);
+        // One byte: a link trade's box keeps other flags in the word's upper bytes (0x0C00001F
+        // for box 32, gate 18 Dec), where the PC's are zero.
+        const u32 tray = Read8(param + ParamTray);
         if (tray >= BoxCount)
             return view;
 
@@ -174,6 +180,13 @@ namespace OneScreen
                     view.partyValid = false;
                 view.party[i] = p;
             }
+            // A link trade's offers (PokemonParams; which is whose is told by name and PID: the
+            // reader compares them with the names on screen and its own offer).
+            for (u32 i = 0; i < BoxView::OfferSlots; i++)
+            {
+                const u32 p = Read32(param + ParamOffers + i * 4);
+                view.offer[i] = Readable(p, 0x10) && Read32(p) == VtPokemonParam ? p : 0;
+            }
         }
         return view;
     }
@@ -185,6 +198,12 @@ namespace OneScreen
             for (u32 i = 0; i < BoxNameUnits; i++)
                 units[i] = Read16(storage.layout + BoxLayoutNames + tray * BoxNameUnits * 2 + i * 2);
         return BoxNameText(units, tray);
+    }
+
+    u8 BoxWallpaper(const BoxStorage &storage, u32 tray)
+    {
+        if (storage.valid && tray < BoxCount && BoxNameIsExtra(BoxName(storage, tray))) return BoxExtraWall;
+        return storage.valid && tray < BoxCount ? BoxWallpaperOf(Read8(storage.layout + BoxLayoutWallpapers + tray)) : BoxNoWallpaper;
     }
 
     Pk7 ReadBoxMon(const BoxStorage &storage, u32 tray, u32 slot)

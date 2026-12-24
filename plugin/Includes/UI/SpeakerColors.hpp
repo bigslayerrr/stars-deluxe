@@ -1,4 +1,4 @@
-// Generated from .local/design/alola-palette.json (the modern Alola palette research, 4 Dec):
+// Generated from the modern Alola palette (4 Dec):
 // each speaker's name tag, a light tone of their colour with dark text in the same hue
 // (contrast >= 7:1, and >= 6.6:1 against the message box navy).
 #pragma once

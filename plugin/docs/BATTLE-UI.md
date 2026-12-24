@@ -60,7 +60,7 @@ Log lines: `battle-ui: page command, cursor 0 of 4 (Fight)`, `battle-ui: page mo
 
 - **Targets**: SOS/Royal taps and mappings are now backed by the 2026-11-07 research (see below). True trainer doubles remain unverified.
 - **Trainer/Royal rules**: the setup path and Run-refusal classifier were traced statically in this change; live validation is still required. No message-ID polling is used.
-- Not used natively: Rotom Powers and Battle Items were opened but not used (Use is the same tap; whether they ask for a Pokémon was not seen), Status Restore items (same flow as HP/PP), PP items (Ether asks for a move: not handled), the Pokémon page's *Restore* and *Summary*, the Y quick ball.
+- Not used natively: Rotom Powers and Battle Items were opened but not used (Use is the same tap; whether they ask for a Pokémon was not seen), Status Restore items (same flow as HP/PP), PP items (Ether, Max Ether and Leppa Berry ask for a move: refused with a note before anything is tapped, `AsksForMove`), the Pokémon page's *Restore* and *Summary*, the Y quick ball.
 - Illusion (RE1): the menu would name Zorua, not its disguise.
 - Z-moves and Mega Evolution: not present in the test save.
 

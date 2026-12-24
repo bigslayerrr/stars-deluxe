@@ -1,5 +1,6 @@
 #include "Screens/NativeScreen.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <list>
 
@@ -119,15 +120,19 @@ namespace OneScreen
     {
         using namespace UI::Theme;
         const s32 y = area.Bottom() - PromptHeight - 2;
+        PromptLabels all;       // both sides share the row
+        for (const ScreenPrompt &p : left) all.push_back({ p.button, p.label });
+        for (const ScreenPrompt &p : right) all.push_back({ p.button, p.label });
+        const std::vector<s32> widths = PromptWidths(all, area.w - 8 - ScreenStyle::PromptGap * std::max<s32>((s32)all.size() - 1, 0));
         s32 x = area.x + 4;
-        for (const ScreenPrompt &p : left)
-            x += DrawButtonPrompt(canvas, x, y, p.button, p.label) + ScreenStyle::PromptGap;
+        for (size_t i = 0; i < left.size(); i++)
+            x += DrawButtonPrompt(canvas, x, y, all[i].first, all[i].second, TextSize::Body, widths[i]) + ScreenStyle::PromptGap;
         s32 width = 0;
-        for (const ScreenPrompt &p : right)
-            width += PromptWidth(p.button, p.label) + ScreenStyle::PromptGap;
+        for (size_t i = left.size(); i < all.size(); i++)
+            width += widths[i] + ScreenStyle::PromptGap;
         x = area.Right() - 4 - width + ScreenStyle::PromptGap;
-        for (const ScreenPrompt &p : right)
-            x += DrawButtonPrompt(canvas, x, y, p.button, p.label) + ScreenStyle::PromptGap;
+        for (size_t i = left.size(); i < all.size(); i++)
+            x += DrawButtonPrompt(canvas, x, y, all[i].first, all[i].second, TextSize::Body, widths[i]) + ScreenStyle::PromptGap;
         return UI::Rect{ area.x, area.y, area.w, y - 2 - area.y };
     }
 }

@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstring>
 #include <unordered_map>
+#include <vector>
 
 namespace OneScreen
 {
@@ -51,6 +52,14 @@ namespace Lang
     }
 
     std::string Status(void) { return s_status; }
+
+    std::string GameCode(void)
+    {
+        u8 lang = 0xFF;
+        if (!Process::Read8(LanguageByte, lang) || lang > 9)
+            return std::string();
+        return GameCodes[lang];
+    }
 
     // --- A small JSON reader: { "key": { "text": "...", "note": "..." }, ... } -----------------
     // (also "key": "text"). Enough for the table's own shape; anything else ends the read.
@@ -165,7 +174,7 @@ namespace Lang
     {
         if (code.empty() || code == "en")
         {
-            s_table.store(nullptr, std::memory_order_release);   // the built-in English (the old table leaks, on purpose)
+            s_table.store(nullptr, std::memory_order_release);   // the built-in English (the old table is kept, see below)
             s_status = "lang: English (built in)";
             return;
         }
@@ -197,6 +206,18 @@ namespace Lang
             s_status = "lang: " + path + " unreadable (" + error + "), English";
             return;
         }
+        // The table stays for good (Get's pointers stay valid), but once per language: switching back
+        // to one takes the table it already has, unless its file changed since.
+        static std::vector<const Table *> kept;
+        for (const Table *old : kept)
+            if (old->code == table->code && old->text == table->text)
+            {
+                delete table;
+                s_table.store(old, std::memory_order_release);
+                s_status = "lang: " + code + ", " + std::to_string(old->text.size()) + " texts from " + path;
+                return;
+            }
+        kept.push_back(table);
         s_table.store(table, std::memory_order_release);
         s_status = "lang: " + code + ", " + std::to_string(table->text.size()) + " texts from " + path;
     }

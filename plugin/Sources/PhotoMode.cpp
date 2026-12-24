@@ -10,6 +10,7 @@ namespace OneScreen
         if (s.action) return "a plugin action is running";
         if (s.pcPending) return "a PC request is pending or open";
         if (s.alreadyPaused) return "another owner has paused the game";
+        if (s.link) return "not during online play";
         if (!s.supportedScene) return "only available in the field or battle";
         if (s.fieldBusy) return "the field is busy (menu, save, event or transition)";
         if (s.gpuTest) return "turn gpuquad test off first";
@@ -49,6 +50,8 @@ namespace OneScreen
 #include "PcAnywhere.hpp"
 #include "PcAnywhereRules.hpp"
 #include "QuickSave.hpp"
+#include "LinkGuard.hpp"
+#include "Screens/FestivalPlaza.hpp"
 #include "Settings.hpp"
 #include "UI/GpuQuad.hpp"
 
@@ -83,6 +86,14 @@ namespace OneScreen
         return std::string("photo: ") + (s_active.load() ? "on" : s_requested ? "pending" : "off");
     }
 
+    static std::string s_log;
+    std::string PhotoModeTakeLog(void)
+    {
+        std::string line;
+        line.swap(s_log);
+        return line;
+    }
+
     static PhotoSafety Safety(uint32_t manager)
     {
         const auto w = ReadPcWorld(manager);
@@ -93,6 +104,9 @@ namespace OneScreen
         s.supportedScene = w.scene == "FieldRo" || w.scene == "Battle";
         s.fieldBusy = w.scene == "FieldRo" && (w.fieldState != 0 || w.eventRunning || w.festivalPlaza);
         s.alreadyPaused = Process::IsPaused();
+        // As LinkLive in main.cpp: the Festival Plaza watch.
+        // With online play built in, the Plaza's session instead.
+        s.link = !LinkGuard::AllowPause(OnlineSessionActive());
         s.gpuTest = UI::GpuQuadCommand("status").find(", test on,") != std::string::npos;
         return s;
     }
@@ -112,7 +126,8 @@ namespace OneScreen
         if (*why)
         {
             s_requested = false;
-            ShowNotice(Lang::Fill(TR("notice.photo_refused", "Photo mode: refused - {reason}", "Notice when photo mode can't start; {reason} is in English. Keep it short"), { { "reason", why } }), NoticeKind::Problem);
+            s_log = std::string("photo: refused (") + why + ")";
+            ShowNotice(TR("notice.photo_not_now", "Photo mode can't start right now", "Notice when photo mode can't start. Max 44"), NoticeKind::Problem);
             return true;
         }
 
@@ -147,7 +162,8 @@ namespace OneScreen
             InputCaptureBegin(capture, (capture & CaptureStickBits) != 0, (capture & CaptureTouchBit) != 0);
             OSD::LightweightMode = lightweight;
             Process::Play();
-            ShowNotice(TR("notice.photo_unavailable", "Photo mode: refused - frame/input unavailable or state changed", "Notice when photo mode can't start. Max 64"), NoticeKind::Problem);
+            s_log = std::string("photo: refused (") + (!primed ? "the buttons were not read" : acquired != 0 ? "no picture from the game" : PhotoRefusal(pausedSafety)) + ")";
+            ShowNotice(TR("notice.photo_not_now", "Photo mode can't start right now", "Notice when photo mode can't start. Max 44"), NoticeKind::Problem);
             return true;
         }
 

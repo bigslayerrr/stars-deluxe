@@ -11,6 +11,7 @@
 #include "Screens/BattleVideo.hpp"
 #include "Screens/Options.hpp"
 #include "Screens/TrainerPassport.hpp"
+#include "Lang.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -292,6 +293,36 @@ static void TestPassportFormat(void)
     CHECK(FormatPlayTime(999, 59) == "999:59");
 }
 
+// One way of grouping numbers for every screen (Lang::Thousands): the passport, the X menu, the Summary, and the
+// shop's and the Bag's amounts, which the game writes its own way (the French one with spaces, kept, 24 Dec).
+static void TestGrouping(void)
+{
+    const std::string nb = "\xC2\xA0";       // U+00A0: Nunito has no narrow U+202F
+    const struct { const char *code; std::string max, thousand; } langs[] = {
+        { "en", "9,999,999", "1,000" }, { "de", "9.999.999", "1.000" }, { "es", "9.999.999", "1.000" },
+        { "it", "9.999.999", "1.000" }, { "pt-BR", "9.999.999", "1.000" }, { "fr", "9" + nb + "999" + nb + "999", "1" + nb + "000" } };
+    for (const auto &l : langs)
+    {
+        CHECK(Lang::GroupDigits("9999999", l.code) == l.max);
+        CHECK(Lang::GroupDigits("1000", l.code) == l.thousand);
+        CHECK(Lang::GroupDigits("999", l.code) == "999");
+        CHECK(Lang::GroupDigits("0", l.code) == "0");
+        CHECK(Lang::GroupDigits("", l.code).empty());
+        // The game's own forms, in any language: signs gone, the digits grouped for the player.
+        for (const char *game : { "$9,999,999", "9.999.999", "9 999 999", "9\xEE\x81\xBF" "999\xEE\x81\xBF" "999",
+                                  "9\xE2\x80\xAF" "999\xE2\x80\xAF" "999", "9\xC2\xA0" "999\xC2\xA0" "999 $" })
+            CHECK(Lang::Regroup(game, l.code) == l.max);
+        CHECK(Lang::Regroup("\xC3\x97" "12", l.code) == "12");
+        CHECK(Lang::Regroup("?", l.code).empty());
+    }
+    CHECK(Lang::GroupDigits("27068", "fr") == "27" + nb + "068");
+    CHECK(Lang::GroupDigits("68116", "de") == "68.116");
+    CHECK(Lang::GroupDigits("1250000", "ja") == "1,250,000");      // any other language: as English
+    // The language in use (the host's: English); the passport keeps the game's "$" in front.
+    CHECK(Lang::Thousands(9999999) == "9,999,999" && Lang::Regroup("9 999 999") == "9,999,999");
+    CHECK(FormatMoney(9999999) == "$" + Lang::Thousands(9999999));
+}
+
 static void TestPassportScreen(void)
 {
     CHECK(PassportSamplePoints().size() <= MaxScreenSamples);
@@ -497,6 +528,7 @@ int main(int argc, char **argv)
     TestOptionsDecode();
     TestOptionsScreen();
     TestPassportFormat();
+    TestGrouping();
     TestPassportScreen();
     TestVideo();
     TestPressAction();

@@ -7,7 +7,7 @@ using namespace CTRPluginFramework;
 
 namespace
 {
-    // Ultra Sun v1.2 (see docs/research/shiny-notes.md for how these were found).
+    // Ultra Sun v1.2.
     typedef u32 (*RandFn)(void);
     typedef u32 (*RareFn)(u32 id, u32 pid);        // pml IsRare: 1 if shiny
     typedef u32 (*PidFn)(u32 id, u32 pid);         // MakeRare / MakeNotRare: the PID made (not) shiny
@@ -164,10 +164,13 @@ namespace OneScreen
 
     void ShinyOddsSet(unsigned odds)
     {
-        s_odds = odds < 256 ? 256 : odds > 16384 ? 16384 : odds;
+        s_odds = odds < 100 ? 100 : odds > 16384 ? 16384 : odds;
     }
 
     void ShinyOddsForce(bool on) { s_force = on; }
+    unsigned ShinyOddsNow(void) { return s_odds; }
+    bool ShinyOddsCharm(void) { return s_charm; }
+    unsigned long ShinyOddsPlainPid(unsigned long id, unsigned long pid) { return MakeNotRare((u32)id, (u32)pid); }
     void ShinyOddsSetCharm(bool has) { s_charm = has; }
 
     std::string ShinyOddsStatus(void)

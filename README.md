@@ -15,9 +15,29 @@ the title. Thank you, HXW: without you there would be no Windows version.
 - [docs/PROTOTYPE.md](docs/PROTOTYPE.md): what has actually been run and what it showed.
 - `tools/`: scripts that start the game and drive it without touching the screen.
 
-**No game files are in this repository.** You need your own decrypted dump of Pokémon
-Ultra Sun (USA) and its v1.2 update in `game-files/`, which is ignored by git. Game
-binaries, extracted assets and keys must never be committed.
+**No game files are included.** You need your own decrypted Pokémon Ultra Sun (USA) and its
+v1.2 update: see "What you need" in [docs/PLAYING.md](docs/PLAYING.md). Never share game files
+or keys.
+
+## First start
+
+- **Download** from the release page: the `.apk` for Android, `-macos-arm64.zip` for a Mac,
+  `-windows.zip` for Windows. You don't need the loose `.3gx`: the apps install the plugin.
+- **Android:** if Google Play Protect warns about an unknown app, tap More details > Install
+  anyway.
+- **Mac:** double-click the app once and close the warning (not Move to Trash). Then System
+  Settings > Privacy & Security > Open Anyway (it only shows up after that first try).
+- **Windows:** SmartScreen: More info > Run anyway. If Smart App Control blocks it, there is no
+  Run anyway: see PLAYING.md.
+- **Install the v1.2 update** in the app; it tells you in a window if the file is encrypted
+  (decrypt it first) or not valid.
+- **Keyboard** (Mac, Windows): A/B/X/Y = A/S/Z/X, L/R = Q/W, ZL/ZR = 1/2, START = M,
+  SELECT = N, D-pad = T/F/G/H (up/left/down/right), Circle Pad = arrow keys, C-stick = I/J/K/L.
+  F9 shows the game's bottom screen (fn + F9 on a MacBook).
+- **Cutscene Skip:** hold Y (on a keyboard: X) in a cut-scene. It stops at every choice; B
+  stops it.
+
+Everything else (controls, settings, your save) is in [docs/PLAYING.md](docs/PLAYING.md).
 
 Found a bug? Use this repository's Issues (the bug report form), not Azahar's or the
 upstream plugin's trackers: they don't support this modified build.
@@ -35,6 +55,8 @@ by Duet.
 Code contributions: goldn (battle fixes, the Z-Move text and the panel flash),
 Dowflamingow (the desktop text fallback), and HXW (the Windows port).
 
+goldn: the iPhone / iPad app, a community build.
+
 ## Licence
 
 The plugin and the tools are under the GNU GPL v3 (`LICENSE`; the plugin builds on USUM One
@@ -47,10 +69,13 @@ Licence.
 
 No telemetry, no analytics, no update checks: the apps make no network connections on
 their own (Azahar's update check is compiled out of the macOS app and switched off in the
-Android app). The Android app still lists Azahar's `INTERNET` and network-state
-permissions, which only the emulated 3DS network would use if the game itself tried to go
-online (its online features aren't supported, and the multiplayer menu is hidden); during
-play the app holds no network socket at all.
+Android app). The one exception is Stars Deluxe Online: only while you are in one of its
+rooms (for Festival Plaza's Link Trade and Link Battle) does the app connect to our room
+server. The server sees your nickname, your internet address, the room's word and a hash
+of the emulated console's ID, and it passes the game's link data between the players. It
+keeps a log with nicknames, shortened internet addresses and times, to find faults and
+stop abuse; if a player is banned, it also keeps that console's hash or that internet
+address in its list of bans. Leave the room and the connection ends.
 
 ## Disclaimer
 

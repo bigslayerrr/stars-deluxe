@@ -121,6 +121,11 @@ namespace UI
         u32 Fill(const PokeIconArchive &archive, const u32 *wanted, u32 count, u32 budget, std::string &error);
         // Frees every icon.
         void Clear(void);
+        // A screen that shows more icons grows the cache while it shows. Shrinking
+        // frees the least recently wanted icons beyond `capacity` (the caller makes sure none of
+        // them can still be on screen).
+        void SetCapacity(u32 capacity);
+        u32 Capacity(void) const { return m_capacity; }
         u32 Size(void) const { return (u32)m_icons.size(); }
         size_t Bytes(void) const { return m_icons.size() * sizeof(PokeIcon); }
 

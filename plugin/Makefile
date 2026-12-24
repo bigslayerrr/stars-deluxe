@@ -33,9 +33,20 @@ CFLAGS    := $(ARCH) -Os -mword-relocations \
 
 CFLAGS    += $(INCLUDE) -D__3DS__
 
+# The redesigned Stars menu (Select) and Options as HD screens. 1 (the
+# default) needs the HD host: on a real 3DS Select keeps opening the
+# CTRPF menu. `make SD_SETTINGS_MENU=0` keeps the old menus.
+SD_SETTINGS_MENU ?= 1
+CFLAGS    += -DSD_SETTINGS_MENU=$(SD_SETTINGS_MENU)
+
+
 CXXFLAGS  := $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++17
 
 ASFLAGS   := $(ARCH)
+
+# Follower sized by its form's own height (Alolan Exeggutor, Zygarde 10%...). Off by default.
+SD_FOLLOW_FORMS ?= 0
+CXXFLAGS  += -DSD_FOLLOW_FORMS=$(SD_FOLLOW_FORMS)
 LDFLAGS   := -T $(TOPDIR)/3gx.ld $(ARCH) -Os -Wl,--gc-sections,--strip-discarded,--strip-debug
 
 LIBS      := -lctrpf -lctru

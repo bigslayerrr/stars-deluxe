@@ -4,6 +4,7 @@
 #include <string>
 
 #include "Scene.hpp"
+#include "Screens/Boxes.hpp"
 #include "Screens/NativeScreen.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
@@ -58,6 +59,30 @@ namespace OneScreen
     }
 
     bool PcMarkingShown(void) { return s_now.on; }
+    bool PcMarkingNow(u8 marks[6], int &cursor)
+    {
+        for (int i = 0; i < 6; i++) marks[i] = s_now.state[i];
+        cursor = s_now.cursor;
+        return s_now.on;
+    }
+
+    // Where the window's marks (0 to 5), Confirm (6) and Cancel (7) are.
+    static constexpr s32 CellW = 62, CellH = 26, CellGap = 6;
+    static UI::Rect PartAt(int i)
+    {
+        const s32 x0 = Area.x + (Area.w - 2 * CellW - CellGap) / 2, y0 = Area.y + 26;
+        if (i < 6) return UI::Rect{ x0 + (i % 2) * (CellW + CellGap), y0 + (i / 2) * (CellH + 4), CellW, CellH };
+        return UI::Rect{ x0, y0 + 3 * (CellH + 4) + 2 + (i - 6) * 24, 2 * CellW + CellGap, 20 };
+    }
+    int PcMarkingHitTest(int x, int y)
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            const UI::Rect r = PartAt(i);
+            if (x >= r.x && x < r.Right() && y >= r.y && y < r.Bottom()) return i;
+        }
+        return -1;
+    }
 
     // The six marks, in the game's order: circle, triangle, square, heart, star, diamond;
     // about 12 px across, centred on (cx, cy).
@@ -106,14 +131,13 @@ namespace OneScreen
         T::TextStyle head;
         head.size = T::TextSize::Small;
         head.color = UI::Rgb(0xA8, 0xB6, 0xCC);
-        T::DrawText(canvas, "MARKING", UI::Rect{ Area.x + 12, Area.y + 6, 120, 16 }, head);
+        const std::string title = T::Upper(TR("pc.marking", "Marking", "PC: title of the window with the six marks. Max 16"));
+        T::DrawText(canvas, title, UI::Rect{ Area.x + 12, Area.y + 6, 120, 16 }, T::Fitted(head, title, 120));
         static const UI::Color off = UI::Rgb(0x5E, 0x6C, 0x82), blue = UI::Rgb(0x3A, 0x8D, 0xFF),
                                red = UI::Rgb(0xFF, 0x4F, 0x8A);
-        const s32 cellW = 62, cellH = 26, gap = 6;
-        const s32 x0 = Area.x + (Area.w - 2 * cellW - gap) / 2, y0 = Area.y + 26;
         for (int i = 0; i < 6; i++)
         {
-            const UI::Rect r = { x0 + (i % 2) * (cellW + gap), y0 + (i / 2) * (cellH + 4), cellW, cellH };
+            const UI::Rect r = PartAt(i);
             canvas.Group((u16)(100 + i));     // the marks come in one after another
             canvas.FillRoundRect(r, 9, m.state[i] ? T::SurfaceRaised : UI::Rgb(0x12, 0x1C, 0x2E));
             canvas.StrokeRoundRect(r, 9, T::SurfaceEdge, 1);
@@ -127,12 +151,11 @@ namespace OneScreen
         canvas.Group(0);
         // Confirm and Cancel, as the game's two buttons under the marks: stacked, as the game
         // has them (Down from Confirm goes to Cancel).
-        const s32 by = y0 + 3 * (cellH + 4) + 2;
         const std::string labels[2] = { TR("prompt.confirm", "Confirm", "Button hint beside A: confirm. Max 10"),
                                         TR("prompt.cancel", "Cancel", "Button hint beside B: cancel. Max 10") };
         for (int i = 0; i < 2; i++)
         {
-            const UI::Rect r = { x0, by + i * 24, 2 * cellW + gap, 20 };
+            const UI::Rect r = PartAt(6 + i);
             const bool at = m.cursor == 6 + i;
             canvas.Group((u16)(106 + i));
             canvas.FillRoundRect(r, 11, at ? T::SunGold : T::SurfaceRaised);
@@ -153,7 +176,7 @@ namespace OneScreen
     {
         if (!screen.IsTop)
             return false;
-        if (!UI::Record::HostActive())
+        if (!UI::Record::HostActive() || BoxesStyledShown())
         {
             s_layer.Hide();
             return false;

@@ -450,8 +450,7 @@ desarrollador de Apple (unos 20 MB). En versiones anteriores de iOS, usa StikDeb
 
 **¿Puedo usar Mystery Gift (Regalo Misterioso)?**
 Por Internet no: Nintendo cerró los servidores en línea de 3DS en abril de 2024, así que Mystery Gift
-por Internet no puede conectarse y no hay nada que recibir. Stars Deluxe tampoco tiene juego en línea
-(combate e intercambio de Festival Plaza, Quick Link): mira
+por Internet no puede conectarse y no hay nada que recibir. Mira
 [Limitaciones conocidas](PLAYING.es.md#limitaciones-conocidas).
 
 **¿Podéis compartir Pokémon de eventos o regalos?**

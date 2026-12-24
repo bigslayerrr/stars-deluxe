@@ -123,17 +123,22 @@ namespace Theme
     bool UsingGameFont(void);
     s32  LineHeight(TextSize size);
     s32  MeasureText(const std::string &text, TextSize size);
+    // `style`, shrunk to its box when `text` is wider than `w` (another language's word is often longer).
+    TextStyle Fitted(TextStyle style, const std::string &text, s32 w);
     // Splits text into lines that fit `width` at `size`, at spaces; at most maxLines lines
     // (what does not fit is dropped; a single word wider than a line stays whole).
     std::vector<std::string> WrapText(const std::string &text, s32 width, TextSize size, int maxLines);
     // Draws text in box: aligned per style, centered vertically, cut to the
     // box width with "...". Returns the width drawn.
     s32  DrawText(Canvas &canvas, const std::string &text, const Rect &box, const TextStyle &style);
+    // The width the HD hosts give `text` fitted at `lineH` px (game font): this font's measure plus
+    // their 10 %. Large when the game font isn't loaded (the host's own font decides then).
+    s32  FitWidth(const std::string &text, s32 lineH, TextSize size);
 
     // --- Shapes ---
 
     // The dark message window.
-    // --- Stars Deluxe design system (docs/ROADMAP.md), used when the host draws in HD ---
+    // --- Stars Deluxe design system, used when the host draws in HD ---
     // One surface for every menu: deep ocean navy glass with a thin light edge, flat light
     // cards for rows, sun gold for the selection. The 3DS-era bevels, black outlines and
     // per-screen colours stay only on the plugin's own 400x240 drawing.
@@ -203,8 +208,9 @@ namespace Theme
     // A prompt chip: the button's icon, then the label. Returns its width;
     // PromptWidth measures without drawing.
     // `size` Small: the compact form, for a footer that is too narrow for Body.
+    // `maxW`: no wider than this, the label shrinks (PromptWidths).
     s32 DrawButtonPrompt(Canvas &canvas, s32 x, s32 y, Button button, const std::string &label,
-                         TextSize size = TextSize::Body);
+                         TextSize size = TextSize::Body, s32 maxW = 0);
     // Taps on button prompts (phones, Mac): while a sink is set, every prompt drawn adds its box and
     // button, so a screen can press that button when its prompt is tapped. One drawing thread at a
     // time sets it (around a screen's Draw); nullptr stops.
@@ -219,7 +225,14 @@ namespace Theme
     int HitRow(const std::vector<RowHit> &hits, s32 x, s32 y);     // -1 none
     // The prompt under (x, y), with a few pixels of slack; false if none.
     bool HitPrompt(const std::vector<PromptHit> &hits, s32 x, s32 y, Button &out);
+    // A modal is drawn over the screen: forget the taps of what's under it, so only
+    // the modal's own prompts answer a tap. Nothing without a sink.
+    void DropPromptHits(void);
     s32 PromptWidth(Button button, const std::string &label, TextSize size = TextSize::Body);
+    // The widths of prompts that share `room` (without their gaps): their own, or where the words of
+    // another language don't fit, every word shrunk alike. Draw with them (maxW) and hit-test with them.
+    using PromptLabels = std::vector<std::pair<Button, std::string>>;
+    std::vector<s32> PromptWidths(const PromptLabels &prompts, s32 room);
 
     // --- Gauges ---
 

@@ -659,6 +659,51 @@ static void TestNav()
     CHECK(BoxNavStickDir(110, -110) == BoxNavDown);    // an even diagonal goes vertical
 }
 
+// The same in Alola Edge and Hau'oli Honeycomb: the party is a column at the right.
+static void TestNavStyled()
+{
+    const auto to = [](u32 cursor, u32 dir, u32 column = 0, u32 back = 35) { const BoxNavMove m = BoxNavForStyled(cursor, dir, column, back); return m.remap ? (int)m.target : m.none ? -1 : m.turn ? 100 + m.turn : -2; };
+    // Inside the box: the game's own moves. Its sides lead to the party, row by row.
+    CHECK(to(7, BoxNavUp) == -2 && to(7, BoxNavLeft) == -2 && to(28, BoxNavRight) == -2);
+    for (int row = 0; row < 5; row++)
+    {
+        CHECK(to(row * 6, BoxNavLeft) == 30 + row && to(row * 6 + 5, BoxNavRight) == 30 + row);
+        CHECK(to(30 + row, BoxNavLeft) == row * 6 + 5 && to(30 + row, BoxNavRight) == row * 6);
+    }
+    CHECK(to(35, BoxNavLeft) == 29 && to(35, BoxNavRight) == 24);
+    // The name above, the Box List below.
+    for (int col = 0; col < 6; col++) CHECK(to(col, BoxNavUp) == (int)BoxCursorName && to(24 + col, BoxNavDown) == (int)BoxCursorBoxList);
+    CHECK(to(30, BoxNavUp) == (int)BoxCursorName && to(33, BoxNavUp) == 32 && to(33, BoxNavDown) == 34 && to(35, BoxNavDown) == (int)BoxCursorBoxList);
+    CHECK(to(BoxCursorName, BoxNavDown, 4) == 4 && to(BoxCursorName, BoxNavLeft) == 99 && to(BoxCursorName, BoxNavRight) == 101 && to(BoxCursorName, BoxNavUp) == -1);
+    CHECK(to(BoxCursorBoxList, BoxNavUp, 0, 27) == 27 && to(BoxCursorBoxList, BoxNavUp) == 35 && to(BoxCursorBoxList, BoxNavDown) == -1 && to(BoxCursorBoxList, BoxNavLeft) == -1);
+    // Every step is one the game makes itself: along a row, onto its Box List button or its name.
+    for (u32 at = 0; at < 39; at++)
+        for (u32 dir : { (u32)BoxNavUp, (u32)BoxNavDown, (u32)BoxNavLeft, (u32)BoxNavRight })
+        {
+            const BoxNavMove m = BoxNavForStyled(at, dir, 3, 35);
+            if (!m.remap) continue;
+            if (m.target == BoxCursorName) CHECK(m.from < 6 && m.dir == BoxNavUp);
+            else if (m.target == BoxCursorBoxList) CHECK(m.from == 29 && m.dir == BoxNavDown);
+            else CHECK(m.target < 36 && m.target == m.from + (m.dir == BoxNavRight ? 1 : -1));
+        }
+    // Marking: from any field to any other, a key at a time (two columns, Confirm and Cancel under them).
+    for (int from = 0; from < 8; from++)
+        for (int goal = 0; goal < 8; goal++)
+        {
+            int at = from, steps = 0;
+            while (const u32 dir = BoxMarkStep(at, goal))
+            {
+                if (dir == BoxNavLeft) at -= at < 6 ? at % 2 : 0;
+                else if (dir == BoxNavRight) at += at < 6 && at % 2 == 0;
+                else if (dir == BoxNavDown) at = at < 4 ? at + 2 : at < 6 ? 6 : 7;
+                else at = at == 7 ? 6 : at == 6 ? 4 : at - 2;
+                if (++steps > 9) break;
+            }
+            CHECK(at == goal && steps < 7);
+        }
+    CHECK(BoxMarkStep(-1, 3) == 0 && BoxMarkStep(3, 8) == 0);
+}
+
 // Taps on the HD box: cells, arrows, name, prompts, the picker.
 static void TestTaps()
 {
@@ -705,6 +750,7 @@ static void TestTaps()
 int main(int argc, char **argv)
 {
     TestNav();
+    TestNavStyled();
     TestTaps();
     TestData();
     TestLabels();

@@ -1,4 +1,5 @@
 #include "Screens/BoxesGrid.hpp"
+#include "Lang.hpp"
 #include <algorithm>
 #include "UI/Record.hpp"
 
@@ -236,6 +237,17 @@ namespace OneScreen
         return UI::Rect{ x, HeaderY, GridX + GridW - x, HeaderH };
     }
 
+    // The screen's words in the player's language, drawn and hit-tested from the same place.
+    static std::string DropWord(void) { return TR("pc.drop", "Drop", "PC, button hint beside A: put the held Pokémon down here. Max 10"); }
+    static std::string CancelWord(void) { return TR("prompt.cancel", "Cancel", "Button hint beside B: cancel. Max 10"); }
+    static std::string BackWord(void) { return TR("prompt.back", "Back", "Button hint beside B: go back. Max 10"); }
+    static std::string ExitWord(void) { return TR("pc.exit", "Exit", "PC, button hint beside B: leave the PC. Max 10"); }
+    static std::string TurnWord(void) { return TR("pc.turn", "Box", "PC, button hint beside L/R: the next box. Max 6"); }
+    static std::string MoveWord(void) { return TR("pc.move", "Move", "Button hint beside A: pick this Pokémon up. Max 10"); }
+    static std::string DetailsWord(void) { return TR("prompt.details", "Details", "Button hint beside X in a summary: show the details. Max 10"); }
+    static std::string BoxListWord(void) { return TR("pc.box_list", "Box List", "Box List title and the SELECT hint. Max 14"); }
+    static std::string GoWord(void) { return TR("pc.go", "Go to box", "Button hint beside A in the Box List. Max 16"); }
+
     std::string BoxesFooter(const BoxesView &view)
     {
         if (!view.busy.empty())
@@ -243,20 +255,20 @@ namespace OneScreen
         switch (view.mode)
         {
         case BoxMode::Carrying:
-            return "Moving " + (view.held.empty() ? std::string("a Pokémon") : view.held)
-                   + Theme::FormatPromptText(":  A Drop   B Cancel   L/R Box");
+            return Lang::Fill(TR("pc.moving", "Moving {mon}", "PC, while a Pokémon is carried; {mon} its name. Max 26"), { { "mon", view.held.empty() ? std::string(TR("pc.a_mon", "a Pokémon", "PC, in the place of the held Pokémon's name, in “Moving ...” and “Putting ... down”. Max 14")) : view.held } })
+                   + Theme::FormatPromptText(":  A " + DropWord() + "   B " + CancelWord() + "   L/R " + TurnWord());
         case BoxMode::Modal:
             // With the host drawing, the game's menu and message are shown over the boxes.
-            return UI::Record::HostActive() ? Theme::FormatPromptText("A Choose   B Back")
-                                            : Theme::FormatPromptText("The game is asking on the bottom screen (L+R shows it)");
+            return UI::Record::HostActive() ? Theme::FormatPromptText("A " + std::string(TR("prompt.choose", "Choose", "Button hint beside A: choose this. Max 10")) + "   B " + BackWord())
+                                            : Theme::FormatPromptText(TR("pc.asking", "The game is asking on the bottom screen (L+R shows it)", "PC footer; L+R are the buttons. Max 64"));
         case BoxMode::Unknown:
-            return Theme::FormatPromptText("Bottom screen busy (L+R shows it)");
+            return Theme::FormatPromptText(TR("pc.busy.bottom", "Bottom screen busy (L+R shows it)", "PC, when the game's own screen is busy; L+R are the buttons. Max 48"));
         default:
             break;
         }
         if (view.cursor == BoxCursorBoxList)
-            return Theme::FormatPromptText("A Box List   L/R Box   B Exit");
-        return Theme::FormatPromptText("A Move   Y Details   L/R Box   B Exit");
+            return Theme::FormatPromptText("A " + BoxListWord() + "   L/R " + TurnWord() + "   B " + ExitWord());
+        return Theme::FormatPromptText("A " + MoveWord() + "   Y " + DetailsWord() + "   L/R " + TurnWord() + "   B " + ExitWord());
     }
 
     static UI::Color Mix(UI::Color a, UI::Color b, int num, int den)
@@ -435,12 +447,22 @@ namespace OneScreen
         }
     }
 
+    static std::vector<UI::s32> Widths(const std::vector<std::pair<Theme::Button, std::string>> &prompts, const UI::Rect &row)
+    {
+        UI::s32 room = row.w;
+        for (size_t i = 0; i + 1 < prompts.size(); i++)
+            room -= prompts[i].second.empty() ? 2 : 6;
+        return Theme::PromptWidths(prompts, room);
+    }
+
     static void DrawPrompts(UI::Canvas &canvas, const UI::Rect &r,
                             const std::vector<std::pair<Theme::Button, std::string>> &prompts)
     {
+        const std::vector<UI::s32> widths = Widths(prompts, r);
         int x = r.x;
-        for (const auto &p : prompts)
-            x += Theme::DrawButtonPrompt(canvas, x, r.y, p.first, p.second) + (p.second.empty() ? 2 : 6);
+        for (size_t i = 0; i < prompts.size(); i++)
+            x += Theme::DrawButtonPrompt(canvas, x, r.y, prompts[i].first, prompts[i].second, Theme::TextSize::Body, widths[i])
+                 + (prompts[i].second.empty() ? 2 : 6);
     }
 
     using Prompts = std::vector<std::pair<Theme::Button, std::string>>;
@@ -449,6 +471,15 @@ namespace OneScreen
     {
         const UI::Rect footer = FooterRect();
         return UI::Rect{ footer.Right() - 76, footer.y, 76, footer.h };
+    }
+
+    // The prompts' part of the footer: up to the Box List pill while that shows.
+    static UI::Rect PromptRow(const BoxesView &view)
+    {
+        UI::Rect r = FooterRect();
+        if (view.cursor == BoxCursorBoxList || view.mode == BoxMode::Carrying)
+            r.w = ListButtonRect().x - 6 - r.x;
+        return r;
     }
 
     // The screen waits on the player (the prompts show, taps act).
@@ -466,20 +497,21 @@ namespace OneScreen
         const bool onMon = view.cursor < BoxSlots ? !view.slots[view.cursor].empty()
                            : view.cursor < BoxSlots + BoxPartySlots ? !view.party[view.cursor - BoxSlots].empty() : false;
         if (carrying)
-            return { { Theme::Button::A, onList ? "Box List" : "Drop" }, { Theme::Button::B, "Cancel" },
-                     { Theme::Button::L, "" }, { Theme::Button::R, "Box" } };
+            return { { Theme::Button::A, onList ? BoxListWord() : DropWord() }, { Theme::Button::B, CancelWord() },
+                     { Theme::Button::L, "" }, { Theme::Button::R, TurnWord() } };
         if (onList)
-            return { { Theme::Button::A, "Box List" }, { Theme::Button::L, "" },
-                     { Theme::Button::R, "Box" }, { Theme::Button::B, "Exit" } };
+            return { { Theme::Button::A, BoxListWord() }, { Theme::Button::L, "" },
+                     { Theme::Button::R, TurnWord() }, { Theme::Button::B, ExitWord() } };
         if (view.cursor == BoxCursorName)
             // A on the box name opens the game's box menu (Switch Box, Wallpaper, Name).
-            return { { Theme::Button::A, "Box options" }, { Theme::Button::L, "" },
-                     { Theme::Button::R, "Box" }, { Theme::Button::B, "Exit" } };
+            return { { Theme::Button::A, TR("pc.box_options", "Box options", "Button hint beside A on the box's name. Max 18") }, { Theme::Button::L, "" },
+                     { Theme::Button::R, TurnWord() }, { Theme::Button::B, ExitWord() } };
         if (!onMon)
             // An empty slot: A, X and Y do nothing there, so only turning and leaving.
-            return { { Theme::Button::L, "" }, { Theme::Button::R, "Box" }, { Theme::Button::B, "Exit" } };
-        return { { Theme::Button::A, "Move" }, { Theme::Button::X, "Options" }, { Theme::Button::Y, "Details" },
-                 { Theme::Button::L, "" }, { Theme::Button::R, "Box" }, { Theme::Button::B, "Exit" } };
+            return { { Theme::Button::L, "" }, { Theme::Button::R, TurnWord() }, { Theme::Button::B, ExitWord() } };
+        return { { Theme::Button::A, MoveWord() }, { Theme::Button::X, TR("pc.options", "Options", "Button hint beside X: the game's menu for this Pokémon. Max 10") },
+                 { Theme::Button::Y, DetailsWord() },
+                 { Theme::Button::L, "" }, { Theme::Button::R, TurnWord() }, { Theme::Button::B, ExitWord() } };
     }
 
     static u32 KeyOf(Theme::Button b)
@@ -534,10 +566,11 @@ namespace OneScreen
     {
         if (y < row.y - 3 || y >= row.y + Theme::PromptHeight + 3)
             return -1;
+        const std::vector<UI::s32> widths = Widths(prompts, row);
         int px = row.x;
         for (size_t i = 0; i < prompts.size(); i++)
         {
-            const int w = Theme::PromptWidth(prompts[i].first, prompts[i].second);
+            const int w = widths[i];
             if (x >= px - 3 && x < px + w + 3)
                 return (int)i;
             px += w + (prompts[i].second.empty() ? 2 : 6);
@@ -547,7 +580,7 @@ namespace OneScreen
 
     UI::Rect BoxDetailsPromptRect(void)
     {
-        return { 22, 206, Theme::PromptWidth(Theme::Button::Y, "Boxes"), Theme::PromptHeight };
+        return { 22, 206, Theme::PromptWidth(Theme::Button::Y, TR("pc.boxes", "Boxes", "Button hint beside Y: back to the boxes. Max 10")), Theme::PromptHeight };
     }
 
     BoxesHit BoxesHitTest(const BoxesView &view, int x, int y)
@@ -559,7 +592,7 @@ namespace OneScreen
             for (int i = 0; i < l.n; i++)
                 if (Inside(UI::Inset(l.Tile(i), -2), x, y))
                     return { BoxesHit::PickTile, i };
-            const Prompts prompts = { { Theme::Button::A, "Go to box" }, { Theme::Button::B, "Back" } };
+            const Prompts prompts = { { Theme::Button::A, GoWord() }, { Theme::Button::B, BackWord() } };
             const int p = PromptAt(prompts, l.foot, x, y);
             if (p >= 0)
                 return { BoxesHit::Key, (int)KeyOf(prompts[p].first) };
@@ -590,7 +623,7 @@ namespace OneScreen
         if (pillShown && Inside(ListButtonRect(), x, y))
             return { BoxesHit::BoxList, 0 };
         const Prompts prompts = FooterPrompts(view);
-        const int p = PromptAt(prompts, FooterRect(), x, y);
+        const int p = PromptAt(prompts, PromptRow(view), x, y);
         if (p >= 0)
             return { BoxesHit::Key, (int)KeyOf(prompts[p].first) };
         return hit;
@@ -685,7 +718,7 @@ namespace OneScreen
         u8 ball = 0;
         if (carrying)
         {
-            what = view.held.empty() ? std::string("Moving") : view.held;
+            what = view.held.empty() ? std::string(TR("pc.moving_short", "Moving", "PC, beside the box's name while a Pokémon is held whose name isn't known. Max 12")) : view.held;
             ball = view.heldBall;
         }
         else if (view.cursor < BoxSlots)
@@ -701,18 +734,19 @@ namespace OneScreen
         else if (view.cursor == BoxCursorName)
             what = view.boxName;
         else if (view.cursor == BoxCursorBoxList)
-            what = "Box List";
+            what = BoxListWord();
         // An empty slot: say so (dimmed) rather than leave a blank window.
         const bool emptySlot = what.empty() && view.cursor < BoxSlots + BoxPartySlots;
         if (emptySlot)
-            what = "Empty";
+            what = TR("pc.empty", "Empty", "PC: nothing in this place. Max 12");
         DrawBallIcon(canvas, info.x + 3, info.y, ball);
         Theme::TextStyle infoText;
         infoText.color = carrying ? (modern ? Theme::SunGold : Theme::Highlight)
                          : emptySlot ? (modern ? Rgb(0xC8, 0xE4, 0xF0) : Rgb(0x8A, 0x9B, 0xB4)) : Theme::WindowText;
         if (modern)
             infoText.outline = Rgb(0x0B, 0x3A, 0x66, 0xC0);
-        Theme::DrawText(canvas, what, UI::Inset(info, 29, 0, Theme::WindowPad, 0), infoText);
+        const UI::Rect whatBox = UI::Inset(info, 29, 0, Theme::WindowPad, 0);
+        Theme::DrawText(canvas, what, whatBox, Theme::Fitted(infoText, what, whatBox.w));
 
         // The box, then the party on its dark green panel.
         const UI::Rect first = BoxesCellRect(BoxSlots);
@@ -760,7 +794,7 @@ namespace OneScreen
         const UI::Rect listButton = ListButtonRect();
         const bool waiting = Waiting(view, pill, true);   // the picker draws over it
         if (waiting)
-            DrawPrompts(canvas, footer, FooterPrompts(view));
+            DrawPrompts(canvas, pill ? PromptRow(view) : footer, FooterPrompts(view));
         else if (view.busy.empty() && view.mode == BoxMode::Modal && UI::Record::HostActive())
             ;   // the game's menu and its question are up over the boxes: the question's box is
                 // the prompt (a footer showed through under it)
@@ -770,8 +804,8 @@ namespace OneScreen
             Theme::TextStyle text;
             text.size = Theme::TextSize::Small;
             text.color = Theme::WindowText;
-            Theme::DrawText(canvas, BoxesFooter(view), UI::Inset(footer, Theme::WindowPad, 0, Theme::WindowPad, 0),
-                            text);
+            const UI::Rect line = UI::Inset(footer, Theme::WindowPad, 0, Theme::WindowPad, 0);
+            Theme::DrawText(canvas, BoxesFooter(view), line, Theme::Fitted(text, BoxesFooter(view), line.w));
         }
         // Only when its prompts are short (on it, or carrying): the full browse prompts fill the row.
         if (pill && waiting && (onList || carrying))
@@ -784,7 +818,7 @@ namespace OneScreen
             label.color = White;
             label.align = UI::Align::Center;
             label.fit = true;
-            Theme::DrawText(canvas, "Box List", UI::Inset(listButton, 8, 0, 8, 0), label);
+            Theme::DrawText(canvas, BoxListWord(), UI::Inset(listButton, 8, 0, 8, 0), label);
             if (onList)
             {
                 canvas.Tag(550, 90);     // the same ring as the cells: it glides down to here
@@ -809,7 +843,7 @@ namespace OneScreen
         Theme::TextStyle title;
         title.color = Theme::WindowText;
         title.align = UI::Align::Center;
-        Theme::DrawText(canvas, "Boxes", UI::Rect{ panel.x + 12, panel.y + 4, panel.w - 24, 20 }, title);
+        Theme::DrawText(canvas, TR("pc.boxes", "Boxes", "Button hint beside Y: back to the boxes. Max 10"), UI::Rect{ panel.x + 12, panel.y + 4, panel.w - 24, 20 }, title);
         const int n = l.n;
         for (int i = 0; i < n; i++)
         {
@@ -842,14 +876,15 @@ namespace OneScreen
             }
         }
         canvas.Group(0);
-        DrawPrompts(canvas, l.foot, { { Theme::Button::A, "Go to box" }, { Theme::Button::B, "Back" } });
+        DrawPrompts(canvas, l.foot, { { Theme::Button::A, GoWord() }, { Theme::Button::B, BackWord() } });
     }
 
     void DrawBoxesBadge(UI::Canvas &canvas)
     {
         // A prompt chip on the layer's black (it is copied whole, rounded).
-        const int w = Theme::PromptWidth(Theme::Button::Y, "Boxes");
+        const int w = Theme::PromptWidth(Theme::Button::Y, TR("pc.boxes", "Boxes", "Button hint beside Y: back to the boxes. Max 10"));
         Theme::DrawButtonPrompt(canvas, BoxesBadgeArea.x + (BoxesBadgeArea.w - w) / 2,
-                                BoxesBadgeArea.y + (BoxesBadgeArea.h - Theme::PromptHeight) / 2, Theme::Button::Y, "Boxes");
+                                BoxesBadgeArea.y + (BoxesBadgeArea.h - Theme::PromptHeight) / 2, Theme::Button::Y,
+                                TR("pc.boxes", "Boxes", "Button hint beside Y: back to the boxes. Max 10"));
     }
 }

@@ -22,8 +22,12 @@ namespace OneScreen
     };
 
     // Once per frame from BattleScreenUpdate. `pressed`: the player's newly
-    // pressed keys (before capture). Log lines go to `log`.
-    MoveLearnFrame MoveLearnUpdate(u32 sceneManager, bool inBattle, u32 pressed, std::vector<std::string> &log);
+    // pressed keys (before capture). `scale`: [battle] battle_size. Log lines go to `log`.
+    MoveLearnFrame MoveLearnUpdate(u32 sceneManager, bool inBattle, u32 pressed, float scale, std::vector<std::string> &log);
+    // Alola Edge / Honeycomb in battle: the panel is up (the foe's plates step aside); the page is up
+    // (the battle's message flag stays away: the panel asks the question, the result takes its place).
+    bool MoveLearnPanelUp(void);
+    bool MoveLearnHidesMessages(void);
     // The move-learning page takes taps itself (phones, Mac): the host's tap block can be lifted.
     bool MoveLearnTakesTaps(void);
 

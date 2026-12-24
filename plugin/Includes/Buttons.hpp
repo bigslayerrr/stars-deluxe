@@ -34,6 +34,8 @@ namespace OneScreen
     // Keys held in the game's latest pad read: real input plus anything
     // injected, after capture. Used to follow what the game itself reacts to.
     u32 ButtonsGameHeld(void);
+    // The circle pad (about -156..156 each way) in the game's latest pad read, injected moves included.
+    void ButtonsGameStick(s16 &x, s16 &y);
     u32 ButtonsXPresses(void);   // X presses the game has seen so far (counter)
     u32 ButtonsAPresses(void);   // A presses, the same
 
@@ -43,11 +45,23 @@ namespace OneScreen
     // Calling Begin again replaces the set. A key still held when it leaves
     // the set stays hidden until it is released, so the game never sees a
     // fresh press of it; touch likewise until lifted.
-    void InputCaptureBegin(u32 keys, bool captureStick, bool captureTouch);
-    void InputCaptureEnd(void);
+    // `owner` (CaptureOwner, InputCapture.hpp): an End with a name leaves another screen's request
+    // alone; without one, both do what they always did.
+    void InputCaptureBegin(u32 keys, bool captureStick, bool captureTouch, u32 owner = 0);
+    void InputCaptureEnd(u32 owner = 0);
     // Ends capture, and `keys` still held are not hidden until released (LetGoPadKeys): for
     // walking keys once a menu closes. The next Begin or End ends the exception.
     void InputCaptureEndLetGo(u32 keys);
+
+    // A screen over whatever else is up (the Stars menu: over a battle, the X menu, the other HD
+    // screens). Until it closes, the game sees no input and every other screen reads no presses,
+    // held keys, stick or touch (they read the pad behind its back: a menu under it moved and chose
+    // too); what they ask to capture meanwhile is kept and stands once it closes.
+    // Its own reads go inside an InputModalScope. The frame that closes it is still its own.
+    void InputModalOpen(void);
+    void InputModalClose(void);
+    bool InputModalBlocks(void);    // true for a caller outside the scope while it is open
+    struct InputModalScope { InputModalScope(); ~InputModalScope(); };
 
     // The current request as one word: keys, plus CaptureStickBits and
     // CaptureTouchBit (InputCapture.hpp). Read by the touch hook.

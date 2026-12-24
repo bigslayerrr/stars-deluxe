@@ -59,6 +59,10 @@ jobs:
           git apply ../../emulator/stars-deluxe-windows.patch
           git apply ../../emulator/stars-deluxe-21x9.patch
           git -C externals/dynarmic apply ../../../../emulator/dynarmic.patch
+          # As tools/release.sh: the UI styles' pre-rendered panels go into the app's assets/ui,
+          # which package-windows.ps1 copies (it stops without them).
+          rm -rf src/android/app/src/main/assets/ui
+          cp -R ../../emulator/ui src/android/app/src/main/assets/ui
       - name: Build (Visual Studio 2022, Ninja)
         shell: cmd
         run: |

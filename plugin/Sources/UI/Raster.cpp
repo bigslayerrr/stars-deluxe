@@ -161,16 +161,24 @@ namespace UI
         return true;
     }
 
-    void Canvas::Group(u16 id)
+    bool Canvas::DrawSlice(const char *name, float x, float y, float w, float h, const Rect &src, u8 alpha)
     {
-        if (m_record >= 0)
-            Record::Tag(m_record, id, 0, Record::TagGroup);
+        if (m_record < 0)
+            return false;
+        Record::Slice(m_record, name, x, y, w, h, src, alpha);
+        return true;
     }
 
-    void Canvas::Page(u16 id)
+    void Canvas::Group(u16 id, u8 extra)
     {
         if (m_record >= 0)
-            Record::Tag(m_record, id, 0, Record::TagPage);
+            Record::Tag(m_record, id, 0, Record::TagGroup, extra);
+    }
+
+    void Canvas::Page(u16 id, u8 extra)
+    {
+        if (m_record >= 0)
+            Record::Tag(m_record, id, 0, Record::TagPage, extra);
     }
 
     void Canvas::TagNumber(u16 id, u16 ms)

@@ -57,6 +57,7 @@ namespace UI
     // Game-language description, message file 117; empty until assets load.
     std::string AssetMoveDescription(u16 move);
     std::string AssetMoveName(u16 move, const std::string &fallback = "");
+    std::string AssetAbilityName(u16 ability, const std::string &fallback = "");
     std::string AssetTypeName(u8 type, const std::string &fallback = "");
 
     // --- Plugin thread ---

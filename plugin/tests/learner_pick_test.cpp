@@ -38,7 +38,12 @@ int main()
     // Two learn it at their level now: not sure.
     {
         const std::vector<LearnCandidate> party = { C(0, 20, 1, 2, 3, 4, 20), C(1, 20, 5, 6, 7, 8, 20) };
-        check(PickLearner(party, 99) == -1, "two at their level");
+        check(PickLearner(party, 99) == LearnerUnclear, "two at their level");
+    }
+    // Two that could have learned it earlier, none at its level: not sure either.
+    {
+        const std::vector<LearnCandidate> party = { C(0, 22, 1, 2, 3, 4, 20), C(1, 23, 5, 6, 7, 8, 20) };
+        check(PickLearner(party, 99) == LearnerUnclear, "two past their level");
     }
     // One at its level beats one that could have learned it earlier.
     {

@@ -14,6 +14,7 @@
 
 #include "ActionQueue.hpp"
 #include "RomfsText.hpp"
+#include "Screens/PartyMenu.hpp"
 #include "UI/GameAssets.hpp"
 #include "UI/Raster.hpp"
 
@@ -47,7 +48,8 @@ namespace OneScreen
     }
     // Short labels ("Give" for the game's "Give to Pokémon"); "Option 0x07"
     // style for unknown ones.
-    const char *BagCommandLabel(u8 command);
+    const char *BagCommandLabel(u8 command);        // in English, for the log
+    std::string BagCommandWord(u8 command);         // as the player reads it
 
     // What the game's Bag is doing.
     enum class BagMode : u8
@@ -83,6 +85,9 @@ namespace OneScreen
         int partyCursor = -1;           // Pick: the party slot the cursor is on
         u16 item = 0;                   // the item the game's menu / pick is about
         bool over = false;              // List: something lies over it (the "which move?" list of an Ether)
+        // Stars Deluxe: the MyItem pocket (Party.hpp's Pocket order) whose slots hold every item listed
+        // (Screens/BagRead.hpp BagListPocket); -1 for an empty list, the Free Space's mix, or unknown.
+        int listPocket = -1;
 
         bool Valid(void) const { return mode != BagMode::None; }
         int  Index(void) const { return scroll < 0 ? -1 : scroll + cursorRow; }
@@ -103,8 +108,9 @@ namespace OneScreen
     // left or right half, a list row (index on screen), a menu entry (of `menuCount`), or a
     // party plate (Pick mode).
     // Pocket: a pocket icon along the bottom (index = the pocket); PromptA / PromptB: the footer's
-    // A and B prompts.
-    struct BagHit { enum Kind { None, TabLeft, TabRight, Row, Menu, Plate, Pocket, PromptA, PromptB } kind = None; int index = -1; };
+    // A and B prompts. Choice (an answer on a card), More / Less (the amount to sell): only from
+    // BagStyledHitTest.
+    struct BagHit { enum Kind { None, TabLeft, TabRight, Row, Menu, Plate, Pocket, PromptA, PromptB, Choice, More, Less } kind = None; int index = -1; };
     BagHit BagHitTest(int x, int y, BagMode mode, int menuCount, int plates, int tabs = BagTabCount - 1);
     // Up / down with wrap (as the game's list); 0 for an empty list.
     int BagMoveCursor(int cursor, int delta, int count);
@@ -225,9 +231,20 @@ namespace OneScreen
         void Pick(int slot);
         void Answer(bool yes);
         void Advance(void);
-        void Cancel(void);
+        // Back to the list. `once`: one press of the game's B and nothing after it, whatever came of it (Bag.cpp: a B the
+        // player pressed while the item menu was opening, sent once the menu is read).
+        void Cancel(bool once = false);
         void Close(void);
         void Stop(void) { m_goal = BagGoal::None; }
+        // Stars Deluxe: Open is still walking the game's cursor to its row, row by row (that row not
+        // tapped yet; a far one took 25 s in a pocket of 100 TMs). B or Back then stops it (StopWalk):
+        // nothing opens, and the press under way, if any, is the last one.
+        bool Walking(void) const { return m_goal == BagGoal::Open && !m_tapped; }
+        // Ends a walking Open now (true, logged); false and nothing changes when it isn't walking.
+        bool StopWalk(std::vector<std::string> &log);
+        // Stars Deluxe: Open has tapped its row and waits for the item menu (the last ~10 frames of a walk, or all of a
+        // near one). A B then is not the walk's (Walking): Bag.cpp keeps it for the menu.
+        bool Opening(void) const { return m_goal == BagGoal::Open && m_tapped; }
 
         // Once per frame. `actionRunning`: the action layer is busy (running
         // our last command, or anything else). Returns the command to start
@@ -242,6 +259,8 @@ namespace OneScreen
         BagGoal Goal(void) const { return m_goal; }
         // "" while running or after success; why the last goal failed.
         const std::string &Failure(void) const { return m_failure; }
+        // The last Tab failed because the game took its taps and stayed where it was: it has no such pocket.
+        bool NoSuchTab(void) const { return m_noTab; }
         // Bumped every time a goal ends (either way).
         u32 Finished(void) const { return m_finished; }
         std::string Status(void) const;
@@ -259,6 +278,7 @@ namespace OneScreen
         void Done(std::vector<std::string> &log);
         void Fail(const std::string &why, std::vector<std::string> &log);
         BagCmd Send(BagStep step, int arg = 0);
+        BagCmd Walk(const BagGame &g);
 
         BagGoal m_goal = BagGoal::None;
         int m_arg = 0;              // tab, index, entry, slot, yes
@@ -269,9 +289,106 @@ namespace OneScreen
         bool m_sent = false;        // a command was sent and the action layer hasn't finished it
         u32 m_commands = 0;         // commands sent for this goal
         bool m_left = false;        // Choose / Pick / Answer: the game has left that question since our tap
+        bool m_tapped = false;      // Open: its row was tapped (no longer Walking)
+        int m_wrapFrom = -1;        // Open / Follow: the last press went over the end of the list from this row
+        bool m_noWrap = false;      // and the game's cursor stayed there: no going round
         u32 m_startSignature = 0;   // Choose / Answer: the menu when the goal began
         std::string m_failure;
+        bool m_noTab = false;
         u32 m_finished = 0;
+    };
+
+    // --- Stars Deluxe: the item menu read with no entries ---
+
+    // The game's item menu up with no entries (BagGame mode Menu, commands empty) is the game's own screen: selling at a shop,
+    // its how-many counter is on the touch screen, and the panel takes over. The item menu reads so for some frames too: while
+    // it comes up, on its way out (and its stale rows, BagMenuReal), right after an entry was chosen. A B pressed while it came
+    // up and the game's B closing it made that run longer than Frames, and the panel showed for ~4 frames (6-9 times in 21 on
+    // the device). So when the menu opens or closes by our doing, it waits GraceFrames more; the Bag stays drawn meanwhile.
+    // Bag.cpp: Update once a frame.
+    class BagEmptyMenu
+    {
+    public:
+        static const u32 Frames = 8;            // empty this long: the game's own screen
+        static const u32 GraceFrames = 8;       // this much longer while the item menu opens or closes by our doing
+        static const u32 ChooseFrames = 45;     // right after an entry was chosen (the driver's Choose)
+        // `empty`: the item menu is up with no entries; `goal`: the driver's now; `lateB`: a B waits to close the menu once it
+        // is read (Bag.cpp). True once the empty menu has lasted long enough to be another screen.
+        bool Update(bool empty, BagGoal goal, bool lateB);
+        u32 Count(void) const { return m_frames; }
+
+    private:
+        u32 m_frames = 0;
+        bool m_ours = false;    // an Open or Cancel of ours, or a kept B, at some frame of this run
+    };
+
+    // --- Stars Deluxe: a pocket change, from the press until the game has listed the new pocket ---
+
+    // The game's list is empty for about 0.4 s after its tab turns (it builds the new one), and a
+    // Left / Right meanwhile was lost. BagTurn says what the HD Bag shows meanwhile and holds one such
+    // press until the game is ready. Bag.cpp: Begin at each pocket change (SwitchTab), Predict when
+    // the new pocket's rows are known (Screens/BagRead.hpp BagPocketRows), Update once a frame with
+    // the game's read; Rows / Cursor / Top while Active. Hold / Release for the press.
+    class BagTurn
+    {
+    public:
+        // The game's list must look the same this long to be taken as in.
+        static const u32 SettleFrames = 3;
+        // The game on the new pocket with no list of that pocket this long: take what it has (an
+        // empty pocket, when the rows weren't predicted).
+        static const u32 EmptyFrames = 45;
+        // The game never got there (the pocket change failed): show what the game has.
+        static const u32 GiveUpFrames = 150;
+        // A held press is dropped this long after it was pressed (about 1 s).
+        static const u32 HoldFrames = 60;
+
+        enum class Event : u8 { None, In, Lost };
+
+        // To tab `to`, whose list lies in MyItem pocket `pocket` (BagTabPocket; -1 for the Free
+        // Space), from the rows `shown` now (those of tab `shownTab`) with `cursor` / `top` (kept until
+        // the new rows are known). Again while Active: the old turn is replaced.
+        void Begin(int to, int pocket, const std::vector<BagItem> &shown, int shownTab, int cursor, int top, u32 frame);
+        // The new pocket's rows, known to come out as the game's list will: shown at once. `cursor`:
+        // where the game had its cursor in that pocket (-1 unknown: the first row); `rows`: rows on
+        // screen, for the first one shown.
+        void Predict(const std::vector<BagItem> &items, int cursor, int rows);
+        // Once a frame with the game's read. `tabGoal`: the driver is still on its Tab goal. In: the
+        // game's list for the new pocket is in, the turn is over (FollowGame takes it from here). Lost:
+        // the game isn't getting there (the Bag gone, the driver failed or stopped, too long).
+        Event Update(const BagGame &g, bool tabGoal, u32 frame);
+        void Reset(void);
+
+        bool Active(void) const { return m_active; }
+        int  Target(void) const { return m_to; }
+        bool Predicted(void) const { return m_predicted; }
+        const std::vector<BagItem> &Rows(void) const { return m_rows; }
+        // The tab Rows are of: Target once predicted, else the one the old rows came from. What they
+        // show (amounts or not, their colour, the item card's line) goes by it, not by the game's tab.
+        int  RowsTab(void) const { return m_rowsTab; }
+        int  Cursor(void) const { return m_cursor; }
+        int  Top(void) const { return m_top; }
+
+        // A Left (-1) / Right (1) pressed while a pocket loads. At most one is held: false (and
+        // nothing changes) if one is already.
+        bool Hold(int delta, u32 frame);
+        // The held press, once `ready` (the turn is over, the driver idle, the game in its list): its
+        // delta, once; 0 otherwise. A press older than HoldFrames is dropped here.
+        int  Release(bool ready, u32 frame);
+        bool Holding(void) const { return m_held != 0; }
+
+    private:
+        bool m_active = false;
+        int  m_to = -1, m_pocket = -1, m_rowsTab = -1;
+        bool m_predicted = false;
+        std::vector<BagItem> m_rows, m_old;     // shown; the rows the turn began with
+        int  m_cursor = 0, m_top = 0;
+        u32  m_begin = 0;
+        u32  m_onSince = 0;                     // the first frame the game's tab was m_to; 0 not yet
+        bool m_on = false;
+        u32  m_stable = 0, m_lastSize = 0;
+        int  m_lastPocket = -2;
+        int  m_held = 0;
+        u32  m_heldAt = 0;
     };
 
     // --- What the native Bag shows ---
@@ -293,6 +410,9 @@ namespace OneScreen
         // Picking for an item that changes the level (a Rare Candy): the level in the HP
         // bar's place. Elsewhere the row has no room for it beside the name.
         bool showLevel = false;
+        // For Alola Edge and Honeycomb (BagStyled.hpp) only: its types (0xFF: none) and gender (0 / 1, 2 none).
+        u8 types[2] = { 0, 0xFF };
+        u8 gender = 2;
     };
 
     // The game's pocket icons and item descriptions, read once from the
@@ -338,6 +458,8 @@ namespace OneScreen
     // An item's description: its message line with the line breaks made
     // spaces. "" if it can't be read.
     std::string BagReadDescription(const RomfsRead &read, const BagAssets &assets, u16 item);
+    // A description as one line for a card that wraps it: line breaks and runs of spaces become one space.
+    std::string BagJoinLines(const std::string &line);
 
     // Stars Deluxe: a Rare Candy's level-up, drawn as an HD card over the Bag while the game shows
     // its message and stats (the game keeps the buttons meanwhile).
@@ -361,12 +483,34 @@ namespace OneScreen
         }
     };
 
+    // For Alola Edge and Honeycomb: the sell flow the game shows in its Bag at a shop's counter.
+    struct BagSellCard
+    {
+        bool on = false;
+        std::string question, amount, total;    // "How many...?": the amount and what it brings, digits only
+        std::string line1, line2;               // else the price question or the receipt
+        std::vector<std::string> choices;
+        int cursor = -1;
+        bool operator==(const BagSellCard &o) const
+        {
+            return on == o.on && question == o.question && amount == o.amount && total == o.total && line1 == o.line1
+                   && line2 == o.line2 && choices == o.choices && cursor == o.cursor;
+        }
+    };
+    // What the menu or the party is asked about (the Current look has menuTitle and pickQuestion).
+    enum class BagAsk : u8 { None, Do, YesNo, Switch, Use, Give, Teach };
+
     struct BagView
     {
         BagMode mode = BagMode::None;
-        int tab = -1;               // the game's pocket
+        // Stars Deluxe: the pocket the rows are of (BagShowPocket): their amounts, colour and the item
+        // card go by it. While a pocket loads that isn't always the game's tab.
+        int tab = -1;
         int tabs = BagTabCount - 1; // pockets the game shows (BagGame::tabs)
-        int wantTab = -1;           // the pocket being switched to (-1 none)
+        int wantTab = -1;           // the pocket being switched to (-1 none): the heading and the pocket icons
+        // On the way to another pocket with rows that aren't its own (the old ones, `tab`): they leave and
+        // nothing of them is shown under the new heading (all looks).
+        bool turning = false;
         std::vector<std::string> names;     // item names, as BagGame::items
         std::vector<BagItem> items;
         int cursor = 0, top = 0;    // native list cursor and first row shown
@@ -380,11 +524,33 @@ namespace OneScreen
         int partyCursor = -1;       // Pick
         std::string status;         // footer: what is happening, or the last result
         bool busy = false;          // the driver is working: dim the input hints
+        // Stars Deluxe: the driver has walked the game's cursor towards the chosen row for over 0.5 s (BagDriver::Walking):
+        // the row pulses, and this is its dim half (the cursor's mark off in the Current look, its gold fainter in the others).
+        bool walkPulse = false;
         BagLevelCard card;          // on: drawn over everything else
+        // Alola Edge and Honeycomb only (BagStyled.hpp); all of it stays as it is here in the Current look.
+        PartyLook look = PartyLook::Current;
+        BagAsk ask = BagAsk::None;
+        bool working = false;       // an item's use is running in the game
+        std::string say;            // the last result or message, in the player's language
+        bool sayOk = false;
+        BagSellCard sell;
+        bool extra = false;         // the open pocket is empty and has its rare extra (BagExtra)
+        u32 drawn = 0;              // font, names and motion: another value draws it again
     };
+
+    // Stars Deluxe: what the HD Bag shows of a pocket (Bag.cpp Publish), so that the heading, the pocket
+    // icons, the rows, their amounts and the item card are of one pocket on every frame. Sets v.tab,
+    // wantTab, items, cursor, top and turning. While `turn` is Active: its rows, cursor and top, `tab` the
+    // pocket they are of (BagTurn::RowsTab), `wantTab` the one turned to, `turning` while those differ.
+    // Else the game's list with our `cursor` / `top`, its tab; `turning` while the game's tab isn't the
+    // one its list was last taken on (`listedTab`, Bag.cpp s_prevTab; -1 none yet).
+    void BagShowPocket(const BagTurn &turn, const BagGame &g, int cursor, int top, int listedTab, BagView &v);
 
     // Screen area the Bag draws in (the whole top screen) and its corner radius.
     static constexpr UI::Rect BagArea = { 0, 0, 400, 240 };
     static constexpr int BagRadius = 0;
     void DrawBag(UI::Canvas &canvas, const BagView &view);
+    // The move a TM item teaches (0: not a TM, or the table isn't read).
+    u16 BagTmMove(u16 item);
 }

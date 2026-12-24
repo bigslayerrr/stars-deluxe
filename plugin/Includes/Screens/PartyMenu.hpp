@@ -14,6 +14,8 @@
 
 namespace OneScreen
 {
+    namespace UI { struct Image; }
+
     // HID key bits (same values as CTRPF's Key::); the plugin folds the
     // circle pad into the D-pad bits before handing keys over.
     namespace PartyKey
@@ -53,7 +55,14 @@ namespace OneScreen
         std::string ability, nature;
         u16 icon = 0;               // the game's icon (UI/IconService), 0 none
         bool iconReady = false;
+        // The styled list's card (Screens/PartyStyled.hpp).
+        u8  types[2] = { 0xFF, 0xFF };  // 0xFF: none / not known
+        u32 expToNext = 0;              // 0: level 100, or not known
+        float expFrac = 0.f;            // how far into this level, 0..1
     };
+
+    // Who draws the list: DrawParty (Current), or DrawPartyStyled in Alola Edge / Honeycomb.
+    enum class PartyLook : u8 { Current, Edge, Honeycomb };
 
     // Short status label ("PSN", "PAR", ...), empty for none. The word is a
     // number, not the older games' bit field: 5 is poison (the game's Party
@@ -62,7 +71,8 @@ namespace OneScreen
     const char *PartyStatusName(u32 status);
     // Test only (`marks STATUS PKRS`, 0xFF off): shows every party and battle Pokémon with this
     // status and Pokérus byte, so the pills can be checked by eye. Display only.
-    void SetMarksTest(u32 status, u32 pokerus);
+    void SetMarksTest(u32 status, u32 pokerus, u32 flags = 0);
+    u32  MarksTestFlags(void);      // the battle plates' other marks (BattleScreen.cpp)
     void ApplyMarksTest(u32 &status, u8 &pokerus);
 
     // The Bag pockets an item can be chosen from, in the Bag's tab order.
@@ -83,6 +93,20 @@ namespace OneScreen
         u16 id = 0;
         u16 count = 0;
         std::string name;
+        // Use item, Alola Edge / Honeycomb, the TM rows in sight: the move it teaches (0: not known).
+        // PartyScreen.cpp fills it in the view it draws (PartyStyled.cpp names the move on the row).
+        u16 move = 0;
+    };
+
+    // The item under the list's cursor as the Bag knows it (the Items page's item card, Alola Edge /
+    // Honeycomb). PartyScreen.cpp fills it from the Bag's caches (Bag.hpp), an icon a frame: nullptr /
+    // empty until they are in. It belongs to item `id` only: the card shows none of it for another.
+    struct PartyItemFacts
+    {
+        u16 id = 0;
+        const UI::Image *icon = nullptr;    // the game's icon, the Bag's (kept while it shows)
+        std::string text;                   // its description, as the Bag's card has it
+        u16 move = 0;                       // Use item: the move a TM teaches (0: not a TM, or not known)
     };
 
     // Screen positions are laid out as the game's Party screen: position n
@@ -142,6 +166,10 @@ namespace OneScreen
         // button would. Nothing on other pages.
         PartyCommand TapCard(int pos, const PartyMenuInput &in);
         PartyCommand TapOption(int index, const PartyMenuInput &in);
+        // The item list: a tap on a row picks it, a tap on the picked one is A. A finger's drag scrolls it
+        // (`rows` in sight, the picked one `before` rows down): what it leaves picked wants a tap of its own first.
+        PartyCommand TapItem(int index, const PartyMenuInput &in);
+        bool DragItems(int by, const PartyMenuInput &in, int rows, int before);
         PartyCommand TapRow(int index, const PartyMenuInput &in);     // the item list, a question's answers
         // The game asks something: show `choices` answers (Ask page).
         void Ask(int cursor = 0);
@@ -167,7 +195,7 @@ namespace OneScreen
         int m_swapFrom = -1;
         PartyPocket m_pocket = PartyPocket::Medicine;
         int m_item = 0;
-        bool m_give = false;
+        bool m_give = false, m_dragged = false;
         int m_ask = 0;
     };
 
@@ -300,11 +328,13 @@ namespace OneScreen
         bool giving = false;
         int itemCursor = 0;
         std::vector<PartyBagItem> items;    // the pocket's list (Items page)
+        PartyItemFacts itemFacts;           // Items page, Alola Edge / Honeycomb: the cursor's item
         PartyAskView ask;                   // Ask page
         int askCursor = 0;
         std::string busy;                   // non-empty: an action runs ("Using Potion on Pichu...")
         std::string note;                   // last result or hint for the footer
         int battlePrompts = 0;              // in battle: 1 switch/back, 2 forced send-out
+        PartyLook look = PartyLook::Current;    // PartyScreen.cpp sets it (PartyLookFor); the battle's list stays Current
     };
 
     struct SummaryView
@@ -313,9 +343,28 @@ namespace OneScreen
         int pos = 0, count = 0;
         bool hidden = false;                // Y: the game's own top screen shows instead
         bool judge = false;                 // X: native details / Judge
+        // Alola Edge / Honeycomb (Screens/SummaryStyled.hpp); PartyScreen.cpp fills it only then.
+        PartyLook look = PartyLook::Current;
+        u8 page = 0;                        // L/R: 0 Info, 1 Stats, 2 Moves
+        u8 moveCursor = 0;                  // Moves page: whose details show
+        u8 balls[6] = {};                   // the party: 0 fine, 1 a status, 2 fainted
+        u16 dexNo = 0;                      // 0: not known
+        bool alolaNo = false;               // dexNo is the Alola dex's (else the National one)
+        std::string trainer, trainerId;
+        int natureUp = -1, natureDown = -1; // display order; -1: the nature changes nothing
+        std::string characteristic;         // empty: not known, no row
+        std::string place;                  // where it was met; empty: none this game has a name for
+        u8 metLevel = 0;
+        bool hatched = false;               // it came from an Egg
+        u32 exp = 0;
+        u16 stats[6] = {};                  // HP, Atk, Def, SpA, SpD, Spe
+        u8 base[6] = {};                    // 0: not known
+        std::string abilityText, ball;
+        bool model = false;                 // the disc or gem is a window onto the game's 3D model, else the icon
+        u8 markings[6] = {};                // circle, triangle, square, heart, star, diamond: 0 off
     };
 
-    const char *JudgeWord(u8 iv, bool hyperTrained = false);
+    const char *JudgeWord(u8 iv, bool hyperTrained = false);     // in the player's language
 
     // Same area as the native X menu.
     static constexpr UI::Rect PartyArea = { 12, 8, 376, 224 };
@@ -335,7 +384,17 @@ namespace OneScreen
     UI::Rect PartyCardRect(int pos);
     // The menu page's option under (x, y) as last drawn (layer space), or -1.
     int PartyOptionAt(int x, int y);
+    // The item list's row under (x, y), or -1. Its rows in sight, those above the picked one, and px from row to row.
+    int PartyItemAt(const PartyView &view, int x, int y);
+    static const int PartyItemRows = 5, PartyItemsBefore = PartyItemRows / 2;
+    float PartyItemPitch(void);
     void DrawParty(UI::Canvas &canvas, const PartyView &view);
+    // The Party's fixed English words ("Choose", "Cancel", "Yes") in the player's language; anything
+    // else (a name, a choice the game made) as given.
+    std::string PartyWord(const std::string &en);
+    // PartyMenuLabel and PartyPocketName as the player reads them (those two stay English, for the log).
+    std::string PartyMenuWord(PartyMenuItem item);
+    std::string PartyPocketWord(PartyPocket pocket);
     void DrawSummary(UI::Canvas &canvas, const SummaryView &view);
     // A string that changes whenever the drawing would (cheap redraw test).
     std::string PartyViewKey(const PartyView &view);

@@ -66,6 +66,13 @@ namespace OneScreen
 
     bool QuickSaveRunning(void) { return s_running; }
 
+    bool QuickSaveWriting(u32 sceneManager)
+    {
+        int choice = -1;
+        const int state = Report(sceneManager, choice);
+        return s_running || SaveUnderWay(state, choice);
+    }
+
     u32 QuickSaveWorldFlags(u32 sceneManager)
     {
         if (!s_running) return 0;
@@ -95,16 +102,34 @@ namespace OneScreen
         return Utils::Format("%d:%02d %s", hour % 12 == 0 ? 12 : hour % 12, minute, hour < 12 ? "AM" : "PM");
     }
 
-    static void ReportResult(const std::string &result, std::vector<std::string> &log)
+    // notice: the line shown when it didn't save (refusals: SaveNoticeFor; a save that ran: SaveEndNotice).
+    static void ReportResult(const std::string &result, std::vector<std::string> &log, SaveNotice notice)
     {
         log.push_back("save: " + result);
         // Stars Deluxe: when it saved, so a glance says the save is fresh.
-        // The notice in our menus' language; a reason (the log's words) stays as it is.
-        const std::string shown = result == "saved"
-            ? Lang::Fill(TR("notice.saved", "Saved \xC2\xB7 {time}", "Notice after a quick save; {time} is the clock, e.g. 1:14 PM. Max 24"), { { "time", ClockText() } })
-            : Lang::Fill(TR("notice.save_problem", "Save: {result}", "Notice when a quick save didn't happen; {result} is a reason in English. Keep it short"), { { "result", result } });
+        // The notice in our menus' language. Why it didn't save, in the log's words, stays in the log: on screen
+        // a player reads one of three plain lines (SaveNotice).
+        std::string shown;
+        if (result == "saved")
+            shown = Lang::Fill(TR("notice.saved", "Saved \xC2\xB7 {time}", "Notice after a quick save; {time} is the clock, e.g. 1:14 PM. Max 24"), { { "time", ClockText() } });
+        else switch (notice)
+        {
+        case SaveNotice::NotNow:
+            shown = TR("quicksave.not_now", "Can't save here", "Notice when a quick save can't happen here: before the adventure is under way, in a battle, the boxes or Festival Plaza. Max 48");
+            break;
+        case SaveNotice::Busy:
+            shown = TR("quicksave.busy", "Can't save right now: try again in a moment", "Notice when a quick save can't happen because the game is busy (a menu, a talk, an event). Max 48");
+            break;
+        default:
+            shown = TR("quicksave.failed", "Save not confirmed: wait before trying again", "Notice when a quick save started but the game didn't confirm it. Max 48");
+            break;
+        }
         ShowNotice(shown,
                    result == "saved" ? NoticeKind::Done : NoticeKind::Problem, result == "saved" ? 150 : 240);
+    }
+    static void ReportResult(const std::string &result, std::vector<std::string> &log)
+    {
+        ReportResult(result, log, SaveNoticeFor(result));
     }
 
     void QuickSaveRequest(u32 sceneManager, std::vector<std::string> &log, bool fromMenu)
@@ -157,13 +182,16 @@ namespace OneScreen
         const bool ok = s_progress.done;
         s_running = false;
         SetPanelMode(!ok && FieldState(sceneManager) == FieldStateMenu ? PanelMode::Panel : s_previousPanel);
+        // On screen "failed" only once the game began writing or a problem was seen; B on the game's prompt and
+        // the other ends with nothing written read "busy" (SaveEndNotice). The log keeps the words.
+        const SaveNotice notice = SaveEndNotice(s_progress, !s_problem.empty());
         if (ok) ReportResult("saved", log);
-        else if (!s_problem.empty()) ReportResult("failed (" + s_problem + ")", log);
+        else if (!s_problem.empty()) ReportResult("failed (" + s_problem + ")", log, notice);
         else if (!s_progress.asked && !s_progress.writing && SceneModule(sceneManager) == SceneField
                  && (ActionProbeFlags() & WorldXMenu))
             ReportResult("refused (the game did not offer save confirmation)", log);
         else ReportResult("failed (" + std::string(s_progress.writing ? "save completion was not confirmed; do not retry until the game is idle"
             : s_progress.asked ? "confirmation changed or action was cancelled"
-            : "saving is not allowed, the save prompt was not recognized, or the action was cancelled") + ")", log);
+            : "saving is not allowed, the save prompt was not recognized, or the action was cancelled") + ")", log, notice);
     }
 }

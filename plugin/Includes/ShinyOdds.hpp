@@ -14,6 +14,11 @@ namespace OneScreen
     // Whether the player has the Shiny Charm (main loop, from the Bag): the fixed encounters (the
     // legendaries), which the game rolled once whatever, then get its two extra rolls.
     void ShinyOddsSetCharm(bool has);
+    // The setting and the charm as they are now (for other encounters' odds), and a PID
+    // made plain (not shiny) for this ID with the game's own helper (MakeNotRare).
+    unsigned ShinyOddsNow(void);
+    bool ShinyOddsCharm(void);
+    unsigned long ShinyOddsPlainPid(unsigned long id, unsigned long pid);
     // What the last rolls asked for (game roll counts) and gave, for the log.
     std::string ShinyOddsStatus(void);
 }

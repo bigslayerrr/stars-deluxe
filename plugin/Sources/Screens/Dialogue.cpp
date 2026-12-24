@@ -1,4 +1,5 @@
 #include "Screens/Dialogue.hpp"
+#include "Screens/SkipHint.hpp"
 #include "Cursor.hpp"
 #include "Buttons.hpp"
 
@@ -23,6 +24,9 @@
 #include "Screens/BattleScreen.hpp"
 #include "Screens/Pelago.hpp"
 #include "Screens/Boxes.hpp"
+#include "Screens/SetupScreen.hpp"
+#include "Screens/TalkStyled.hpp"
+#include "UI/Design.hpp"
 
 namespace OneScreen
 {
@@ -96,7 +100,7 @@ namespace OneScreen
     // construction references; still our own drawing): a tall centred fin, near-flat shoulder
     // points, the body a rounded block with the screen centred low on it, paddles on zig-zags at
     // its sides and feet at its corners. Shapes from UI/RotomArt.inc (a 100 x 100 design box);
-    // (x, y) its top left, s its scale. Mirrors .local/rotom/v7.py.
+    // (x, y) its top left, s its scale.
     static void DrawRotomDexV5(UI::Canvas &canvas, float x, float y, float s, bool blink = false)
     {
         namespace T = UI::Theme;
@@ -201,22 +205,24 @@ namespace OneScreen
         canvas.SetClip(saved);
     }
 
+    static UI::Color RotomPixelColour(char c)
+    {
+        switch (c)
+        {
+        case 'K': return UI::Rgb(0x2E, 0x10, 0x16); case 'R': return UI::Rgb(0xE8, 0x3C, 0x3A);
+        case 'L': return UI::Rgb(0xFF, 0x7E, 0x70); case 'D': return UI::Rgb(0xB8, 0x26, 0x2C);
+        case 'E': return UI::Rgb(0x84, 0x18, 0x22); case 'W': return UI::Rgb(0xFF, 0xFF, 0xFF);
+        case 'S': return UI::Rgb(0x9C, 0xDC, 0xF8); case 's': return UI::Rgb(0x58, 0xB4, 0xEC);
+        case 'N': return UI::Rgb(0x14, 0x2E, 0x86); case 'n': return UI::Rgb(0x3A, 0x74, 0xD8);
+        case 'k': return UI::Rgb(0x12, 0x14, 0x1A); case 'G': return UI::Rgb(0xC4, 0xCE, 0xDA); case 'b': return UI::Rgb(0x6A, 0xA8, 0xE8); case 'i': return UI::Rgb(0x3A, 0x8E, 0xE8); case 'p': return UI::Rgb(0x1E, 0x4F, 0xA8);
+        default: return UI::Rgb(0, 0, 0, 0);
+        }
+    }
+
     // The pixel version (Black / White style, 52 x 52 pixels from the v7 design): each row's runs
     // of one colour as one rect, at k layer units a pixel.
     static void DrawRotomPixelArt(UI::Canvas &canvas, s32 x, s32 y, s32 k, bool blink = false)
     {
-        const auto colour = [](char c) -> UI::Color {
-            switch (c)
-            {
-            case 'K': return UI::Rgb(0x2E, 0x10, 0x16); case 'R': return UI::Rgb(0xE8, 0x3C, 0x3A);
-            case 'L': return UI::Rgb(0xFF, 0x7E, 0x70); case 'D': return UI::Rgb(0xB8, 0x26, 0x2C);
-            case 'E': return UI::Rgb(0x84, 0x18, 0x22); case 'W': return UI::Rgb(0xFF, 0xFF, 0xFF);
-            case 'S': return UI::Rgb(0x9C, 0xDC, 0xF8); case 's': return UI::Rgb(0x58, 0xB4, 0xEC);
-            case 'N': return UI::Rgb(0x14, 0x2E, 0x86); case 'n': return UI::Rgb(0x3A, 0x74, 0xD8);
-            case 'k': return UI::Rgb(0x12, 0x14, 0x1A); case 'G': return UI::Rgb(0xC4, 0xCE, 0xDA); case 'b': return UI::Rgb(0x6A, 0xA8, 0xE8); case 'i': return UI::Rgb(0x3A, 0x8E, 0xE8); case 'p': return UI::Rgb(0x1E, 0x4F, 0xA8);
-            default: return UI::Rgb(0, 0, 0, 0);
-            }
-        };
         for (int r = 0; r < RotomPixelH; r++)
         {
             const char *row = (blink ? RotomPixelBlinkRows : RotomPixelRows)[r];
@@ -226,7 +232,7 @@ namespace OneScreen
                 int e = c + 1;
                 while (e < RotomPixelW && row[e] == ch) e++;
                 if (ch != '.')
-                    canvas.FillRect(UI::Rect{ x + c * k, y + r * k, (e - c) * k, k }, colour(ch));
+                    canvas.FillRect(UI::Rect{ x + c * k, y + r * k, (e - c) * k, k }, RotomPixelColour(ch));
                 c = e;
             }
         }
@@ -352,6 +358,19 @@ namespace OneScreen
         return assets != nullptr && assets->rotomArt.w > 0 ? 7 : 5;
     }
 
+    // How far to the right Rotom has to go so the picture's side doesn't cut it (16:10, 5:3); 0 on wider ones.
+    s32 RotomIn(s32 boxX)
+    {
+        const s32 side = (s32)std::ceil(UI::Design::Sx(UI::Design::PictureLeft()));
+        const UI::GameAssets *assets = UI::GetGameAssets();
+        if (RotomDrawStyle() == 7 && assets != nullptr && assets->rotomArt.w > 0 && assets->rotomArt.h > 0)
+        {
+            const s32 left = boxX + 6 - 54 * assets->rotomArt.w / assets->rotomArt.h / 2;     // it keeps to 0 by itself
+            return std::max<s32>(0, left) < side ? side - left : 0;
+        }
+        return std::max<s32>(0, side - (boxX + 12 - RotomPixelW));
+    }
+
     void DrawRotomBeside(UI::Canvas &canvas, s32 boxX, s32 boxY, s32 lift, bool blink)
     {
         const int style = RotomDrawStyle() == 7 || RotomDrawStyle() == 6 ? RotomDrawStyle() : 5;
@@ -389,6 +408,58 @@ namespace OneScreen
         UI::Theme::FillCircle(canvas, bx + w / 2, (float)boxY + 7, w * (0.30f - 0.015f * lift), UI::Rgb(0x05, 0x0C, 0x18, 0x50));
         DrawRotomDexV5(canvas, bx, by, sc, blink);
     }
+
+    // The pixel Rotom as a picture, 52 x 52 with a clear edge of one pixel. The host reads it where it is.
+    static const UI::ImageView &RotomPixelPicture(void)
+    {
+        static constexpr s32 Side = 54;
+        static_assert(RotomPixelW + 2 == Side && RotomPixelH + 2 == Side, "the pixel Rotom's size");
+        static u8 pixels[Side * Side * 4] = {};
+        static const UI::ImageView view{ pixels, Side, Side, Side * 4 };
+        static bool built = false;
+        for (s32 y = 0; !built && y < RotomPixelH; y++)
+            for (s32 x = 0; x < RotomPixelW; x++)
+            {
+                const UI::Color c = RotomPixelColour(RotomPixelRows[y][x]);
+                u8 *p = pixels + ((y + 1) * Side + x + 1) * 4;
+                p[0] = c.r; p[1] = c.g; p[2] = c.b; p[3] = c.a;
+            }
+        built = true;
+        return view;
+    }
+
+    void DrawRotomSmall(UI::Canvas &canvas, float x, float y, float w, float h)
+    {
+        const float cx = UI::Design::Sx(x + w / 2.f), cy = UI::Design::Sy(y + h / 2.f);
+        const int style = RotomDrawStyle();
+        const UI::GameAssets *assets = UI::GetGameAssets();
+        if (style == 7 && assets != nullptr && assets->rotomArt.w > 0 && assets->rotomArt.h > 0)
+        {
+            // Wider than tall: as high as the spot, a little over its sides at most.
+            const UI::Image &art = assets->rotomArt;
+            s32 ah = (s32)std::lround(h / 4.5f), aw = (s32)std::lround((float)ah * art.w / art.h);
+            const s32 most = (s32)std::floor((w + 8.f) / 4.5f);
+            if (aw > most) { aw = most; ah = (s32)std::lround((float)aw * art.h / art.w); }
+            canvas.DrawImage(UI::ImageView{ art.rgba.data(), art.w, art.h, art.w * 4 }, UI::Rect{ 0, 0, art.w, art.h },
+                             UI::Rect{ (s32)std::lround(cx - aw / 2.f), (s32)std::lround(cy - ah / 2.f), aw, ah },
+                             UI::ImageFilter::Bilinear, UI::Rgb(255, 255, 255));
+        }
+        else if (style == 6)
+        {
+            // Two screen pixels to one of its own, on the 1080p picture's whole pixels: 24 units are 108 px, and an even
+            // place is a whole pixel (9 px to 2 units).
+            const UI::ImageView &view = RotomPixelPicture();
+            const auto even = [](float v) { return 2 * (s32)std::floor(v / 2.f); };
+            canvas.DrawImage(view, UI::Rect{ 0, 0, view.width, view.height }, UI::Rect{ even(cx - 12.f), even(cy - 12.f), 24, 24 },
+                             UI::ImageFilter::Nearest, UI::Rgb(255, 255, 255));
+        }
+        else
+        {
+            const float s = h / 4.5f / 100.f;
+            DrawRotomDexV5(canvas, cx - 50.f * s, cy - 50.f * s, s);
+        }
+    }
+
     static const UI::PokeIcon &RotomPixel(void)
     {
         static UI::PokeIcon icon;
@@ -459,6 +530,8 @@ namespace OneScreen
     // A tap on the field's HD message box (phones, Mac; host flag 8) is A, as the button: the
     // game's touch screen spans the picture there, so the touch is hidden from the game and the
     // host's tap block is lifted while the box waits (no choice list up).
+    // Alola Edge / Honeycomb.
+    static bool Styled(void) { return GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices(); }
     static bool s_takesTaps = false;
     bool DialogueTakesTaps(void) { return s_takesTaps; }
     static void DialogueTaps(bool boxUp)
@@ -478,7 +551,8 @@ namespace OneScreen
             return;
         float x, y;
         TouchToLayer(tx, ty, x, y);
-        if (x >= Area.x && x < Area.Right() && y >= Area.y && y < Area.Bottom())
+        const UI::Rect box = Styled() ? Screens::TalkPlate() : Area;
+        if (x >= box.x && x < box.Right() && y >= box.y && y < box.Bottom())
             ButtonsPress(Key::A, 3);
     }
 
@@ -516,7 +590,7 @@ namespace OneScreen
         // text was hidden with the intro box's and never drawn (hex's report, beta.7).
         // Poké Pelago runs in the same scene (its Resort module loaded): not the intro. Its
         // panes share the intro box's names (BG_00, Cur_00...), and hiding them, with the taps
-        // held back, left Mohn's hut menu taking no input at all (Tiñin, beta.9, 8 Dec).
+        // held back, left Mohn's hut menu taking no input at all (a player, beta.9, 8 Dec).
         const bool intro = scene == "main:0064787C" && !PelagoDetected(sceneManager, scene);
         const bool on = UI::Record::HostActive()
                         && (intro ? IntroMessageLines(now.line1, now.line2)
@@ -541,15 +615,17 @@ namespace OneScreen
         {
             std::vector<std::string> labels;
             int cursor = -1;
-            now.choosing = (FieldChoices(labels, cursor) && !labels.empty()) || ShopCounterUp()
-                           // The catch's and the evolution's Yes / No are buttons: a tap on the box picked the lit one.
-                           || ((BattleScreenCatchQuestion() || evolution) && ButtonChoices(labels, cursor));
+            now.choosing = (FieldChoices(labels, cursor) && !labels.empty()) || ShopCounterUp();
+            // After a catch and in an evolution the answers are buttons, not a field list: a tap on the
+            // box there took the marked one.
+            if (!now.choosing && (BattleScreenCatchQuestion() || evolution))
+                now.choosing = ButtonChoices(labels, cursor) && !labels.empty();
         }
         // Also after a catch (the Pokedex's "Please select a Pokemon to swap from your party."),
         // in an evolution and in the intro: the same HD box, where a tap did nothing and a
         // touch-only player was stuck (Thor, 7 Dec).
         DialogueTaps((scene == SceneField || BattleScreenCatchQuestion() || evolution || intro)
-                     && !now.line1.empty() && !now.choosing);
+                     && !now.line1.empty() && !now.choosing && !CutsceneSkipCoverWanted());     // under its cover: only "Stop skipping"
         // The PC's question under its slot menu drops out for a few frames while the menu's
         // cursor moves: hold it (it faded out and back in on every move).
         static u32 s_frame = 0, s_seenAt = 0;
@@ -612,12 +688,60 @@ namespace OneScreen
         }
     }
 
+    // The same box in Alola Edge and Honeycomb. True while it has to be drawn again; draws with a canvas.
+    static bool DrawStyledTalk(UI::Canvas *canvas, const Lines &l, bool fresh)
+    {
+        static Screens::TalkTyping s_typing;
+        static u32 s_shownMs = 0, s_seenMs = 0, s_doneMs = 0;
+        static int s_letters = -1, s_bob = 0;
+        static bool s_moved = false;
+        const u32 now = std::max<u32>(1, (u32)osGetTime());
+        const bool off = GetSettings().menuMotion == 2;
+        Screens::TalkView v;
+        v.line1 = l.line1; v.line2 = l.line2; v.name = l.name; v.choosing = l.choosing;
+        v.rotom = IsRotom(l.name);
+        if (v.rotom) v.rotomIn = RotomIn(Screens::TalkPlate().x);
+        if (!l.name.empty()) SpeakerTag(l.name, v.tag, v.ink);
+        // Not drawn for a while: it comes up anew, and types anew (the same line twice stood there whole).
+        if (now - s_seenMs > 300) { s_shownMs = now; s_typing = Screens::TalkTyping(); }
+        s_seenMs = now;
+        Screens::TalkClock c;
+        c.reduced = GetSettings().reducedMotion;
+        if (!off) c.shown = (float)(now - s_shownMs) / 1000.f;
+        c.letters = s_typing.Step(l.line1, l.line2, now, off ? 0 : Screens::TalkTyping::PerSecond(UI::Record::TextSpeed()));
+        const bool moving = Screens::TalkMoving(v, c);
+        if (moving) s_doneMs = now;
+        if (!off && !c.reduced && !l.choosing) c.waiting = (float)(now - s_doneMs) / 1000.f;
+        const int bob = Screens::TalkBob(c.waiting);
+        const bool draw = fresh || c.shown < 0.3f || c.letters != s_letters || bob != s_bob || moving != s_moved;
+        if (canvas == nullptr) return draw;
+        s_letters = c.letters; s_bob = bob; s_moved = moving;
+        Screens::DrawTalk(*canvas, v, GetSettings().uiStyle == UiStyle::Honeycomb, c);
+        if (v.rotom)
+        {
+            const UI::Rect box = Screens::TalkPlate();
+            DrawRotomBeside(*canvas, box.x + v.rotomIn, box.y, c.reduced || off ? 0 : (s32)s_rotomLift, s_rotomBlink);
+        }
+        return draw;
+    }
+
+    bool DialogueNow(std::string &line1, std::string &line2)
+    {
+        line1 = s_lines.line1;
+        line2 = s_lines.line2;
+        return !line1.empty() || !line2.empty();
+    }
+
+    static bool s_drawn = false;        // OSD callback
+    bool DialogueDrawn(void) { return s_drawn; }
+
     bool DialogueOnScreen(const Screen &screen)
     {
         if (!screen.IsTop)
             return false;
-        if (!UI::Record::HostActive())
+        if (!UI::Record::HostActive() || BoxesStyledShown() || SetupScreenHidesGame())
         {
+            s_drawn = false;
             s_layer.Hide();
             s_capLayer.Hide();
             return false;
@@ -659,6 +783,7 @@ namespace OneScreen
             }
             s_capDirty = false;
             const bool show = !s_draw.line1.empty() || !s_draw.line2.empty();
+            s_drawn = show;
             if (!show)
                 s_layer.Hide();
             else
@@ -666,8 +791,14 @@ namespace OneScreen
                 const UI::Surface fb = SurfaceFromScreen(screen);
                 bool fresh = s_dirty;
                 const bool rotom = IsRotom(s_draw.name);
-                const UI::Rect area = rotom ? RotomArea : Area;
-                if (!s_layer.Matches(fb) || s_layer.Area().x != area.x || s_layer.Area().y != area.y)
+                const bool styled = Styled();
+                static u32 s_look = 0;      // the look or the font changed in the Stars menu
+                const u32 look = (u32)GetSettings().uiStyle | (T::UsingGameFont() ? 8u : 0u);
+                if (look != s_look) fresh = true;
+                s_look = look;
+                if (styled) fresh = DrawStyledTalk(nullptr, s_draw, fresh);
+                const UI::Rect area = styled ? Screens::TalkBox(rotom) : rotom ? RotomArea : Area;
+                if (!s_layer.Matches(fb) || s_layer.Area().x != area.x || s_layer.Area().y != area.y || s_layer.Area().w != area.w)
                 {
                     s_layer.Setup(fb, area, 0, nullptr, 0);
                     fresh = true;
@@ -675,7 +806,9 @@ namespace OneScreen
                 if (fresh)
                 {
                     UI::Canvas canvas = s_layer.Begin();
-                    if (canvas.Recording())
+                    if (canvas.Recording() && styled)
+                        DrawStyledTalk(&canvas, s_draw, true);
+                    else if (canvas.Recording())
                     {
                         const UI::Rect box = { Area.x, Area.y + 14, Area.w, Area.h - 14 };
                         canvas.Shadow(box, 14);

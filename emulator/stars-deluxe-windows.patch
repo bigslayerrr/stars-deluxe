@@ -45,10 +45,10 @@ index 04be4ca..b4540e1 100644
 -0                       RT_MANIFEST             "../../dist/azahar.manifest"
 +1                       RT_MANIFEST             "../../dist/stars-deluxe.manifest"
 diff --git a/src/citra_qt/CMakeLists.txt b/src/citra_qt/CMakeLists.txt
-index 26bb807..bb22e90 100644
+index 5b85648..4f0f63e 100644
 --- a/src/citra_qt/CMakeLists.txt
 +++ b/src/citra_qt/CMakeLists.txt
-@@ -305,6 +305,15 @@ endif()
+@@ -329,6 +329,15 @@ endif()
  create_target_directory_groups(citra_qt)
  
  target_link_libraries(citra_qt PRIVATE audio_core citra_common citra_core input_common network video_core)
@@ -65,10 +65,10 @@ index 26bb807..bb22e90 100644
  target_link_libraries(citra_qt PRIVATE ${PLATFORM_LIBRARIES} Threads::Threads)
  
 diff --git a/src/citra_qt/citra_qt.cpp b/src/citra_qt/citra_qt.cpp
-index 448d6a8..a5017b5 100644
+index 513e343..ca004ac 100644
 --- a/src/citra_qt/citra_qt.cpp
 +++ b/src/citra_qt/citra_qt.cpp
-@@ -44,6 +44,10 @@
+@@ -47,6 +47,10 @@
  #include "citra_qt/applets/swkbd.h"
  #include "citra_qt/bootmanager.h"
  #include "citra_qt/stars_overlay.h"
@@ -79,7 +79,7 @@ index 448d6a8..a5017b5 100644
  #include "citra_qt/camera/qt_multimedia_camera.h"
  #include "citra_qt/camera/still_image_camera.h"
  #include "citra_qt/citra_qt.h"
-@@ -259,6 +263,17 @@ static int GetMajorVersion(const std::string& version) {
+@@ -262,6 +266,17 @@ static int GetMajorVersion(const std::string& version) {
  }
  #endif
  
@@ -97,7 +97,7 @@ index 448d6a8..a5017b5 100644
  GMainWindow::GMainWindow(Core::System& system_)
      : ui{std::make_unique<Ui::MainWindow>()}, system{system_}, movie{system.Movie()},
        user_data_migrator{this}, config{std::make_unique<QtConfig>()}, emu_thread{nullptr} {
-@@ -542,11 +557,14 @@ GMainWindow::GMainWindow(Core::System& system_)
+@@ -545,11 +560,14 @@ GMainWindow::GMainWindow(Core::System& system_)
      physical_devices = GetVulkanPhysicalDevices();
  #endif
  #if defined(_WIN32) && defined(ENABLE_VULKAN) && defined(ENABLE_OPENGL)
@@ -116,24 +116,24 @@ index 448d6a8..a5017b5 100644
      }
  #endif
  
-@@ -1054,6 +1072,16 @@ void GMainWindow::RestoreUIState() {
+@@ -1063,6 +1081,16 @@ void GMainWindow::RestoreUIState() {
  
      game_list->LoadInterfaceLayout();
  
 +    // Stars Deluxe: always one window. With Single Window Mode off the game list stays up as a
-+    // second window beside the game (tester, Windows: "it shows both"), and the HD overlay, a
++    // second window beside the game (player, Windows: "it shows both"), and the HD overlay, a
 +    // tool window of the main window, is no longer kept above the picture. A setting saved off
 +    // by an earlier run is put back on, and the menu entry is removed.
 +    UISettings::values.single_window_mode = true;
 +    // Stars Deluxe: the game and its update are installed on the virtual SD card; with "Use
-+    // virtual SD card" off the update is not found (tester, beta.5). Always on, like the single
++    // virtual SD card" off the update is not found (player, beta.5). Always on, like the single
 +    // window (Configure > Storage shows it ticked and greyed).
 +    Settings::values.use_virtual_sd = true;
 +    ui->menu_View->removeAction(ui->action_Single_Window_Mode);
      ui->action_Single_Window_Mode->setChecked(UISettings::values.single_window_mode.GetValue());
      ToggleWindowMode();
  
-@@ -1591,6 +1619,25 @@ void GMainWindow::BootGame(const QString& filename) {
+@@ -1688,6 +1716,25 @@ void GMainWindow::BootGame(const QString& filename) {
              title_id == 0 ? name : fmt::format("{:016X}", title_id);
          LOG_INFO(Frontend, "Loading per application config file for title {}", config_file_name);
          QtConfig per_game_config(config_file_name, QtConfig::ConfigType::PerGameConfig);
@@ -159,7 +159,7 @@ index 448d6a8..a5017b5 100644
      }
  
      // Artic Server cannot accept a client multiple times, so multiple loaders are not
-@@ -1615,7 +1662,16 @@ void GMainWindow::BootGame(const QString& filename) {
+@@ -1712,7 +1759,16 @@ void GMainWindow::BootGame(const QString& filename) {
      game_list->SaveInterfaceLayout();
      config->Save();
  
@@ -176,7 +176,7 @@ index 448d6a8..a5017b5 100644
          render_window->ReleaseRenderTarget();
          secondary_window->ReleaseRenderTarget();
          return;
-@@ -1698,12 +1754,23 @@ void GMainWindow::BootGame(const QString& filename) {
+@@ -1795,12 +1851,23 @@ void GMainWindow::BootGame(const QString& filename) {
      }
  
      OnResumeGame(true);
@@ -200,14 +200,14 @@ index 448d6a8..a5017b5 100644
      stars_overlay->Stop();
  
      if (ui->action_Fullscreen->isChecked()) {
-@@ -2796,7 +2863,27 @@ void GMainWindow::ToggleSecondaryFullscreen() {
+@@ -2919,7 +2986,27 @@ void GMainWindow::ToggleSecondaryFullscreen() {
      }
  }
  
 +// Stars Deluxe (Windows): a borderless window covering the whole monitor that presents with
 +// OpenGL or Vulkan is put into direct flip by Windows, and other windows over it are no longer
 +// composited until it loses focus: the HD overlay (a tool window over the picture) vanished in
-+// full screen and came back on Alt+Tab (tester, beta.3). A one-pixel border keeps the window
++// full screen and came back on Alt+Tab (player, beta.3). A one-pixel border keeps the window
 +// composited (Qt's documented fix for full-screen OpenGL windows).
 +static void StarsKeepComposited(QWidget* widget) {
 +#ifdef _WIN32
@@ -242,10 +242,10 @@ index 437b775..38b7920 100644
      ui->toggle_compress_cia->setChecked(Settings::values.compress_cia_installs.GetValue());
      ui->async_fs_operations->setChecked(Settings::values.async_fs_operations.GetValue());
 diff --git a/src/citra_qt/stars_overlay.cpp b/src/citra_qt/stars_overlay.cpp
-index 026d823..eebe67d 100644
+index ffe7ebc..0e03168 100644
 --- a/src/citra_qt/stars_overlay.cpp
 +++ b/src/citra_qt/stars_overlay.cpp
-@@ -30,6 +30,10 @@
+@@ -37,6 +37,10 @@
  #include <QWindow>
  #include "citra_qt/bootmanager.h"
  #include "citra_qt/stars_overlay.h"
@@ -256,14 +256,14 @@ index 026d823..eebe67d 100644
  #include "common/file_util.h"
  #include "common/logging/log.h"
  #include "common/settings.h"
-@@ -526,6 +530,164 @@ static void InstallBundledPlugin() {
+@@ -859,6 +863,181 @@ static void InstallBundledPlugin() {
  }
  
  // --- The window ----------------------------------------------------------------------------------
 +#ifdef _WIN32
 +// Windows: window capture (Discord's and OBS's "window" source, Windows.Graphics.Capture) takes
 +// one top-level window and its child windows. The overlay as its own tool window was left out,
-+// so streams and clips showed the game's original screens (tester, beta.5). It is drawn instead
++// so streams and clips showed the game's original screens (player, beta.5). It is drawn instead
 +// into a layered child window over the game picture (layered child windows: Windows 8 and later,
 +// declared in Azahar's manifest), with per-pixel alpha (UpdateLayeredWindow). The Qt window stays
 +// as a 1x1 invisible window: it only receives update() and paints into the child. Clicks go
@@ -277,6 +277,7 @@ index 026d823..eebe67d 100644
 +    void* bits = nullptr;
 +    int w = 0, h = 0;
 +    QRect placed;
++    int placed_for = 0; // render_window->width() that `placed` was worked out from
 +    bool shown = false;
 +    DWORD error = 0;
 +    const char* step = "";
@@ -394,43 +395,59 @@ index 026d823..eebe67d 100644
 +        if (resized)
 +            update();
 +    }
++    layered->placed_for = render_window->width();
 +}
 +
 +void StarsOverlay::PushLayered() {
 +    if (!layered || !layered->shown)
 +        return;
 +    const QRect px = layered->placed;
-+    if (px.width() <= 0 || px.height() <= 0 || !layered->Ensure(px.width(), px.height()))
++    if (px.width() <= 0 || px.height() <= 0 || !layered->Ensure(px.width(), px.height())) {
++        on_screen = {}; // a later bitmap starts empty
 +        return;
-+    const qreal dpr = render_window->width() > 0 ? px.width() / static_cast<qreal>(render_window->width()) : 1.0;
++    }
++    // From the size the child window has now: render_window can be resized before the next Tick moves it.
++    const qreal dpr = layered->placed_for > 0 ? px.width() / static_cast<qreal>(layered->placed_for) : 1.0;
 +    QImage image(static_cast<uchar*>(layered->bits), px.width(), px.height(), px.width() * 4,
 +                 QImage::Format_ARGB32_Premultiplied);
 +    image.setDevicePixelRatio(dpr);
-+    image.fill(Qt::transparent);
-+    {
-+        QPainter p(&image);
-+        PaintOverlay(p);
-+    }
++    // The bitmap keeps the last picture, and so does the window: only the rows that changed are painted
++    // and handed over (at 4K the whole picture is 33 MB).
++    const QRect rows = PaintPicture(image);
++    if (rows.isEmpty())
++        return;
 +    POINT src{0, 0};
 +    SIZE size{px.width(), px.height()};
 +    BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-+    UpdateLayeredWindow(layered->hwnd, nullptr, nullptr, &size, layered->dc, &src, 0, &blend, ULW_ALPHA);
++    const RECT changed{0, rows.top(), px.width(), rows.top() + rows.height()};
++    UPDATELAYEREDWINDOWINFO info{};
++    info.cbSize = sizeof(info);
++    info.psize = &size;
++    info.hdcSrc = layered->dc;
++    info.pptSrc = &src;
++    info.pblend = &blend;
++    info.dwFlags = ULW_ALPHA;
++    info.prcDirty = rows.height() < px.height() ? &changed : nullptr;
++    if (!UpdateLayeredWindowIndirect(layered->hwnd, &info) &&
++        !UpdateLayeredWindow(layered->hwnd, nullptr, nullptr, &size, layered->dc, &src, 0, &blend, ULW_ALPHA))
++        on_screen = {}; // not shown: the next picture is a whole one
++    HandedOver();
 +}
 +#endif
 +
  StarsOverlay::StarsOverlay(QWidget* main_window, GRenderWindow* render_window_, Core::System& system_)
      : QWidget(main_window, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowTransparentForInput |
                                 Qt::WindowDoesNotAcceptFocus | Qt::NoDropShadowWindowHint),
-@@ -538,6 +700,8 @@ StarsOverlay::StarsOverlay(QWidget* main_window, GRenderWindow* render_window_,
+@@ -871,6 +1050,8 @@ StarsOverlay::StarsOverlay(QWidget* main_window, GRenderWindow* render_window_,
  #ifdef __APPLE__
-     // Which build a tester runs, near the top of every log (Azahar's own line names the commit).
+     // Which build a player runs, near the top of every log (Azahar's own line names the commit).
      LOG_INFO(Frontend, "Stars Deluxe {}", StarsMac::AppVersion());
 +#elif defined(STARS_VERSION)
 +    LOG_INFO(Frontend, "Stars Deluxe {}", STARS_VERSION);
  #endif
      InstallBundledPlugin();
      if (render_window) {
-@@ -549,6 +713,8 @@ StarsOverlay::StarsOverlay(QWidget* main_window, GRenderWindow* render_window_,
+@@ -882,6 +1063,8 @@ StarsOverlay::StarsOverlay(QWidget* main_window, GRenderWindow* render_window_,
      title = std::make_unique<StarsTitle>();
  #ifdef __APPLE__
      title->version = QString::fromStdString(StarsMac::AppVersion());
@@ -439,7 +456,7 @@ index 026d823..eebe67d 100644
  #endif
      music = std::make_unique<StarsTitleMusic>(this);
      clock.start();
-@@ -605,6 +771,10 @@ void StarsOverlay::Stop() {
+@@ -955,6 +1138,10 @@ void StarsOverlay::Stop() {
      if (mac_layer)
          StarsMac::HideLayerView(mac_layer);
  #endif
@@ -450,7 +467,7 @@ index 026d823..eebe67d 100644
  }
  
  std::vector<u8> StarsOverlay::ReadMemory(u32 address, u32 size) {
-@@ -755,9 +925,16 @@ void StarsOverlay::AttachToMainWindow() {
+@@ -1149,9 +1336,16 @@ void StarsOverlay::AttachToMainWindow() {
  }
  
  void StarsOverlay::PlaceOverTopScreen() {
@@ -468,7 +485,7 @@ index 026d823..eebe67d 100644
      if (geometry() != global)
          setGeometry(global);
      const auto& layout = render_window->GetFramebufferLayout();
-@@ -1342,6 +1519,12 @@ QImage StarsOverlay::Decode(u32 address, int width, int height, int stride, int
+@@ -1791,6 +1985,12 @@ QImage StarsOverlay::Decode(u32 address, int width, int height, int stride, int
  
  // --- Drawing -------------------------------------------------------------------------------------
  void StarsOverlay::paintEvent(QPaintEvent*) {
@@ -482,10 +499,10 @@ index 026d823..eebe67d 100644
      PaintOverlay(p);
  }
 diff --git a/src/citra_qt/stars_overlay.h b/src/citra_qt/stars_overlay.h
-index 0db5928..8e0ff7c 100644
+index 1bb6079..6dc2b4e 100644
 --- a/src/citra_qt/stars_overlay.h
 +++ b/src/citra_qt/stars_overlay.h
-@@ -63,6 +63,14 @@ private:
+@@ -72,6 +72,14 @@ private:
      bool PlaceMacLayer();
      void PushMacLayer();
  #endif

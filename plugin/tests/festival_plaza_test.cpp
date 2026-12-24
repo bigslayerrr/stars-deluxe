@@ -61,12 +61,12 @@ static void Keys()
     CHECK(!screen.Ready()); CHECK(screen.CaptureKeys()==0);
     screen.Sampled(FestivalCaptures::hub,log); screen.Sampled(FestivalCaptures::hub,log); CHECK(!screen.Ready());
     screen.Sampled(FestivalCaptures::hub,log); CHECK(screen.Ready());
-    CHECK(screen.CaptureKeys()==(ScreenKey::L|ScreenKey::R|ScreenKey::Start|ScreenKey::Select));
+    CHECK(screen.CaptureKeys()==(ScreenKey::X|ScreenKey::Y|ScreenKey::L|ScreenKey::R|ScreenKey::Start|ScreenKey::Select));
     for(u32 key:{ScreenKey::A,ScreenKey::DPad,ScreenKey::CPad,ScreenKey::L|ScreenKey::R}) CHECK(!screen.Key(key,log));
-    const u32 keys[]={ScreenKey::L,ScreenKey::R,ScreenKey::Start,ScreenKey::Select};
-    const char *buttons[]={"festival_plaza.pokemon","festival_plaza.bag","festival_plaza.profile","festival_plaza.back"};
-    const int xy[][2]={{187,213},{229,213},{145,213},{16,223}};
-    for(int i=0;i<4;++i)
+    const u32 keys[]={ScreenKey::X,ScreenKey::Y,ScreenKey::L,ScreenKey::R,ScreenKey::Start,ScreenKey::Select};
+    const char *buttons[]={"festival_plaza.battle","festival_plaza.trade","festival_plaza.pokemon","festival_plaza.bag","festival_plaza.profile","festival_plaza.back"};
+    const int xy[][2]={{80,113},{240,113},{187,213},{229,213},{145,213},{16,223}};
+    for(int i=0;i<6;++i)
     {
         const auto *def=screen.Key(keys[i],log); CHECK(def); if(!def) continue;
         CHECK(CheckAction(*def).empty()); CHECK(!std::strcmp(def->steps[0].button,buttons[i]));
@@ -131,7 +131,10 @@ static void Preview(float scale,const char *dir)
     for(int i=0;i<width*(int)(216*scale)*3;++i) CHECK(pixels[i]==130);
     CHECK(HiResScreenSmoke::Run(FestivalPlazaArea,ScreenStyle::Radius,[&](UI::Canvas &c){screen.Draw(c);}));
     using namespace UI::Theme;
-    CHECK(5+PromptWidth(Button::L,"Party")+3+PromptWidth(Button::R,"Bag")+3+PromptWidth(Button::Start,"Profile")+3+PromptWidth(Button::B,"Leave")<=FestivalPlazaArea.w);
+    // The bar's four prompts take no more room than the four it had before (L Party, R Bag,
+    // Start Profile, Select Leave), which drew whole on the Thor and the Mac.
+    CHECK(PromptWidth(Button::X,"Battle")+PromptWidth(Button::Y,"Trade")+PromptWidth(Button::L,"Party")+PromptWidth(Button::Select,"Leave")
+          <=PromptWidth(Button::L,"Party")+PromptWidth(Button::R,"Bag")+PromptWidth(Button::Start,"Profile")+PromptWidth(Button::Select,"Leave"));
     if(!dir) return;
     const auto path=std::string(dir)+(scale==1?"/festival-plaza-1x.ppm":"/festival-plaza-2.5x.ppm");
     FILE *f=std::fopen(path.c_str(),"wb"); CHECK(f); if(!f) return;

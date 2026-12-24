@@ -40,7 +40,7 @@ namespace OneScreen
     // 9 the power's description. Every step but 8 waits for a touch.
     enum class RotoLotoStep : u8 { None, Intro, Spinning, Result, Fading, Power, Waiting };
     RotoLotoStep RotoLotoStepFrom(u32 state);
-    // Job 21 (bug A: "Roto Loto acts up until a restart"): as RotoLotoStepFrom, but any other
+    // As RotoLotoStepFrom, but any other
     // non-zero state is Waiting instead of None. Only 0, 3, 5-9 were ever seen; in any other the
     // plugin showed nothing and took no A while the game waited for a touch on the hidden bottom
     // screen (any touch goes on while +0x100 is not 0: docs/ROTOM-FIELD.md:163-165).
@@ -90,6 +90,7 @@ namespace OneScreen
         bool busy = false;          // the answer's tap is being made
         int lines = 0;
         char text[RotomMaxLines][96] = {};  // question / reply / Roto Loto line, wrapped
+        char whole[768] = {};       // the same line, all of it, on one line: Alola Edge and Honeycomb wrap it themselves
         char answer[2][64] = {};
         char key[16] = {};          // the talk key, for the badge ("Up")
         RotoLotoStep loto = RotoLotoStep::None;
@@ -99,7 +100,7 @@ namespace OneScreen
     bool operator==(const RotomView &a, const RotomView &b);
     inline bool operator!=(const RotomView &a, const RotomView &b) { return !(a == b); }
 
-    // Fills view.text from `text`, wrapped to the box (at most RotomMaxLines).
+    // Fills view.text from `text`, wrapped to the box (at most RotomMaxLines), and view.whole.
     void RotomSetText(RotomView &view, const std::string &text);
 
     // What the keys pressed this frame do in `view`.
@@ -135,7 +136,7 @@ namespace OneScreen
     // question, Answer with `answer` set to the pill under it; on a Roto Loto box, Next anywhere on
     // the box, as A does. None elsewhere, and whenever the keys would do nothing (busy, fading).
     RotomKey RotomTap(const RotomView &view, int x, int y, int &answer);
-    // Job 21: a tap while the "Rotom wants to talk" badge shows. `anywhere` (PC and Mac, where a
+    // A tap while the "Rotom wants to talk" badge shows. `anywhere` (PC and Mac, where a
     // click anywhere on the game already meant "talk to Rotom") talks wherever it lands; otherwise
     // (phones) only on the badge, give or take RotomBadgeSlop pixels. Talk or None.
     static constexpr int RotomBadgeSlop = 16;

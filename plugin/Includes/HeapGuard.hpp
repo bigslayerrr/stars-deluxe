@@ -14,6 +14,6 @@ namespace OneScreen
     std::string HeapGuardStatus(void);
     // Test only: write text over the lists, as the crash did.
     void HeapGuardBreakForTest(void);
-    // Test only: point the list array pointer at text, as PuggyPup's crash (beta.25) did.
+    // Test only: point the list array pointer at text, as a player's crash (beta.25) did.
     void HeapGuardBreakPointerForTest(void);
 }

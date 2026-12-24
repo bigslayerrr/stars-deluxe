@@ -65,7 +65,7 @@ inline bool ProbeBattleBurst(const BattlePowerPixel *pixels) {
     return score >= 10;
 }
 // The same points by shape, not exact colour: a bright grey outline (every channel 170+, within
-// 32 of each other) and a near-black inside (every channel 50 or less), 10 of 12. kichou_7 (beta.19,
+// 32 of each other) and a near-black inside (every channel 50 or less), 10 of 12. A player (beta.19,
 // Windows, 13 Dec): the outline read about 210-238 there, so the exact probe missed the button.
 // Only used while the player's battler is Necrozma (BattleScreen.cpp), so it can be loose.
 inline bool ProbeBattleBurstLoose(const BattlePowerPixel *pixels) {
@@ -142,14 +142,15 @@ inline BattleTargetRef TargetRecord(BattleKind kind, uint8_t plate) {
     const uint8_t safe = plate < 4 ? plate : 2;
     return {clients[safe], records[safe]};
 }
-// Conservative known spread attacks; unknown moves keep ordinary target choice.
+// Conservative known spread attacks; unknown moves keep ordinary target choice. (Not Night Daze, 539, and Light of
+// Ruin, 617: one target.)
 inline bool IsSpreadMove(unsigned move) {
     switch (move) {
     case 13: case 39: case 43: case 45: case 51: case 57: case 59: case 75:
     case 81: case 89: case 129: case 153: case 157: case 196: case 222:
     case 230: case 239: case 257: case 284: case 304: case 323: case 330:
-    case 435: case 436: case 482: case 523: case 539: case 545: case 572:
-    case 586: case 591: case 605: case 614: case 617: case 618: case 619:
+    case 435: case 436: case 482: case 523: case 545: case 572:
+    case 586: case 591: case 605: case 614: case 618: case 619:
     case 691: case 720: return true;
     default: return false;
     }

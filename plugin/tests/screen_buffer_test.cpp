@@ -133,8 +133,25 @@ static void TestHeap(void)
     CHECK(ScreenBuffer::HeapLog("x shown").compare(0, 16, "mem: x shown, he") == 0);
 }
 
+// The log's "memory: getting low": nothing in ordinary play, one line under 1 MB, one more for each 256 KB lost after it.
+static void TestHeapFall(void)
+{
+    ScreenBuffer::HeapFall fall;
+    for (size_t kb : { 4900u, 2200u, 1500u, 1024u }) CHECK(!fall.Step(kb * 1024));
+    CHECK(fall.Step(1003 * 1024));
+    CHECK(!fall.Step(1003 * 1024) && !fall.Step(800 * 1024) && !fall.Step(3000 * 1024) && !fall.Step(900 * 1024));
+    CHECK(fall.Step(700 * 1024));
+    CHECK(fall.Step(100 * 1024));       // two steps at once are one line
+    CHECK(!fall.Step(90 * 1024) && !fall.Step(0));
+    int lines = 0;
+    ScreenBuffer::HeapFall slow;
+    for (size_t left = 5000 * 1024; left >= 1024; left -= 1024) lines += slow.Step(left);
+    CHECK(lines == 4);
+}
+
 int main(void)
 {
+    TestHeapFall();
     TestBorrowing();
     TestAreasFit();
     TestHeap();

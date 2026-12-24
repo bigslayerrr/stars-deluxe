@@ -458,8 +458,7 @@ l'image disque développeur d'Apple (environ 20 MB). Sur les iOS plus anciens, u
 
 **Est-ce que je peux utiliser Mystery Gift ?**
 Pas par Internet : Nintendo a fermé les serveurs en ligne de la 3DS en avril 2024, donc Mystery Gift
-par Internet ne peut pas se connecter et il n'y a rien à récupérer. Stars Deluxe n'a pas non plus de
-jeu en ligne (Combat et Échange de la Festi Plaza, Quick Link) : voir
+par Internet ne peut pas se connecter et il n'y a rien à récupérer. Voir
 [Limites connues](PLAYING.fr.md#limites-connues).
 
 **Pouvez-vous partager des Pokémon d'événement ou des cadeaux ?**

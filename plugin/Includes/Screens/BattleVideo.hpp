@@ -19,6 +19,8 @@
 
 namespace OneScreen
 {
+    namespace Screens { struct VideoView; }
+
     enum class VideoState : u8
     {
         Unknown,    // nothing decoded yet (or sliding)
@@ -61,10 +63,15 @@ namespace OneScreen
         // The game's explanation of the recorder (its title and lines), read from its screen:
         // with it the intro is one HD card over the whole screen instead of a row under the
         // game's own (low-resolution) page.
+        // While the recorder opens (m_waiting) the page keeps what it had when A was pressed: the game already writes
+        // the next page's title ("Link Battle") over its own for the last seconds, and the headline must not change
+        // under "Opening..." (Thor, 2026-12-23).
         void SetInfo(const std::string &title, const std::vector<std::string> &lines)
         {
-            if (!lines.empty()) { m_infoTitle = title; m_infoLines = lines; }
+            if (!lines.empty() && !m_waiting) { m_infoTitle = title; m_infoLines = lines; Watch(); }
         }
+
+        void SetClock(u32 ms) override { m_now = ms; }
 
         // Readings in a row before a state counts. Other waits longer: the
         // screens slide between states and look like nothing known meanwhile.
@@ -78,5 +85,16 @@ namespace OneScreen
         VideoState m_candidate = VideoState::Unknown;
         u32 m_candidateCount = 0;
         bool m_opening = false;
+
+        // Alola Edge / Honeycomb (Screens/VideoStyled.hpp)
+        void Watch(void);
+        Screens::VideoView View(void) const;
+        static const u32 StillIntro = 30;   // readings: A was pressed, but the game's intro stays
+        VideoState m_seen = VideoState::Unknown;
+        bool m_seenPage = false, m_wasWaiting = false;
+        bool m_waiting = false;             // from A until the game shows something else (m_opening ends earlier)
+        u32 m_introSince = 0;
+        u32 m_now = 0, m_shownAt = 0, m_openedAt = 0, m_changedAt = 0;
+        bool m_changes = false;
     };
 }

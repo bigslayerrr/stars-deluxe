@@ -7,6 +7,8 @@
 
 namespace OneScreen
 {
+    struct BoxMon;
+
     // The native PC boxes (P2-6): while the game's Box screen is up on the
     // hidden bottom screen, the top screen shows the box on screen (its
     // name, the Pokémon in each slot) and the party, with the game's own
@@ -34,6 +36,11 @@ namespace OneScreen
     bool BoxesMenuUp(void);
     // The HD box takes taps itself (phones, Mac): the host keeps them from the game's screen.
     bool BoxesTakesTaps(void);
+    // Alola Edge or Hau'oli Honeycomb draws the boxes, with the game's list, message and Marking as
+    // cards in them: the windows that show those over the Current look stay away.
+    bool BoxesStyledShown(void);
+    // The Pokemon at the cursor, for the details page; false: none, or not read.
+    bool BoxesCursorMon(BoxMon &out);
     bool BoxesRunCommand(const std::string &args, u32 sceneManager, std::vector<std::string> &log);
 
     std::string BoxesStatus(void);

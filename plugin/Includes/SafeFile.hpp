@@ -1,5 +1,5 @@
 #pragma once
-// A small text file on the SD card that must never be lost: the settings.
+// A small text file on the SD card that must never be lost : the settings, above all.
 // Written in place, it is empty from the moment it is opened until the text is in: a power cut or a closed app there took everything.
 // So the new text goes beside it first (NAME.new), whole and read back, and then takes its place. A NAME.new that is whole is never
 // older than the file: whoever reads next finishes the move. Its last line says that it is whole.

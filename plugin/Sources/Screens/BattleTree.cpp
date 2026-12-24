@@ -1,11 +1,28 @@
 #include "Screens/BattleTree.hpp"
+#include "Buttons.hpp"
+#include "Cursor.hpp"
+#include "Panel.hpp"
+#include "Screens/PromptTaps.hpp"
 
 #include <string>
 #include <vector>
 
+#include <3ds.h>
+
 #include "AutoPanel.hpp"
 #include "Box.hpp"
+#include "Lang.hpp"
 #include "Party.hpp"
+#include "SpeciesData.hpp"
+#include "LinkGuard.hpp"
+#include "Screens/OnlineBattle.hpp"
+#include "Screens/OnlineTrade.hpp"
+#include "Screens/TeamSelect.hpp"
+#include "Screens/TreeStyled.hpp"
+#include "Screens/OnlineFlow.hpp"
+#include "Screens/OnlinePlaza.hpp"
+#include "Settings.hpp"
+#include "UI/Design.hpp"
 #include "UI/IconService.hpp"
 #include "UI/PokeIcons.hpp"
 #include "UI/Device.hpp"
@@ -43,45 +60,89 @@ namespace OneScreen
             return false;
         }
     };
-    // The team select: the team in the middle of the carousel.
-    struct TeamMon
-    {
-        u16 species = 0, icon = 0;
-        bool iconReady = false, shiny = false;
-        u8 gender = 2;
-        std::string name, level;
-    };
-    struct TeamView
-    {
-        bool on = false;
-        std::string team, message;
-        bool unset = false;        // a team slot with no team ("?????")
-        TeamMon mons[6];
-        int count = 0;
-        std::string ask1, ask2;            // the question after A, with Yes / No
-        std::vector<std::string> choices;
-        int choice = -1;
-        bool operator!=(const TeamView &o) const
-        {
-            if (ask1 != o.ask1 || ask2 != o.ask2 || choices != o.choices || choice != o.choice) return true;
-            if (on != o.on || team != o.team || message != o.message || unset != o.unset || count != o.count) return true;
-            for (int i = 0; i < count; i++)
-                if (mons[i].species != o.mons[i].species || mons[i].name != o.mons[i].name || mons[i].level != o.mons[i].level
-                    || mons[i].iconReady != o.mons[i].iconReady || mons[i].gender != o.mons[i].gender) return true;
-            return false;
-        }
-    };
+    // The team select (Screens/TeamSelect.hpp, the view and its draw).
     static TeamView s_teamNow, s_teamDraw;
     // The facility, from the format select (the Battle Royal uses the same screens):
-    // "Battle Tree" or "Battle Royal", and whether its formats are ranks.
-    static std::string s_facility = "Battle Tree";
+    // "Battle Tree" or "Battle Royal", and whether its formats are ranks. Only the player who
+    // picks a link battle's rules sees that screen: the other one's pick screen says "Link
+    // Battle" (it said "Battle Tree" there, 17 Dec). Back to that when a
+    // link lobby opens and at each battle, so an earlier format never names a later screen.
+    static const char *const LinkTitle = "Link Battle";
+    static std::string s_facility = LinkTitle;
     static bool s_ranks = false;
     static TreeView s_now, s_draw;
     static Mutex s_lock;
     static bool s_dirty = false;
     static UI::Layer s_layer;
     static std::string s_lastScene;
+    static bool s_rulesPicked = false;      // a format was picked since the field (see BattleTreeUpdate)
+    // Stars Deluxe: a link battle (NBR lobby until the field) draws the style D online screens
+    // (Screens/OnlineBattle.cpp, mockups 04-06): this file's rules and pick screens step aside.
+    // The team screen (TeamSelect) keeps this look in both.
+    static LinkFlow s_link;
     static constexpr UI::Rect Area = { 0, 0, 400, 240 };
+    static constexpr u32 TouchOwner = 1u << 18;     // CursorHideTouch (SetupScreen has 1 << 17)
+    static std::vector<T::PromptHit> s_hits;        // the button hints as drawn, under s_lock
+    static volatile bool s_takesTaps = false;
+
+    // --- Alola Edge / Honeycomb (TreeStyled.cpp) ---
+
+    static bool Styled(void) { return GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices(); }
+
+    // Under s_lock, as the views: what the drawing was last told, and when each part of it changed (osGetTime).
+    struct TreeSeen { int screen = 0, cursor = -1, choice = -1, team = -1, in = 0; bool window = false; };  // screen: 1 formats, 2 team, 3 pick
+    static TreeSeen s_seen;
+    static u32 s_shownMs = 0, s_movedMs = 0, s_windowMs = 0, s_chosenMs = 0, s_turnedMs = 0, s_popMs = 0;
+    static int s_movedFrom = -1, s_chosenFrom = -1, s_turnedTo = 1, s_popTile = -1, s_menuTile = -1;
+    static bool s_turned = false;
+    static TeamView s_before;               // the team that was in the middle, while the next one comes
+    static std::string s_format;            // the format picked last, as its row says it
+    static u8 s_types[6];                   // the chosen team's, with s_mons
+
+    static void Seen(const TreeSeen &now)
+    {
+        const u32 ms = (u32)osGetTime();
+        if (now.screen != s_seen.screen)
+        {
+            s_shownMs = s_windowMs = ms;
+            s_movedFrom = s_chosenFrom = s_popTile = -1;
+            s_turned = false;
+        }
+        else
+        {
+            if (now.cursor != s_seen.cursor) { s_movedMs = ms; s_movedFrom = now.cursor < 0 ? -1 : s_seen.cursor; }
+            if (now.window != s_seen.window) { s_windowMs = ms; s_chosenFrom = -1; }
+            else if (now.choice != s_seen.choice) { s_chosenMs = ms; s_chosenFrom = now.choice < 0 ? -1 : s_seen.choice; }
+        }
+        s_seen = now;
+    }
+
+    static Screens::TreeClock StyledClock(void)
+    {
+        Screens::TreeClock c;
+        c.reduced = GetSettings().reducedMotion;
+        if (GetSettings().menuMotion == 2) return c;
+        const u32 now = (u32)osGetTime();
+        const auto since = [now](u32 ms) { return (float)(now - ms) / 1000.f; };
+        c.shown = since(s_shownMs);
+        c.moved = since(s_movedMs);   c.from = s_movedFrom;
+        if (s_seen.window) c.window = since(s_windowMs);
+        c.chosen = since(s_chosenMs); c.choiceFrom = s_chosenFrom;
+        if (s_turned) c.turned = since(s_turnedMs);
+        c.dir = s_turnedTo;
+        if (s_popTile >= 0) c.pop = since(s_popMs);
+        c.popTile = s_popTile;
+        return c;
+    }
+
+    static Screens::TreeKind KindOf(const std::string &facility)
+    {
+        return facility == LinkTitle ? Screens::TreeKind::Link : Screens::TreeRoyal(facility) ? Screens::TreeKind::Royal : Screens::TreeKind::Tree;
+    }
+    static std::string TitleOf(const std::string &facility)
+    {
+        return facility == LinkTitle ? std::string(TR("online.link_battle", "Link Battle", "Online mode name. Max 16")) : facility;
+    }
 
     static std::string Nick(const Pk7 &mon)
     {
@@ -98,10 +159,12 @@ namespace OneScreen
 
     // The six of the team named `team`: the party, or a Battle Box team (Savedata::BOX data:
     // names at 0x440, 0x16 bytes each; slots at 0x4C4, 6 x u16 per team, box << 8 | slot).
-    static int ReadTeam(const std::string &team, u32 sceneManager, Pk7 out[6])
+    // `box`: the Battle Box team (0..5) when the list's place says which, PartyTeam for the party,
+    // AnyTeam to go by the name alone. Two teams can have one name.
+    static int ReadTeam(const std::string &team, int box, u32 sceneManager, Pk7 out[6])
     {
         int n = 0;
-        if (team == "Party")
+        if (box == PartyTeam || (box == AnyTeam && team == "Party"))
         {
             const PartyState party = ReadParty(sceneManager);
             for (int i = 0; party.valid && i < party.count && i < 6; i++)
@@ -113,6 +176,7 @@ namespace OneScreen
         const u32 data = storage.layout + 4;
         for (int t = 0; t < 6; t++)
         {
+            if (box != AnyTeam && t != box) continue;
             u16 units[12] = {};
             for (int i = 0; i < 11; i++)
             {
@@ -123,7 +187,7 @@ namespace OneScreen
             std::string name;
             for (int i = 0; i < 11 && units[i] != 0; i++)
                 name += units[i] < 0x80 ? (char)units[i] : '?';
-            if (name != team) continue;
+            if (box == AnyTeam && name != team) continue;
             for (int k = 0; k < 6; k++)
             {
                 u16 v = 0xFFFF;
@@ -139,6 +203,7 @@ namespace OneScreen
 
     // The chosen team's six (read on the team select, used again on the pick screen).
     static std::string s_readFor;
+    static int s_readBox = AnyTeam;
     static Pk7 s_mons[6];
     static int s_count = 0;
 
@@ -149,8 +214,9 @@ namespace OneScreen
         PickView v;
         u16 icon[6] = {};
         bool iconReady[6] = {};
-        bool shiny[6] = {};
-        u8 gender[6] = { 2, 2, 2, 2, 2, 2 };
+        bool shiny[6] = {}, egg[6] = {};
+        u8 gender[6] = { 2, 2, 2, 2, 2, 2 }, type[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+        std::vector<int> order;                 // the tiles that go in, first to last
         std::string ask1, ask2;
         std::vector<std::string> choices;
         int choice = -1;
@@ -159,36 +225,62 @@ namespace OneScreen
             if (on != o.on || v.count != o.v.count || v.cursor != o.v.cursor || v.picked != o.v.picked
                 || v.confirmReady != o.v.confirmReady || ask1 != o.ask1 || ask2 != o.ask2 || choices != o.choices
                 || choice != o.choice || v.menuMessage != o.v.menuMessage || v.menuItem != o.v.menuItem || v.menu != o.v.menu
-                || v.menuCursor != o.v.menuCursor) return true;
+                || v.menuCursor != o.v.menuCursor || order != o.order) return true;
             for (int i = 0; i < 6; i++)
                 if (v.tiles[i].name != o.v.tiles[i].name || v.tiles[i].level != o.v.tiles[i].level || v.tiles[i].hp != o.v.tiles[i].hp
-                    || v.tiles[i].label != o.v.tiles[i].label || iconReady[i] != o.iconReady[i]) return true;
+                    || v.tiles[i].label != o.v.tiles[i].label || iconReady[i] != o.iconReady[i] || type[i] != o.type[i]) return true;
             return false;
         }
     };
     static PickDraw s_pickNow, s_pickDraw;
+    static Screens::PickPlaces s_places;
+
+    static void SeePick(const PickDraw &now)
+    {
+        TreeSeen seen;
+        seen.screen = 3;
+        seen.window = !now.v.menuMessage.empty() || !now.ask1.empty();
+        if (now.v.cursor >= 0) s_menuTile = now.v.cursor < 6 ? now.v.cursor : -1;
+        seen.cursor = !now.v.menuMessage.empty() ? s_menuTile : now.v.cursor;       // a tile's menu: the game's cursor is in it
+        seen.choice = !now.v.menuMessage.empty() ? now.v.menuCursor : now.choice;
+        seen.in = (int)now.order.size();
+        if (s_seen.screen == 3 && seen.in == s_seen.in + 1)
+        {
+            s_popTile = now.order.back();
+            s_popMs = (u32)osGetTime();
+        }
+        Seen(seen);
+    }
 
     static void UpdatePick(const std::string &scene)
     {
         PickDraw now;
-        if (UI::Record::HostActive() && scene == "main:006481A0" && PickScreenRead(now.v))
+        if (UI::Record::HostActive() && scene == "main:006481A0" && !s_link.Link() && PickScreenRead(now.v))
         {
             now.on = true;
             u16 wanted[6] = {};
+            std::string tiles[6], team[6];
+            int of[6];
+            for (int i = 0; i < 6; i++)
+                if (now.v.tiles[i].shown) tiles[i] = now.v.tiles[i].name;
+            for (int k = 0; k < s_count; k++) team[k] = Nick(s_mons[k]);
+            PickMatch(tiles, team, s_count, of);
             for (int i = 0; i < 6; i++)
             {
                 if (!now.v.tiles[i].shown) continue;
-                for (int k = 0; k < s_count; k++)
-                    if (Nick(s_mons[k]) == now.v.tiles[i].name)
-                    {
-                        const Pk7 &m = s_mons[k];
-                        now.icon[i] = UI::Icons::Index(m.species, m.altForm, m.gender < 2 ? m.gender : 0, m.isEgg);
-                        now.shiny[i] = m.shiny;
-                        now.gender[i] = m.gender;
-                        break;
-                    }
+                if (of[i] >= 0)
+                {
+                    const Pk7 &m = s_mons[of[i]];
+                    now.icon[i] = UI::Icons::Index(m.species, m.altForm, m.gender < 2 ? m.gender : 0, m.isEgg);
+                    now.egg[i] = m.isEgg;
+                    now.shiny[i] = !m.isEgg && m.shiny;
+                    now.gender[i] = m.isEgg ? (u8)2 : m.gender;
+                    now.type[i] = s_types[of[i]];
+                }
                 wanted[i] = now.icon[i];
             }
+            s_places.Update(now.v);
+            now.order = s_places.Order();
             std::vector<std::string> ignored;
             UI::Icons::LoadAndCheck(wanted, now.iconReady, 6, ignored);
             if (TeamSelectQuestion(now.ask1, now.ask2) && !(ButtonChoices(now.choices, now.choice) && !now.choices.empty()))
@@ -200,24 +292,203 @@ namespace OneScreen
         if (now != s_pickNow)
         {
             s_lock.Lock();
+            if (now.on) SeePick(now);
             s_pickDraw = s_pickNow = now;
             s_dirty = true;
             s_lock.Unlock();
         }
     }
 
+#if SD_TEAM_CAROUSEL
+    // The game's list, read once per visit. Device (d30, 19 Dec): "Scan a QR Code", the party, then
+    // the Battle Box teams that have Pokemon, in the save's order; left / right stop at both ends.
+    static std::vector<TeamSlot> ReadRing(u32 sceneManager)
+    {
+        std::vector<TeamSlot> ring;
+        TeamSlot qr;
+        qr.qr = true;
+        ring.push_back(qr);
+        TeamSlot party;
+        party.name = "Party";
+        party.box = PartyTeam;
+        Pk7 mons[6];
+        party.count = ReadTeam("Party", PartyTeam, sceneManager, mons);
+        ring.push_back(party);
+        const BoxStorage storage = ReadBoxStorage();
+        if (!storage.valid) return std::vector<TeamSlot>();
+        const u32 data = storage.layout + 4;
+        for (int t = 0; t < 6; t++)
+        {
+            TeamSlot slot;
+            slot.box = t;
+            for (int i = 0; i < 11; i++)
+            {
+                u16 c = 0;
+                Process::Read16(data + 0x440 + t * 0x16 + i * 2, c);
+                if (c == 0) break;
+                slot.name += c < 0x80 ? (char)c : '?';
+            }
+            for (int k = 0; k < 6; k++)
+            {
+                u16 v = 0xFFFF;
+                Process::Read16(data + 0x4C4 + t * 12 + k * 2, v);
+                if (v != 0xFFFF && ReadBoxMon(storage, v >> 8, v & 0xFF).species != 0) slot.count++;
+            }
+            if (slot.count > 0) ring.push_back(slot);       // the game skips empty teams
+        }
+        return ring;
+    }
+    static std::vector<TeamSlot> s_ring;
+    static bool s_ringRead = false;
+    static int s_ringIndex = -1, s_turnDir = 0;
+    static u32 s_turnKeys = 0;
+    static std::string s_ruleText;              // the format picked last on RegulationSelect
+    // The slide: the middle card's content comes in from the side it was turned to.
+    static u64 s_slideStart = 0;
+    static float s_slideFrom = 0.f;
+    static constexpr u32 SlideMs = 180;
+#endif
+
+    static void SeeTeam(const TeamView &now)
+    {
+        TreeSeen seen;
+        seen.screen = 2;
+        seen.team = now.index;
+        seen.window = !now.ask1.empty();
+        seen.choice = now.choice;
+        if (s_seen.screen == 2 && s_seen.team >= 0 && now.index >= 0 && now.index != s_seen.team)
+        {
+            s_before = s_teamDraw;
+            s_turnedTo = now.index > s_seen.team ? 1 : -1;      // the list doesn't go round
+            s_turnedMs = (u32)osGetTime();
+            s_turned = true;
+        }
+        Seen(seen);
+    }
+
     static void UpdateTeam(const std::string &scene, u32 sceneManager)
     {
         TeamView now;
         std::string levels[6];
+#if SD_TEAM_CAROUSEL
+        if (scene != "TeamSelect" && OnlinePreview().compare(0, 4, "tsel") != 0)
+        {
+            s_ringRead = false;
+            s_ringIndex = -1;
+            s_turnDir = 0;
+        }
+        else
+        {
+            // The last way the carousel was turned (L / left back, R / right on).
+            const u32 keys = InputModalBlocks() ? 0 : Controller::GetKeysDown();
+            const u32 pressed = keys & ~s_turnKeys;
+            s_turnKeys = keys;
+            if (pressed & (Key::L | Key::DPadLeft | Key::CPadLeft)) s_turnDir = -1;
+            else if (pressed & (Key::R | Key::DPadRight | Key::CPadRight)) s_turnDir = 1;
+        }
+#endif
+#if SD_TEAM_CAROUSEL
+        // `online preview tsel` / `tselq`: a sample team select that turns every 1.5 s (so the slide
+        // shows), and the same with the game's question on top.
+        const std::string &preview = OnlinePreview();
+        if (UI::Record::HostActive() && (preview == "tsel" || preview == "tselq"))
+        {
+            static u32 frames = 0;
+            static const char *const names[6] = { "Maximilianus", "Fletchinder", "Crabominable", "Kommo-o", "Mimikyu", "Pikachu" };
+            static const u16 species[6] = { 9, 662, 740, 784, 778, 25 };
+            static const std::vector<TeamSlot> ring = { { "", 0, true }, { "Party", 6 }, { "Team 1", 6 }, { "Team 2", 4 },
+                                                        { "Team 3", 2 }, { "Team 6", 1 } };
+            const int index = preview == "tselq" ? 2 : (int)(frames++ / 90 % ring.size());
+            now.on = true;
+            now.facility = "Battle Tree";
+            now.ring = ring;
+            now.index = index;
+            now.qr = ring[index].qr;
+            now.unset = false;
+            now.team = now.qr ? "12345" : ring[index].name;
+            now.count = ring[index].count;
+            now.need = index % 2 ? 3 : 4;
+            u16 wanted[6] = {};
+            for (int i = 0; i < now.count; i++)
+            {
+                TeamMon &m = now.mons[i];
+                m.species = species[i];
+                m.name = names[i];
+                m.level = i == 0 ? "100" : "50";
+                m.gender = (u8)(i % 3);
+                m.shiny = i == 2;
+                static const u8 types[6] = { 10, 9, 1, 15, 7, 12 };
+                m.type = types[i];
+                m.icon = UI::Icons::Index(species[i], 0, m.gender < 2 ? m.gender : 0, false);
+                wanted[i] = m.icon;
+            }
+            bool ready[6] = {};
+            std::vector<std::string> ignored;
+            UI::Icons::LoadAndCheck(wanted, ready, 6, ignored);
+            for (int i = 0; i < now.count; i++) now.mons[i].iconReady = ready[i];
+            if (preview == "tselq")
+            {
+                now.ask1 = "You'll battle with your Team 1.";
+                now.ask2 = "Is it OK?";
+                now.choices = { "Yes", "No" };
+                now.choice = 0;
+            }
+            if (s_ringIndex >= 0 && index != s_ringIndex)
+            {
+                const int n = (int)ring.size(), fwd = ((index - s_ringIndex) % n + n) % n;
+                s_lock.Lock();
+                s_slideFrom = fwd <= n / 2 ? 1.f : -1.f;
+                s_slideStart = svcGetSystemTick();
+                s_lock.Unlock();
+            }
+            s_ringIndex = index;
+        }
+        else
+#endif
         if (UI::Record::HostActive() && scene == "TeamSelect" && TeamSelectRead(now.team, levels, now.message))
         {
             now.on = true;
+            now.facility = s_facility;
             now.unset = now.team.find("??") != std::string::npos;
-            if (now.team != s_readFor)
+#if SD_TEAM_CAROUSEL
+            if (!s_ringRead)
             {
-                s_count = now.unset ? 0 : ReadTeam(now.team, sceneManager, s_mons);
+                s_ring = ReadRing(sceneManager);
+                s_ringRead = true;
+            }
+            const int index = TeamRingStep(s_ring, s_ringIndex, now.team, now.unset, s_turnDir);
+            if (index >= 0 && s_ringIndex >= 0 && index != s_ringIndex)
+            {
+                const int n = (int)s_ring.size(), fwd = ((index - s_ringIndex) % n + n) % n;
+                s_lock.Lock();
+                s_slideFrom = fwd <= n / 2 ? 1.f : -1.f;
+                s_slideStart = svcGetSystemTick();
+                s_lock.Unlock();
+            }
+            s_ringIndex = index;
+            now.ring = s_ring;
+            now.index = index;
+            now.qr = index >= 0 && index < (int)s_ring.size() && s_ring[index].qr;
+            if (now.qr) now.unset = false;
+            RegulationView rules;
+            if (s_link.Link()) now.need = OnlineLastRules(rules) ? TeamNeed(rules.type + " " + rules.rule) : 6;
+            else now.need = TeamNeed(s_facility + " " + s_ruleText);
+#endif
+            int box = AnyTeam;
+#if SD_TEAM_CAROUSEL
+            if (index >= 0 && index < (int)s_ring.size()) box = s_ring[index].box;
+#endif
+            if (now.qr) s_count = 0, s_readFor.clear();
+            else if (now.team != s_readFor || box != s_readBox)
+            {
+                s_count = now.unset ? 0 : ReadTeam(now.team, box, sceneManager, s_mons);
+                for (int i = 0; i < s_count; i++)
+                {
+                    u8 types[2] = { 0xFF, 0xFF };
+                    s_types[i] = !s_mons[i].isEgg && SpeciesTypes(s_mons[i].species, s_mons[i].altForm, types) ? types[0] : (u8)0xFF;
+                }
                 s_readFor = now.team;
+                s_readBox = box;
             }
             now.count = s_count;
             u16 wanted[6] = {};
@@ -225,8 +496,11 @@ namespace OneScreen
             {
                 TeamMon &m = now.mons[i];
                 m.species = s_mons[i].species;
-                m.gender = s_mons[i].gender;
-                m.shiny = s_mons[i].shiny;
+                // An Egg says nothing about who is in it, as in the game.
+                m.egg = s_mons[i].isEgg;
+                m.gender = m.egg ? (u8)2 : s_mons[i].gender;
+                m.shiny = !m.egg && s_mons[i].shiny;
+                m.type = s_types[i];
                 m.name = Nick(s_mons[i]);
                 m.level = levels[i];
                 m.icon = UI::Icons::Index(s_mons[i].species, s_mons[i].altForm, s_mons[i].gender < 2 ? s_mons[i].gender : 0, s_mons[i].isEgg);
@@ -247,25 +521,49 @@ namespace OneScreen
         if (now != s_teamNow)
         {
             s_lock.Lock();
+            if (now.on) SeeTeam(now);
             s_teamDraw = s_teamNow = now;
             s_dirty = true;
             s_lock.Unlock();
         }
     }
 
+    static void Taps(void);
+
     void BattleTreeUpdate(const std::string &scene, u32 sceneManager)
     {
+        s_link.Scene(scene);
         UpdateTeam(scene, sceneManager);
         UpdatePick(scene);
         if (scene != s_lastScene)
         {
             if (scene == "RegulationSelect")
                 RegulationSelectReset();     // no rules from an earlier visit
+            // A link battle's lobby (NBR) opening, unless the inviter just picked the rules
+            // there (NBR > RegulationSelect > NBR, maybe with a blank scene between). The Battle
+            // Tree passes the field between its format and team screens, so the field only
+            // forgets that rules were picked; it doesn't reset the title.
+            if (scene == "RegulationSelect")
+                s_rulesPicked = true;
+            else if (scene == "FieldRo")
+                s_rulesPicked = false;
+            if (scene == "Battle" || (scene == "NBR" && !s_rulesPicked))
+            {
+                s_rulesPicked = false;
+                s_lock.Lock();
+                s_facility = LinkTitle;
+                s_ranks = false;
+                s_lock.Unlock();
+            }
             s_lastScene = scene;
         }
         TreeView now;
-        if (UI::Record::HostActive() && scene == "RegulationSelect")
+        if (UI::Record::HostActive() && scene == "RegulationSelect" && !s_link.Link())
             now.on = RegulationSelectRead(now.v);
+#if SD_TEAM_CAROUSEL
+        if (now.on && now.v.cursor >= 0 && now.v.cursor < now.v.rows)
+            s_ruleText = now.v.rowMain[now.v.cursor] + " " + now.v.rule;
+#endif
         if (now.on && !(FieldChoices(now.choices, now.choice) && !now.choices.empty()))
         {
             now.choices.clear();
@@ -275,18 +573,79 @@ namespace OneScreen
             now = TreeView();
         else if (!now.v.type.empty())
         {
-            s_facility = now.v.type;
-            s_ranks = now.v.rule.find("Rank") != std::string::npos;
+            const bool ranks = now.v.rule.find("Rank") != std::string::npos;
+            if (now.v.type != s_facility || ranks != s_ranks)
+            {
+                s_lock.Lock();
+                s_facility = now.v.type;
+                s_ranks = ranks;
+                s_lock.Unlock();
+            }
         }
+        if (now.on && now.v.cursor >= 0 && now.v.cursor < now.v.rows && now.v.rowMain[now.v.cursor] != s_format)
+        {
+            s_lock.Lock();
+            s_format = now.v.rowMain[now.v.cursor];
+            s_lock.Unlock();
+        }
+        if (!now.on && !s_teamNow.on && !s_pickNow.on) s_seen.screen = 0;       // the next one comes in anew
         if (now != s_now)
         {
             s_lock.Lock();
+            if (now.on)
+            {
+                TreeSeen seen;
+                seen.screen = 1;
+                seen.cursor = now.v.cursor;
+                seen.window = !now.choices.empty();
+                seen.choice = now.choice;
+                Seen(seen);
+            }
             s_draw = s_now = now;
             s_dirty = true;
             s_lock.Unlock();
         }
-        AutoPanelSetNativeScreen(now.on || s_teamNow.on || s_pickNow.on);
+        const bool online = OnlineBattleUpdate(scene, sceneManager, s_link.Link(), s_mons, s_count);
+        // The online cards (invite, wait, error: OnlinePlaza) replace the game's bottom screen too,
+        // so its panel stays off under them (Thor, 17 Dec: both showed).
+        // In a session the Plaza's field never shows the X menu panel: our hub replaces it, and on
+        // the way back from a link (black fade, hub not up yet) the panel flashed over the black.
+        const bool sessionField = OnlineSessionActive() && (scene.empty() || scene == "FieldRo");
+        AutoPanelSetNativeScreen(now.on || s_teamNow.on || s_pickNow.on || online || OnlineTradeShown() || OnlinePlazaShown()
+                                 || OnlineFlowShown() || sessionField);
+        Taps();
     }
+
+    // What the player is asked: the screen, and the window over it.
+    static u32 QuestionNow(void)
+    {
+        const std::vector<std::string> *choices = s_pickNow.on ? &s_pickNow.choices : s_teamNow.on ? &s_teamNow.choices : &s_now.choices;
+        u32 key = s_pickNow.on ? 3 : s_teamNow.on ? 2 : 1;
+        if (s_pickNow.on) key = TapGuard::Of(s_pickNow.v.menuMessage, key);
+        for (const std::string &c : *choices) key = TapGuard::Of(c, key);
+        return key;
+    }
+
+    // Taps on the button hints (phones, Mac): as if the button were pressed. The game does the rest, the screen follows it.
+    static void Taps(void)
+    {
+        static PromptTaps s_taps;
+        s_lock.Lock();
+        const std::vector<T::PromptHit> hits = BattleTreeShown() ? s_hits : std::vector<T::PromptHit>();
+        s_lock.Unlock();
+        s_takesTaps = !hits.empty() && GetPanelMode() == PanelMode::Off && !OnlinePlazaShown() && UI::Record::HostTapsOnPicture();
+        CursorHideTouch(TouchOwner, s_takesTaps);
+        u32 tx = 0, ty = 0;
+        const bool touching = CaptureRealTouch(tx, ty);
+        float x = 0.f, y = 0.f;
+        if (touching) TouchToLayer(tx, ty, x, y);
+        T::Button b;
+        if (!s_taps.Step(s_takesTaps, touching, x, y, hits, QuestionNow(), (u32)osGetTime(), b)) return;
+        const u32 key = b == T::Button::A ? (u32)Key::A : b == T::Button::B ? (u32)Key::B : b == T::Button::Y ? (u32)Key::Y
+                      : b == T::Button::L ? (u32)Key::L : b == T::Button::R ? (u32)Key::R : 0u;
+        if (key != 0) ButtonsPress(key, 3);
+    }
+    bool BattleTreeTakesTaps(void) { return s_takesTaps; }
 
     bool BattleTreeShown(void) { return s_now.on || s_teamNow.on || s_pickNow.on; }
 
@@ -438,98 +797,6 @@ namespace OneScreen
         T::DrawButtonPrompt(canvas, px, 206, T::Button::B, "Back");
     }
 
-    static void DrawTeam(UI::Canvas &canvas, const TeamView &t)
-    {
-        canvas.FillRect(Area, UI::Rgb(0x0E, 0x1B, 0x2E));
-        T::TextStyle brand;
-        brand.color = T::WindowText;
-        T::DrawText(canvas, s_facility, UI::Rect{ 16, 10, 200, 20 }, brand);
-        T::TextStyle head;
-        head.size = T::TextSize::Small;
-        head.color = UI::Rgb(0xA8, 0xB6, 0xCC);
-        T::DrawText(canvas, t.message.empty() ? std::string("Please select a Battle Team.") : t.message,
-                    UI::Rect{ 16, 32, 368, 16 }, head);
-        const UI::Rect card = { 70, 54, 260, 156 };
-        canvas.FillRoundRect(card, 12, T::SurfaceRaised);
-        canvas.StrokeRoundRect(card, 12, T::SunGold, 2);
-        // The carousel: L / R (or left / right) turn to the next team.
-        const float my = (float)(card.y + card.h / 2);
-        const UI::Color arrow = UI::Rgb(0xA8, 0xB6, 0xCC);
-        canvas.FillTriangle(48.f, my, 60.f, my - 9.f, 60.f, my + 9.f, arrow);
-        canvas.FillTriangle(352.f, my, 340.f, my - 9.f, 340.f, my + 9.f, arrow);
-        T::TextStyle title;
-        title.color = T::WindowText;
-        title.align = UI::Align::Center;
-        T::DrawText(canvas, t.unset ? std::string("No team") : t.team, UI::Rect{ card.x + 10, card.y + 6, card.w - 20, 20 }, title);
-        canvas.FillRect(UI::Rect{ card.x + 12, card.y + 30, card.w - 24, 1 }, T::SurfaceEdge);
-        if (t.count == 0)
-        {
-            T::TextStyle empty;
-            empty.size = T::TextSize::Small;
-            empty.color = UI::Rgb(0xA8, 0xB6, 0xCC);
-            empty.align = UI::Align::Center;
-            T::DrawText(canvas, t.unset ? "Register a team in the PC's Battle Box." : "This team is empty.",
-                        UI::Rect{ card.x + 10, card.y + 80, card.w - 20, 16 }, empty);
-        }
-        for (int i = 0; i < t.count; i++)
-        {
-            const TeamMon &m = t.mons[i];
-            const UI::Rect r = { card.x + 8 + (i % 2) * 124, card.y + 36 + (i / 2) * 39, 120, 36 };
-            canvas.FillRoundRect(r, 8, UI::Rgb(0x24, 0x38, 0x58, 0xF0));
-            if (m.iconReady)
-            {
-                UI::Icons::Lock();
-                if (const UI::PokeIcon *icon = UI::Icons::Find(m.icon))
-                    UI::DrawPokeIcon(canvas, *icon, r.x + 1, r.y + (r.h - UI::PokeIconH) / 2);
-                UI::Icons::Unlock();
-            }
-            T::TextStyle name;
-            name.size = T::TextSize::Small;
-            name.color = m.shiny ? T::SunGold : T::WindowText;
-            T::DrawText(canvas, m.name, UI::Rect{ r.x + 42, r.y + 3, r.w - 46, 16 }, name);
-            T::TextStyle lv;
-            lv.size = T::TextSize::Small;
-            lv.color = UI::Rgb(0xB8, 0xC4, 0xD6);
-            std::string line = m.level.empty() ? std::string() : "Lv. " + m.level;
-            if (m.gender < 2) line += m.gender == 0 ? "  \xE2\x99\x82" : "  \xE2\x99\x80";
-            T::DrawText(canvas, line, UI::Rect{ r.x + 42, r.y + 18, r.w - 46, 16 }, lv);
-        }
-        if (!t.ask1.empty())
-        {
-            canvas.FillRect(Area, UI::Rgb(0x04, 0x0A, 0x16, 0x90));
-            const s32 n = (s32)t.choices.size();
-            const UI::Rect card = { 90, 70, 220, 54 + n * 28 };
-            T::DrawSurface(canvas, card, 12);
-            T::TextStyle q;
-            q.color = T::WindowText;
-            q.align = UI::Align::Center;
-            T::DrawText(canvas, t.ask1, UI::Rect{ card.x + 8, card.y + 8, card.w - 16, 20 }, q);
-            T::DrawText(canvas, t.ask2, UI::Rect{ card.x + 8, card.y + 26, card.w - 16, 20 }, q);
-            for (s32 i = 0; i < n; i++)
-            {
-                const UI::Rect r = { card.x + 30, card.y + 50 + i * 28, card.w - 60, 24 };
-                canvas.FillRoundRect(r, 9, T::SurfaceRaised);
-                canvas.StrokeRoundRect(r, 9, T::SurfaceEdge, 1);
-                if (i == t.choice)
-                {
-                    canvas.Tag(642, 110);
-                    canvas.StrokeRoundRect(UI::Inset(r, -1), 10, T::SunGold, 2);
-                }
-                T::TextStyle text;
-                text.color = T::WindowText;
-                text.align = UI::Align::Center;
-                T::DrawText(canvas, t.choices[i], UI::Rect{ r.x + 4, r.y + 2, r.w - 8, 20 }, text);
-            }
-        }
-        if (!t.ask1.empty())
-            return;                 // the question's own buttons answer it
-        const s32 py = Area.Bottom() - 8 - T::PromptHeight;
-        s32 px = 16;
-        px += T::DrawButtonPrompt(canvas, px, py, T::Button::A, "Confirm") + 6;
-        px += T::DrawButtonPrompt(canvas, px, py, T::Button::Y, "Switch") + 6;
-        px += T::DrawButtonPrompt(canvas, px, py, T::Button::B, "Back") + 6;
-    }
-
     static void DrawFormats(UI::Canvas &canvas, const RegulationView &v, const UI::Rect &area)
     {
         T::TextStyle head;
@@ -642,10 +909,43 @@ namespace OneScreen
         px += T::DrawButtonPrompt(canvas, px, py, T::Button::B, "Back") + 6;
     }
 
+    // Under s_lock.
+    static void DrawStyled(UI::Canvas &canvas, const Screens::TreeClock &clock)
+    {
+        const bool honey = GetSettings().uiStyle == UiStyle::Honeycomb;
+        if (s_pickDraw.on)
+        {
+            const PickDraw &p = s_pickDraw;
+            Screens::TreePickView v;
+            v.title = TitleOf(s_facility); v.format = s_format; v.kind = KindOf(s_facility);
+            v.v = p.v; v.tile = s_menuTile; v.order = p.order;
+            v.need = Screens::PickNeed(p.v.picked, TeamNeed(s_facility + " " + s_format));
+            for (int i = 0; i < 6; i++)
+                v.icon[i] = p.icon[i], v.iconReady[i] = p.iconReady[i], v.shiny[i] = p.shiny[i], v.egg[i] = p.egg[i], v.gender[i] = p.gender[i], v.type[i] = p.type[i];
+            v.ask1 = p.ask1; v.ask2 = p.ask2; v.choices = p.choices; v.choice = p.choice;
+            Screens::DrawTreePick(canvas, v, honey, clock);
+        }
+        else if (s_teamDraw.on)
+            Screens::DrawTreeTeam(canvas, s_teamDraw, KindOf(s_teamDraw.facility), TitleOf(s_teamDraw.facility), honey, clock, s_turned ? &s_before : nullptr);
+        else
+        {
+            Screens::TreeFormatsView v;
+            v.title = TitleOf(s_facility); v.kind = KindOf(s_facility);
+            v.v = s_draw.v; v.choices = s_draw.choices; v.choice = s_draw.choice;
+            Screens::DrawTreeFormats(canvas, v, honey, clock);
+        }
+    }
+
     bool BattleTreeOnScreen(const Screen &screen)
     {
         if (!screen.IsTop)
             return false;
+        // The online screens' own layers (host only), presented after this one: on top.
+        struct Online
+        {
+            const Screen &screen;
+            ~Online() { OnlineBattleOnScreen(screen); OnlineTradeOnScreen(screen); }
+        } online{ screen };
         if (!UI::Record::HostActive())
         {
             s_layer.Hide();
@@ -659,6 +959,32 @@ namespace OneScreen
             {
                 const UI::Surface fb = SurfaceFromScreen(screen);
                 bool fresh = s_dirty;
+                // The new looks: every frame while something moves, once more at rest, and after a change of look or font.
+                static int s_drawnAs = -1;
+                static u32 s_drawnFont = 0;
+                static bool s_moving = false;
+                const bool styled = Styled();
+                const Screens::TreeClock clock = styled ? StyledClock() : Screens::TreeClock();
+                const int as = styled ? (int)GetSettings().uiStyle : 0;
+                const bool moving = styled && Screens::TreeMoving(clock);
+                if (as != s_drawnAs || (styled && UI::Design::FontEpoch() != s_drawnFont) || moving || s_moving) fresh = true;
+                s_drawnAs = as;
+                s_drawnFont = UI::Design::FontEpoch();
+                s_moving = moving;
+                float slide = 0.f;
+#if SD_TEAM_CAROUSEL
+                if (!styled && s_teamDraw.on && s_slideStart != 0)
+                {
+                    const float t = (float)((svcGetSystemTick() - s_slideStart) / CPU_TICKS_PER_MSEC) / (float)SlideMs;
+                    if (t >= 1.f) s_slideStart = 0, fresh = true;
+                    else
+                    {
+                        const float u = 1.f - t;
+                        slide = s_slideFrom * u * u * u;       // outCubic
+                        fresh = true;                          // every frame until it lands
+                    }
+                }
+#endif
                 if (!s_layer.Matches(fb))
                 {
                     s_layer.Setup(fb, Area, 0, nullptr, 0);
@@ -669,9 +995,13 @@ namespace OneScreen
                     UI::Canvas canvas = s_layer.Begin();
                     if (canvas.Recording())
                     {
-                        if (s_pickDraw.on) DrawPick(canvas, s_pickDraw);
-                        else if (s_teamDraw.on) DrawTeam(canvas, s_teamDraw);
+                        s_hits.clear();
+                        T::CapturePrompts(&s_hits);
+                        if (styled) DrawStyled(canvas, clock);
+                        else if (s_pickDraw.on) DrawPick(canvas, s_pickDraw);
+                        else if (s_teamDraw.on) DrawTeamSelect(canvas, s_teamDraw, Area, slide);
                         else Draw(canvas, s_draw);
+                        T::CapturePrompts(nullptr);
                     }
                 }
                 s_layer.Present(fb);

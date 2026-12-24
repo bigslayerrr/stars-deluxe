@@ -18,6 +18,9 @@ namespace OneScreen
     bool StartLinkCable(std::string &report);
     // Plugin thread, once per frame: the Bag pocket, the Poké Mart lists, the Clamperl choice.
     std::string LinkCableFrame(unsigned sceneManager);
+    // The "What will Clamperl become?" card is up and has the keys (plugin thread).
+    bool LinkCableAsking(void);
+    bool LinkCableTakesTaps(void);     // its answers take taps (phones, Mac), only in the new looks
     // OSD callback: the Clamperl choice card.
     bool LinkCableOnScreen(const CTRPluginFramework::Screen &screen);
     std::string LinkCableStatus(void);

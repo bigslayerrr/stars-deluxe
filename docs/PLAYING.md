@@ -12,13 +12,22 @@ an unofficial fan project and contains no game files: you need your own copy of 
   haven't been tested as much.
 - Your own copy of **Pokémon Ultra Sun (USA)**, dumped from your own cartridge or download, and
   its **v1.2 update**, both decrypted. These are not included and must never be shared:
-  Stars Deluxe does not provide or link to game files.
-  If installing says "CIA is encrypted", or starting says "Encrypted applications are not
-  supported", that file is still encrypted: decrypt it on your own modded 3DS with GodMode9
-  (press A on the file, then "Decrypt file (SD output)"; the copy goes to `/gm9/out`), or dump
-  it again following the dumping guide at 3ds.hacks.guide. Why: Azahar's
-  [game loading changes](https://azahar-emu.org/blog/game-loading-changes/) post.
-- The Stars Deluxe download for your device, from the project's release page only.
+  Stars Deluxe does not provide or link to game files. Ultra Moon and other games don't work:
+  the app says "This isn't Pokémon Ultra Sun" (once for each game), and **Start anyway** starts
+  it as the plain game, without Stars Deluxe.
+  If the app says "This file is encrypted, so Stars Deluxe can't use it" (or, on a phone, "This
+  game file is still encrypted"), decrypt it on your own modded 3DS with GodMode9: press A on
+  the file, choose "CIA image options" (for a `.3ds` or `.cci` file "NCSD image options"), then
+  "Decrypt file". The new copy is in `gm9/out` on the SD card. Or dump it again following the
+  dumping guide at 3ds.hacks.guide.
+- The Stars Deluxe download for your device, from the project's release page only:
+  - Android: `StarsDeluxe-<version>.apk` (the `-android.zip` holds the same app with this guide
+    and the source).
+  - Mac: `StarsDeluxe-<version>-macos-arm64.zip`.
+  - Windows: `StarsDeluxe-<version>-windows.zip`.
+
+  You don't need the loose `usum-onescreen-<version>.3gx`: the apps put the plugin in place
+  themselves.
 
 ## Recommended specs
 
@@ -26,6 +35,8 @@ an unofficial fan project and contains no game files: you need your own copy of 
   Adreno 730 or newer (Snapdragon 8 Gen 1 and up, the AYN Thor), or a Mali-G710 or newer /
   Immortalis. Older Adreno, older Mali (most budget MediaTek phones) and PowerVR work but more
   slowly: the app starts them at 2x (1x on the weakest) and some on OpenGL ES.
+  On a slow phone, also try X menu › Options › Experimental › Following Pokémon: Off (frees the memory and
+  time the walking Pokémon takes).
 - **Mac**: Apple silicon (M1 or newer), macOS 13.4 or later. Intel Macs aren't supported.
 - **Windows** (community build by HXW): 64-bit Windows 10 or 11, a GPU with Vulkan (best) or
   OpenGL 4.3.
@@ -35,26 +46,42 @@ an unofficial fan project and contains no game files: you need your own copy of 
 
 1. Download `StarsDeluxe-<version>.apk` from the release page. Allow your file manager or
    browser to "install unknown apps", install it, then you can switch that permission off again.
+   If Google Play Protect warns about an unknown app, tap **More details > Install anyway** (or
+   **Install without scanning**). The app isn't on the Play Store, so Play Protect doesn't know it.
 2. Open Stars Deluxe: Get started, allow file access, then **Select User Folder**. In the
    picker go to the top of your storage, make a new folder named `StarsDeluxe` and use it.
    (The picker may open inside another app's folder, such as Azahar's `3ds` folder: don't
    use that one, or the two apps would share saves and settings.) Then **Applications**: the
-   folder that has your Ultra Sun game file.
+   folder that has your Ultra Sun game file (`.3ds` or `.cci`). If your game is a `.cia` file,
+   it won't show there: install it with **Install CIA file** as in step 3. After that the app
+   starts it by itself, as it does a game file: no need to tap it.
 3. Install the v1.2 update: on the app's home screen, **Options (…) > Install CIA file**, and
-   pick your v1.2 update file. Keep about 1 GB free and wait for the success message. Until the
-   update is fully in, the app stays on its home screen instead of starting the game (if an
-   install was interrupted, just install it again); once it is, Stars Deluxe starts Ultra Sun
-   by itself.
+   pick your v1.2 update file (about 67 MB; a file of several GB is the game itself). Keep about
+   1 GB free and wait. When the install ends, the app shows the result in a window:
+   - It worked: the app asks whether to start the game now. After that the game starts by
+     itself each time you open the app.
+   - The file is encrypted: nothing was installed. Decrypt it first (see "What you need"), then
+     install the decrypted copy.
+   - The file isn't valid: it is damaged or badly converted. Dump it again.
+   - The install was stopped: install it again.
+
+   Until the update is in, the app stays on its home screen. Don't choose **Start anyway**
+   before that: without the update the game runs without Stars Deluxe.
 4. Nothing else to copy: the app puts the Stars Deluxe plugin in place itself, and updates it
-   when you install a newer app. (If you replaced the plugin with your own build, the app
-   leaves yours alone.)
+   when you install a newer app. (If you replace the plugin with your own build after that, the
+   app leaves yours alone and says so. To go back, delete
+   `sdmc/luma/plugins/00040000001B5000/usum-onescreen.3gx` in your user folder and start the app.)
 5. Is it working? You'll see the Stars Deluxe night-sky title screen with its own music.
    If the plain game starts instead, Stars Deluxe tells you why on screen (usually the v1.2
-   update is missing: tapping the game in the list starts it even without the update).
+   update is missing). Without the update, tapping the game in the list asks first: **Install
+   the update**, **Start anyway** or **Back**.
 6. On a phone, the on-screen buttons show by themselves when no controller is connected. If
    they don't (some phones report a built-in controller), press **Back** (or swipe back from
    the screen's edge) while playing to open the side menu, then **Overlay Options > Show
    Controller Overlay**. It stays on from then on; the same switch hides them again.
+   They also come up by themselves when a controller goes away, and hide again when it is back.
+   ZL, ZR and the C-stick (for the Map, the touch cursor and Pokémon Refresh) are there from
+   the start; if you played an older version, turn them on in **Overlay Options > Toggle Controls**.
 
 **Updating:** install the new APK over the old one. Don't uninstall first. Your saves are in
 the `StarsDeluxe` folder; back them up before every update (see below).
@@ -64,15 +91,27 @@ the `StarsDeluxe` folder; back them up before every update (see below).
 Needs a Mac with Apple silicon (M1 or newer) and macOS 13.4 (Ventura) or later; Intel Macs
 can't run this build.
 
-1. Unzip `StarsDeluxe-<version>-macos-arm64.zip` and move `Stars Deluxe.app` to Applications.
-2. The app isn't signed by an Apple developer account, so the first start is blocked: open
-   System Settings > Privacy & Security and click "Open Anyway" under the Stars Deluxe message.
+1. Unzip `StarsDeluxe-<version>-macos-arm64.zip` and move `Stars Deluxe.app` (in the
+   unzipped folder) to Applications.
+2. The app isn't signed by an Apple developer account, so macOS blocks the first start:
+   - Double-click the app once. macOS says it can't check it: click **Done** or **Cancel**
+     (not Move to Trash).
+   - Open System Settings > Privacy & Security, scroll down and click **Open Anyway** under the
+     Stars Deluxe message, then enter your password. The button only appears after that first
+     try, and only for about an hour.
+
    Only needed once. (If macOS says the app "is damaged", run
    `xattr -dr com.apple.quarantine "/Applications/Stars Deluxe.app"` in Terminal.)
 3. Install the v1.2 update: **File > Install Game Update...** and pick the update's `.cia`
-   (or drag the `.cia` onto the window). Then add your game and start it. The plugin is put in
-   place automatically, as on Android.
-4. Your data (saves, settings) lives in `~/Library/Application Support/Stars Deluxe`, separate
+   (or drag the `.cia` onto the window). Then add your game: if the game list is empty,
+   double-click it and pick the folder with your Ultra Sun file. Double-click Ultra Sun to play.
+   If the update isn't in yet, the app offers to install it first, then asks whether to start.
+   The plugin is put in place automatically, as on Android.
+4. The keyboard works right away (the keys are under "Controls"); a controller has to be set up
+   once: connect it, open the settings (**Stars Deluxe > Settings...** in the menu bar), go to
+   **Controls > Input** and click **Auto Map**. Click OK, press the A (right) button on the
+   controller within five seconds, then click OK in the settings.
+5. Your data (saves, settings) lives in `~/Library/Application Support/Stars Deluxe`, separate
    from any Azahar you have.
 
 **Updating (Mac):** quit Stars Deluxe, replace `Stars Deluxe.app` in Applications with the new
@@ -100,18 +139,31 @@ you already have: don't put the zip or its files in Azahar's `mods` or `load` fo
 
 1. Unzip `StarsDeluxe-<version>-windows.zip` anywhere (for example `C:\Games`) and start
    `Stars Deluxe.exe`. It isn't signed, so SmartScreen may say "Windows protected your PC":
-   click **More info > Run anyway**. Only needed once.
+   click **More info > Run anyway**. Only needed once. If **Smart App Control** blocks it
+   instead (there is no Run anyway button), Windows won't open unsigned apps while Smart App
+   Control is on. The only way round it is to turn Smart App Control off in Windows Security >
+   App & browser control: that is your choice to make. We can't sign the app.
 2. Install the v1.2 update: **File > Install Game Update...** and pick the update's `.cia`
-   (or drag the `.cia` onto the window). Then add your game and start it. The plugin is put in
-   place automatically.
-3. Your data (saves, settings) lives in `%APPDATA%\Stars Deluxe`, separate from any Azahar you
+   (or drag the `.cia` onto the window). Then add your game: if the game list is empty,
+   double-click it and pick the folder with your Ultra Sun file. Double-click Ultra Sun to play.
+   If the update isn't in yet, the app offers to install it first, then asks whether to start.
+   The plugin is put in place automatically.
+3. The keyboard works right away (the keys are under "Controls"); a controller has to be set up
+   once: connect it, open **Emulation > Configure...**, go to **Controls > Input** and click **Auto Map**. Click OK, press
+   the A (right) button on the controller within five seconds, then click OK in the settings.
+4. Your data (saves, settings) lives in `%APPDATA%\Stars Deluxe`, separate from any Azahar you
    have. To keep everything beside the exe instead (a portable install), make a folder named
    `user` next to `Stars Deluxe.exe` before the first start.
 
-**Updating (Windows):** close Stars Deluxe, unzip the new version over the old folder (or into a
-new one), and start it. Your saves and settings stay; the new plugin is put in place on the
-first start. If it closes on its own, attach `azahar_log.txt` from
-`%APPDATA%\Stars Deluxe\log\` to your report.
+**Updating (Windows):** close Stars Deluxe, unzip the new version (it comes in its own folder,
+named after the version) and start the `Stars Deluxe.exe` in it. Your saves and settings stay in
+`%APPDATA%\Stars Deluxe`; the new plugin is put in place on the first start. If it closes on its
+own, attach `azahar_log.txt` from `%APPDATA%\Stars Deluxe\log\` to your report.
+
+**Updating a portable install:** if you made a `user` folder beside the exe, move it from the old
+version's folder into the new one, next to `Stars Deluxe.exe`, before the first start. Without it
+the app starts empty, with no game and no save. Nothing is lost then: close the app, move the
+folder over and start it again. The log is in `user\log\`.
 
 ## Both legendaries
 
@@ -125,7 +177,7 @@ The legendaries and Ultra Beasts you battle (Necrozma, Solgaleo, the Tapus...) a
 Type: Null can be shiny in Stars Deluxe: save in front of one and soft-reset to hunt. Press
 **Select** for the Stars Deluxe menu, where **Shiny odds** sets the chance per roll (1 in 8192,
 4096 as in the original game, 2048, 1365 like the Shiny Charm, 1024 or 512); the Shiny Charm still
-adds its extra rolls on top. PKHeX may call a shiny story legendary impossible; in the game it's a
+adds its extra rolls on top. PKHeX may call a shiny legendary impossible; in the game it's a
 normal Pokémon.
 
 ## Your save
@@ -133,6 +185,13 @@ normal Pokémon.
 The game saves inside the app's folder, under
 `sdmc/Nintendo 3DS/<zeros>/<zeros>/title/00040000/001b5000/data/00000001/main`.
 Keep a copy of `main` somewhere safe, especially before installing an update.
+
+Stars Deluxe also keeps a few copies by itself. Each time the game starts and your save has changed, and about every half
+hour when you save in a long session, it puts a copy in `save-copies/Ultra Sun/<date and time>/` inside the app's folder:
+the last five, and the last one of each of the last seven days you played. If the game says your save is corrupted, or
+something went wrong, close Stars Deluxe, take `main` from the copy you want and put it in the save folder above, replacing
+the one there. The `README.txt` in `save-copies` has the steps. These copies are on the same device, so still keep one of
+your own somewhere else.
 
 ## Bring your own save
 
@@ -187,8 +246,24 @@ a different game and is not supported.
 
 Everything the game does on its bottom (touch) screen is on buttons and the top screen.
 
+**Keyboard (Mac and Windows).** The game's hints show the 3DS buttons. On a keyboard they are:
+
+| 3DS button | Key |
+|---|---|
+| A / B / X / Y | A / S / Z / X |
+| L / R | Q / W |
+| ZL / ZR | 1 / 2 |
+| START / SELECT | M / N |
+| D-pad | T (up), F (left), G (down), H (right) |
+| Circle Pad | arrow keys |
+| C-stick | I (up), J (left), K (down), L (right) |
+
+So "B Back" is S, "hold Y" is X, and the Stars Deluxe menu (Select) is N. You can change the
+keys in the settings, under **Controls > Input**.
+
 | Where | Button | What it does |
 |---|---|---|
+| Cut-scenes | Y held (about half a second) | Cutscene Skip: skips to the next choice; B stops it (see below) |
 | Overworld | X | Menu (a dock on the right; the field stays in view) |
 | Overworld | Y | Ride Pager |
 | Overworld | R + Y | Quick save (a small "Saved · time" note at the top right) |
@@ -197,21 +272,29 @@ Everything the game does on its bottom (touch) screen is on buttons and the top 
 | Battle | D-pad | Commands on a diamond: up Fight, right Bag, down Run, left Pokémon |
 | Battle, moves | D-pad, A | The moves on the same diamond; A uses the one highlighted |
 | Battle, moves | L | The move's description |
-| Battle, moves | R | Z-Power or Mega Evolution on/off (the Z-Move's name shows above it) |
+| Battle, moves | R | Z-Power, Mega Evolution or Ultra Burst (Necrozma with Ultranecrozium Z) on/off (the Z-Move's name shows above it) |
 | Bag | L / R | Pocket |
-| Party | Y | Move a Pokémon |
-| PC | A / Y / X | Pick a Pokémon up to move it / its details / the game's menu for it |
+| Party, PC | Y | Move a Pokémon / its details |
 | PC | L / R | Previous / next box; held, keeps turning (one box per turn of the game's own animation) |
 | Pokémon Refresh | ZL held + C-stick | Pet: the hand rubs the Pokémon |
 | Pokémon Refresh | Y | Poké Bean tray open / shut |
 | Pokémon Refresh | Left / Right, A | With the tray open: the hand onto a bean, A feeds it |
 | Pokémon Refresh | X, then Left / Right, A | Switch Pokémon (A on the one chosen) |
 | Pokémon Refresh | B | Shut the tray, or leave |
-| Anywhere | L + R (Mac keyboard: F9) | Show the game's own bottom screen (cycles off, small, large); in the Poké Finder, Photo Club camera and Mantine Surf only F9, since L/R are the game's there |
+| Poké Pelago | L / R, START | Previous / next isle; Mohn's menu |
+| Poké Pelago | B | Leave Poké Pelago (in Mohn's menus: back, or No) |
+| Anywhere | L + R (keyboard: F9; fn + F9 on a MacBook) | Show the game's own bottom screen (cycles off, small, large; off, large on the HD battle pages); in the Poké Finder, Photo Club camera and Mantine Surf only F9, since L/R are the game's there |
 | Anywhere | ZL | Touch the bottom screen at the cursor (C-stick moves it) |
 
 The few game screens that have no HD version yet show the bottom screen in a window by
 themselves; L + R does it by hand.
+
+**Cutscene Skip.** In a cut-scene, hold Y for about half a second (a ring fills while you
+hold). The game then answers each message for you and plays the scene's steps quickly, so
+nothing is missed: you get the same items and end up in the same place. It stops by itself
+at every choice (yes / no, a list) and when you have to type a name, so those stay yours;
+press B to stop it and watch. It does nothing in battles. To change it: X menu > Options > Cutscene Skip
+(Hold, Press: one press of Y, or Off), or `cutscene_skip` in the settings file.
 
 **Inkay → Malamar** needs the console upside down while Inkay levels up (Lv. 30+). On Android
 turn the device upside down; it uses the real motion sensor. On a computer (Mac or Windows),
@@ -245,33 +328,39 @@ Read when the game starts. The useful ones:
 - `fps60_player = smooth` (default) or `steady`: with 60 fps on, your own character's limbs move
   at 60 too; `steady` keeps them at the game's own 30 (the camera and movement stay at 60), if you
   prefer that look.
+- `follower = off` (default, `[display]`) or `on`: your party's first Pokémon walks behind you
+  in the field (not on a ride or on the water). Off frees its memory; X menu > Options > Experimental > Following Pokémon switches it while
+  playing (it goes back into its ball, or comes out).
+- `cutscene_skip = hold` (default), `press` or `off`: hold Y in a cut-scene to skip it
+  (see "Cutscene Skip" under Controls), one press of Y, or never.
 - `instant_text`, `battle_messages`, `battle_bars`: faster text and battles.
 - `glyphs`: the button icons (3ds, xbox, playstation, nintendo).
-- `save_key`, `map_key`, `panel_key`, `touch_key`: the shortcuts above.
-- `pc_key` (off by default; e.g. `R+X`): opens the PC boxes from the overworld. `photo_key` (off
-  by default; e.g. `R+Select`): freezes the game and hides the Stars Deluxe menus for a
-  screenshot. Both are also in the Select menu.
+- `save_key`, `pc_key`, `map_key`, `panel_key`, `touch_key`: the shortcuts above.
 
 Delete the file to get the defaults back.
 
 ## Known limits
 
-- No online play (Festival Plaza's Battle / Trade, Quick Link).
+- Features that used Nintendo's servers (GTS, Wonder Trade, Battle Spot) are gone. Festival
+  Plaza's Link Trade and Link Battle work over the internet through the app's rooms: both
+  players join **Stars Deluxe Online** in the app (with a friend, both type the same word),
+  then pick Link Trade or Link Battle in Festival Plaza. Both players need the same version
+  of Stars Deluxe.
 - QR Scanner: the Android app has no camera access, so the scanner sees nothing there. On Mac
   and Windows, the emulator's camera settings (System > Camera, Camera Image Source: Still Image)
   can show the scanner a QR code saved as an image file; we haven't tested it ourselves.
 - Some rarely used screens are still the game's own, shown in a window: the Pokédex
-  search's Shape picker, Poké Pelago's islands, the Photo Album (its menus in the corner,
+  search's Shape picker, Poké Pelago's islands (with L / R, START and B on buttons, see Controls), the Photo Album (its menus in the corner,
   the photo in view), Pokémon Refresh and the Rotom map.
-- On phones, taps work on most HD screens: the title screen, the battle commands, moves, targets,
-  Pokémon list and Bag, the X menu, the Party, the Summary's buttons, the Bag (tap an item, tap it
-  again to open it; a pocket's icon or the pocket name's halves turn the pocket), the PC boxes
-  (slots, party, arrows, the box name and Box List), the Pokédex lists, the shops, the Ride Pager,
-  the Options, move learning, the overworld's message box (as A), choice lists and Rotom's
-  answers, and the HD name keyboard. The button hints on these screens ("A Open", "B Back", "L /
-  R"...) take taps too. In the overworld and on the battle field itself a tap does nothing (use
-  the on-screen buttons, see step 6 of the Android install; with the game's bottom screen shown by
-  L + R, taps work on it). The game plays in landscape only.
+- On phones the HD screens take taps: the battle commands, moves, targets, Pokémon list and
+  Bag, the X menu, the Ride Pager, the Options and the Stars Deluxe menu (Select), move
+  learning, the Party (its list and options), the Bag (tap an item, tap it again to open it;
+  the pocket name's halves turn the pocket), the PC boxes, the Pokédex and its search, the
+  Poké Mart and the clothing shops, the Trainer Passport, the title menu, "Rotom wants to
+  talk", the overworld's message box (as A) and choice lists, and the HD name keyboard. In
+  the overworld itself a tap does nothing (use the on-screen buttons, see step 6 of the
+  Android install); where the game's own screen is shown (L + R, Poké Pelago), taps work on
+  it. The game plays in landscape only.
 - The PC's HD screen is the Pokémon view. Its item mode and the Battle Box are the game's own:
   press L + R to show the game's screen, then X switches between the three (Pokémon, items,
   Battle Box); L + R again when you're done.
@@ -328,7 +417,8 @@ session passed without slowdowns building up. On phones with a GPU below the Tho
 (Adreno under 730, older Mali, PowerVR) the app starts at 2x with no texture filter instead; a
 value you set yourself stays. If your device struggles, lower the resolution to 1x or 2x in the app's settings first
 (a Switch running Android went from about 15 to 25-30 fps that way); `fps60 = off` in
-`usum-onescreen.ini` gives the game's original 30 fps everywhere.
+`usum-onescreen.ini` gives the game's original 30 fps everywhere. Turning off the Pokémon that
+follows you (X menu > Options > Experimental > Following Pokémon, or `follower = off`) also helps.
 
 ## Thank you, beta testers
 

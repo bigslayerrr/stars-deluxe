@@ -1,8 +1,8 @@
 diff --git a/src/citra_qt/stars_overlay.cpp b/src/citra_qt/stars_overlay.cpp
-index eebe67d..93a526e 100644
+index 0e03168..1dc3be3 100644
 --- a/src/citra_qt/stars_overlay.cpp
 +++ b/src/citra_qt/stars_overlay.cpp
-@@ -10,6 +10,7 @@
+@@ -11,6 +11,7 @@
  #include "citra_qt/util/stars_mac.h"
  #endif
  #include <algorithm>
@@ -10,18 +10,34 @@ index eebe67d..93a526e 100644
  #include <atomic>
  #include <cmath>
  #include <cstring>
-@@ -21,6 +22,7 @@
+@@ -23,6 +24,8 @@
  #include <QCryptographicHash>
  #include <QDir>
  #include <QFile>
 +#include <QFileInfo>
++#include <QScreen>
  #include <QSettings>
  #include <QFontDatabase>
  #include <QFontMetricsF>
-@@ -734,7 +736,78 @@ StarsOverlay::~StarsOverlay() {
+@@ -1100,7 +1103,95 @@ StarsOverlay::~StarsOverlay() {
  #endif
  }
  
++// Wider than 16:9, with the same tolerance as the Android app.
++static bool IsWide(float shape) {
++    return shape > 16.0f / 9.0f + 0.02f;
++}
++
++// The window's shape (width over height), 16:9 while it has no size yet.
++static float WindowShape(const GRenderWindow* window) {
++    if (!window)
++        return 16.0f / 9.0f;
++    const auto& layout = window->GetFramebufferLayout();
++    return layout.width == 0 || layout.height == 0
++               ? 16.0f / 9.0f
++               : static_cast<float>(layout.width) / static_cast<float>(layout.height);
++}
++
 +// The picture's shape follows the plugin's [display] aspect (usum-onescreen.ini), read at each
 +// game start like the plugin itself reads it: the plugin widens the 3D camera and the game's 2D
 +// layout to that aspect, and the emulator must show the picture at the same shape or it is
@@ -29,8 +45,10 @@ index eebe67d..93a526e 100644
 +// Any other value leaves the emulator's own aspect setting alone. Wider than 2:1 (21:9 and
 +// ultrawide floats) the picture fills the window instead (Stretch) and the plugin is sent the
 +// window's exact shape (see ReadBlock): "21:9" monitors are 2.37-2.39 wide (2560x1080,
-+// 3440x1440), so a true 21:9 picture left bars at the sides. Returns true in that case.
-+static bool FollowPluginAspect(QString* value_out = nullptr) {
++// 3440x1440), so a true 21:9 picture left bars at the sides. In a window that isn't wide
++// (`wide` false: windowed, or a normal monitor) the picture is a plain 16:9 one, as on Android.
++// Returns true for a fill aspect, whatever the window.
++static bool FollowPluginAspect(bool wide, QString* value_out = nullptr) {
 +    const std::string path =
 +        FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir) + "usum-onescreen.ini";
 +    QFile file(QString::fromStdString(path));
@@ -69,7 +87,7 @@ index eebe67d..93a526e 100644
 +    const bool fill = aspect > 2.0f;
 +    Settings::AspectRatio ratio;
 +    if (fill)
-+        ratio = Settings::AspectRatio::Stretch;
++        ratio = wide ? Settings::AspectRatio::Stretch : Settings::AspectRatio::R16_9;
 +    else if (aspect == 0.0f)
 +        ratio = Settings::AspectRatio::Default;
 +    else if (close_to(16.0f / 9.0f))
@@ -87,7 +105,7 @@ index eebe67d..93a526e 100644
 +}
 +
  void StarsOverlay::Start() {
-+    fill_aspect = FollowPluginAspect();
++    fill_aspect = FollowPluginAspect(IsWide(WindowShape(render_window)));
 +    sent_aspect = 0.0f;
 +    {
 +        const QFileInfo ini(QString::fromStdString(
@@ -97,26 +115,60 @@ index eebe67d..93a526e 100644
      found = 0;
      applied_panel = 0xFF;
      layers.clear();
-@@ -885,6 +958,18 @@ bool StarsOverlay::ReadBlock(std::vector<u8>& block) {
-             single_top_h = t.bottom - t.top;
-         }
-     }
-+    if (fill_aspect && new_panel == 0) {
-+        const auto& t = layout.top_screen;
-+        if (t.right > t.left && t.bottom > t.top) {
-+            const float a = static_cast<float>(t.right - t.left) / static_cast<float>(t.bottom - t.top);
-+            if (a > 2.0f && std::abs(a - sent_aspect) > 0.004f) {
-+                char command[32];
-+                std::snprintf(command, sizeof(command), "aspect %.4f", a);
-+                if (SendPluginCommand(command))
-+                    sent_aspect = a;
-+            }
+@@ -1223,6 +1314,7 @@ bool StarsOverlay::ReadBlock(std::vector<u8>& block) {
+             for (u32 i = 0; i + sizeof(magic) <= page.size(); i += 4) {
+                 if (std::memcmp(page.data() + i, magic, sizeof(magic)) == 0 && (block_size = probe(addr + i)) != 0) {
+                     found = addr + i;
++                    sent_aspect = 0.0f; // a plugin that just started has read the ini's own value
+                     LOG_INFO(Frontend, "Stars Deluxe overlay block found at {:08X}, {} bytes", found, block_size);
+                     break;
+                 }
+@@ -1251,7 +1343,15 @@ bool StarsOverlay::ReadBlock(std::vector<u8>& block) {
+     // layers itself.
+     // 32 (as the Android app): this host draws OP_SLICE from Resources/stars-ui (battle D / E).
+     // 256: it knows panel 5, Poke Pelago's place.
+-    const u32 want_flags = ((host_flags | 1u | 4u | 8u | 32u | 64u | 256u) & ~2u) | (command_waiting.load() ? 2u : 0u);
++    // 128: the monitor is wider than 16:9 and this build follows [display] aspect, so the plugin
++    // offers Options > Screen Shape. (By the monitor, not the window: the row must not come and go
++    // while the window is resized. 16 stays off: it also means "a phone" for taps on Rotom.)
++    const QScreen* monitor = render_window ? render_window->screen() : nullptr;
++    const bool wide_monitor =
++        monitor && monitor->size().height() > 0 &&
++        IsWide(static_cast<float>(monitor->size().width()) / static_cast<float>(monitor->size().height()));
++    const u32 want_flags = ((host_flags | 1u | 4u | 8u | 32u | 64u | 256u) & ~(2u | 128u)) |
++                           (command_waiting.load() ? 2u : 0u) | (wide_monitor ? 128u : 0u);
+     if (want_flags != host_flags)
+         memory.Write32(*process, found + 12, want_flags);
+     // The plugin's bottom-screen fallback: the renderer shows the real bottom screen as a corner
+@@ -1262,6 +1362,27 @@ bool StarsOverlay::ReadBlock(std::vector<u8>& block) {
+         // clears byte 31 then (battle commands, the field's lists and message box, the X menu,
+         // the name keyboard) and maps the click onto its own layer.
+         render_window->SetStarsTouchBlocked(new_panel == 0 && block[31] != 0);
++    // A fill aspect (21:9): the picture fills a wide window and the plugin gets that window's exact
++    // shape; in any other window it is a 16:9 picture and the plugin is told 16:9. (Before, a window
++    // under 2:1 was filled all the same while the plugin kept 21:9: everything was squeezed.)
++    // Before the layouts below, which place the picture by this setting.
++    if (fill_aspect) {
++        const float shape = WindowShape(render_window);
++        const bool wide = IsWide(shape);
++        const auto ratio = wide ? Settings::AspectRatio::Stretch : Settings::AspectRatio::R16_9;
++        if (Settings::values.aspect_ratio.GetValue() != ratio) {
++            Settings::values.aspect_ratio = ratio;
++            window_w = 0; // a panel that is up is laid out again on the new picture
++            system.GPU().Renderer().UpdateCurrentFramebufferLayout(false);
++        }
++        const float want = wide ? shape : 16.0f / 9.0f;
++        if (std::abs(want - sent_aspect) > 0.004f) {
++            char command[32];
++            std::snprintf(command, sizeof(command), "aspect %.4f", want);
++            if (SendPluginCommand(command))
++                sent_aspect = want;
 +        }
 +    }
-     if (new_panel != applied_panel) {
-         applied_panel = new_panel;
-         const u32 w = single_top_w, h = single_top_h, x0 = single_top_x, y0 = single_top_y;
-@@ -1037,6 +1122,28 @@ void StarsOverlay::Tick() {
+     const auto& layout = render_window->GetFramebufferLayout();
+     // The window changed size while the panel is up: the custom layout below is in fixed pixels, so
+     // the picture stayed at its old size until the panel closed. Take the single-screen rectangle
+@@ -1471,6 +1592,28 @@ void StarsOverlay::Tick() {
      if (++calls_until_shot_check >= 15) {
          calls_until_shot_check = 0;
          const std::string sdmc = FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir);
@@ -130,7 +182,7 @@ index eebe67d..93a526e 100644
 +            if (m != ini_mtime) {
 +                ini_mtime = m;
 +                QString value;
-+                const bool fill = FollowPluginAspect(&value);
++                const bool fill = FollowPluginAspect(IsWide(WindowShape(render_window)), &value);
 +                if (!value.isEmpty()) {
 +                    fill_aspect = fill;
 +                    sent_aspect = 0.0f;
@@ -145,43 +197,20 @@ index eebe67d..93a526e 100644
          // usum-rec.req: "FRAMES [SCALE [QUALITY]] DIR" records FRAMES frames as DIR/00000.jpg...
          // (the picture at SCALE x the 3DS screen, the overlay on it), then writes DIR/done.txt.
          if (rec_left == 0 && FileUtil::Exists(sdmc + "usum-rec.req")) {
-@@ -1610,17 +1717,28 @@ void StarsOverlay::PaintOverlay(QPainter& p) {
-             return a->level < b->level;
-         return ((latest_order - a->order) & 0xFFFF) > ((latest_order - b->order) & 0xFFFF);
-     });
-+    // The layers are laid out on the 400x240 screen and were placed for 16:9, where that sits
-+    // ~13 units from each edge. On a wider picture the boxes docked at a side (battle HUD,
-+    // command list, party row) move out by the extra width so they stay at the edges; centred
-+    // and full-screen layers stay centred.
-+    const float spare =
-+        std::max(0.0f, static_cast<float>(top_rect.width() / scale - 400.0) / 2.0f - 400.0f / 30.0f);
-     for (Layer* layer : shown) {
-         const float pr = progress[layer];
-+        const float cx = layer->x + layer->w / 2.0f, cy = layer->y + layer->h / 2.0f;
-+        const bool docked = layer->w < 300;
-+        const float side = !docked ? 0.0f : (cx < 150.0f ? -1.0f : (cx > 250.0f ? 1.0f : 0.0f));
-+        const float shift = side * spare;
-         if (pr >= 1.0f) {
-+            p.save();
-+            p.translate(shift, 0);
-             DrawLayer(p, *layer, now);
-+            p.restore();
-             continue;
-         }
--        const float cx = layer->x + layer->w / 2.0f, cy = layer->y + layer->h / 2.0f;
--        const bool docked = layer->w < 300;
--        const float side = !docked ? 0.0f : (cx < 150.0f ? -1.0f : (cx > 250.0f ? 1.0f : 0.0f));
-         const float grow = side != 0.0f ? 1.0f : 0.97f + 0.03f * pr;
-         p.save();
-+        p.translate(shift, 0);
-         p.setOpacity(p.opacity() * pr);
-         if (side != 0.0f)
-             p.translate(side * (1.0f - pr) * 28.0f, 0);
+@@ -2153,6 +2296,8 @@ void StarsOverlay::PaintPlan(QPainter& p, const Plan& plan) {
+     p.save();
+     p.translate(top_rect.left() + (top_rect.width() - 400.0 * scale) / 2.0, top_rect.top());
+     p.scale(scale, scale);
++    // Every layer stays where the plugin put it. On a wide picture the plugin itself moves what
++    // belongs at the picture's edge (Record::Dock, Design::Side) and maps clicks onto it.
+     for (const PlanLayer& item : plan.layers) {
+         Layer* layer = item.layer;
+         const float pr = item.progress;
 diff --git a/src/citra_qt/stars_overlay.h b/src/citra_qt/stars_overlay.h
-index 8e0ff7c..f60057f 100644
+index 6dc2b4e..abde0dd 100644
 --- a/src/citra_qt/stars_overlay.h
 +++ b/src/citra_qt/stars_overlay.h
-@@ -169,6 +169,10 @@ private:
+@@ -317,6 +317,10 @@ private:
      float display_scale = 1.0f;
      // The top screen's rectangle in this widget (logical pixels).
      QRectF top_rect;

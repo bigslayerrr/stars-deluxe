@@ -370,6 +370,11 @@ static void TestFont(void)
                 same &= cell[y * FakeCellW + x] == (ink ? 255 : 0);
             }
         CHECK(same);
+        // The 5x7 font draws a no-break space (French "9 999 999", Lang::GroupMark) as a space, not a "?".
+        std::vector<u8> nbsp(40 * 7), plain(40 * 7);
+        RenderSmallMask("9\xC2\xA0" "999", nbsp.data(), 40, 7, 1);
+        RenderSmallMask("9 999", plain.data(), 40, 7, 1);
+        CHECK(nbsp == plain);
         CHECK(DecodeGlyphCell(s_fakeFont, 4, cell.data()));    // '$', last cell of sheet 0
         CHECK(!DecodeGlyphCell(s_fakeFont, 100000, cell.data()));
     }

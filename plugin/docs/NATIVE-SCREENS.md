@@ -231,8 +231,8 @@ Emulator retests now confirm the bar across all five isles. The latest retest
 exposed the old beige-goodbye timeout fixed here; hand-pressing A on the
 dimmed goodbye returned to FieldRo with the X menu open. Automated leave
 and close need another live check with the new goodbye guard/Ask hold.
-See `RESEARCH-REMAINING-SCREENS.md`
-for coordinates, tolerances, guarded exit and handoff. Unknown states refuse
+The research notes have the coordinates, tolerances, guarded exit and
+handoff. Unknown states refuse
 close; `screens off` retains the independent action pixel observer.
 
 Run `powershell -NoProfile -ExecutionPolicy Bypass -File tests/run_pelago.ps1`
@@ -260,9 +260,9 @@ then three matching hub samples. Fixed button/icon pixels come from real
 `rs-fp1` and `rs-fp-walk` captures, with per-channel tolerance 20. The quit
 pill and dark message border come from `rs-fp-quit`; Battle, Trade, Link,
 list and profile captures reject both states. The source PNGs were read from
-`analysis/private/research/remaining-screens/`. See the Festival
-Plaza implementation notes in `RESEARCH-REMAINING-SCREENS.md` for every
-coordinate, RGB value and unverified research item.
+`analysis/private/research/remaining-screens/`. The Festival
+Plaza research notes have every coordinate, RGB value and unverified
+research item.
 
 B starts guarded Back once -> stable Quit -> settle -> tap Quit once ->
 wait for FieldRo state 0 **and** loss of the Plaza responder. Quit has three

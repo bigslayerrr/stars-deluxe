@@ -114,6 +114,12 @@ namespace OneScreen
         if (address == 0 || !Process::CheckAddress(address, MEMPERM_READ)
             || !Process::CheckAddress(address + 0x300, MEMPERM_READ))
             return false;
+        // The record lies between the two checked addresses, under a page apart: read as it is (35
+        // system calls a record, up to 24 records, every second frame).
+        const u8 *const at0 = reinterpret_cast<const u8 *>((uintptr_t)address);
+        const auto Read8 = [at0, address](u32 a) { return at0[a - address]; };
+        const auto Read16 = [at0, address](u32 a) { u16 v; std::memcpy(&v, at0 + (a - address), 2); return v; };
+        const auto Read32 = [at0, address](u32 a) { u32 v; std::memcpy(&v, at0 + (a - address), 4); return v; };
         mon.address = address;
         mon.pokemonParam = Read32(address);
         mon.fakeParam = Read32(address + 4);
@@ -134,7 +140,7 @@ namespace OneScreen
                 mon.status = (u8)(k + 1);
         // Each slot holds the Pokemon's own move (+0) and the move it has in this battle (+6):
         // Transform and Mimic change only the second (Ditto showed only "Transform" after it had
-        // become Furfrou: Kichou, beta.13; seen on the Mac: +6 held the foe's moves at 5 PP, as
+        // become Furfrou: a player, beta.13; seen on the Mac: +6 held the foe's moves at 5 PP, as
         // the game's own list). The battle moves are used whenever the first slot has one.
         const u32 at = Read16(address + MonMoves + 6) != 0 ? 6 : 0;
         for (u32 i = 0; i < 4; i++)
@@ -233,6 +239,33 @@ namespace OneScreen
         return out;
     }
 
+    // Test only (`btlsetup`): words of the battle's view, its context and the setup the context
+    // points to, to find which client is this console's in a link battle.
+    std::string BattleSetupDumpForTest(u32 sceneManager)
+    {
+        const u32 manager = Read32(sceneManager);
+        const u32 scene = manager ? Read32(manager) : 0;
+        const u32 module = scene ? CroModuleOf(Read32(scene)) : 0;
+        if (module == 0 || CroModuleName(module) != "Battle") return "btlsetup: not in a battle";
+        const u32 view = Read32(scene + SceneView);
+        const u32 context = view ? Read32(view + 4) : 0;
+        const u32 setup = context ? Read32(context + 0x0C) : 0;
+        std::string out = Utils::Format("btlsetup: module %08X view %08X context %08X setup %08X", module, view, context, setup);
+        const u32 areas[3][2] = { { context, 0x100 }, { setup, 0x200 }, { view, 0x100 } };
+        const char *names[3] = { "context", "setup", "view" };
+        for (int a = 0; a < 3; a++)
+        {
+            const u32 at = areas[a][0];
+            if (at == 0 || !Process::CheckAddress(at, MEMPERM_READ) || !Process::CheckAddress(at + areas[a][1] - 1, MEMPERM_READ)) continue;
+            for (u32 off = 0; off < areas[a][1]; off += 0x20)
+            {
+                out += Utils::Format("\n%s+%03X:", names[a], off);
+                for (u32 w = 0; w < 0x20; w += 4) out += Utils::Format(" %08X", Read32(at + off + w));
+            }
+        }
+        return out;
+    }
+
     BattleState ReadBattle(u32 sceneManager)
     {
         BattleState state;
@@ -296,16 +329,31 @@ namespace OneScreen
         {
             if (Process::Read8(setup, state.battleType) && Process::Read8(setup + 1, state.battleFormat))
                 state.kind = DecodeBattleKind(state.battleType, state.battleFormat);
+            // A link battle numbers the clients by console: the one who accepted the invitation
+            // is client 1 and saw its own Pokémon on the foe's plate (a link single battle,
+            // 17 Dec). The setup says so: +0x68 is 1 in a link battle and +0x6A is this console's
+            // client (0 on the host, 1 on the guest; `btlsetup` dumps from both).
+            u8 link = 0, mine = 0;
+            if (Process::CheckAddress(setup + 0x6A, MEMPERM_READ) && Process::Read8(setup + 0x68, link)
+                && Process::Read8(setup + 0x6A, mine) && link == 1)
+            {
+                state.link = true;
+                if (mine < 4)
+                    state.myClient = mine;
+            }
         }
 
-        for (u32 client = 0; client < 4; client++)
+        // Read so that [0] is this console's side, [1] the foe facing it, [2] its partner and [3]
+        // the foe's partner (game clients 0/2 and 1/3 are the two sides).
+        for (u32 at = 0; at < 4; at++)
         {
+            const u32 client = at ^ state.myClient;
             const u32 party = pokecon + PokeConParty + client * PartyStride;
             const u8 count = Read8(party + 0x18);
             if (count > 6) continue;
-            state.partyCount[client] = count;
+            state.partyCount[at] = count;
             for (u32 slot = 0; slot < count; slot++)
-                ReadMon(Read32(party + slot * 4), state.clients[client][slot]);
+                ReadMon(Read32(party + slot * 4), state.clients[at][slot]);
         }
         state.player = state.clients[0][0];
         state.opponent = state.clients[1][0];

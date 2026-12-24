@@ -80,9 +80,14 @@ namespace OneScreen
     static bool UiDemoOnScreen(const CTRPluginFramework::Screen &) { return false; }
     static bool BattleScreenOnScreen(const CTRPluginFramework::Screen &) { return false; }
     static bool TitleScreenOnScreen(const CTRPluginFramework::Screen &) { return false; }
+    static bool SetupScreenOnScreen(const CTRPluginFramework::Screen &) { return false; }
     static bool DialogueOnScreen(const CTRPluginFramework::Screen &) { return false; }
     static bool PlaceBannerOnScreen(const CTRPluginFramework::Screen &) { return false; }
     static bool NoticeOnScreen(const CTRPluginFramework::Screen &) { return false; }
+    static bool SkipHintOnScreen(const CTRPluginFramework::Screen &) { return false; }
+    static bool OnlinePlazaOnScreen(const CTRPluginFramework::Screen &) { return false; }
+    static bool OnlineFlowOnScreen(const CTRPluginFramework::Screen &) { return false; }
+    static bool DesignTestOnScreen(const CTRPluginFramework::Screen &) { return false; }
     static bool FieldDialogueLines(std::string &, std::string &, std::string &) { return false; }
     static bool SurfResultShown(void) { return false; }
     static bool DexSearchOnScreen(const CTRPluginFramework::Screen &) { return false; }
@@ -91,7 +96,11 @@ namespace OneScreen
     static bool ShopOnScreen(const CTRPluginFramework::Screen &) { return false; }
     static bool SellOnScreen(const CTRPluginFramework::Screen &) { return false; }
     static bool KisekaeOnScreen(const CTRPluginFramework::Screen &) { return false; }
+    static bool PortraitPhotoOnScreen(const CTRPluginFramework::Screen &) { return false; }
     static bool LinkCableOnScreen(const CTRPluginFramework::Screen &) { return false; }
+    static bool StarsMenuOnScreen(const CTRPluginFramework::Screen &) { return false; }
+    static bool starsMenu = false;
+    static bool StarsMenuShowing(void) { return starsMenu; }
     static bool BattleTreeOnScreen(const CTRPluginFramework::Screen &) { return false; }
     static bool BoxDetailsOnScreen(const CTRPluginFramework::Screen &) { return false; }
     static bool DexEntryOnScreen(const CTRPluginFramework::Screen &) { return false; }
@@ -99,11 +108,16 @@ namespace OneScreen
     static bool PhotoModeActive() { return false; }
     namespace UI
     {
-        // The host overlay (UI/Record.hpp) is never active in this host test.
+        // The host overlay (UI/Record.hpp): off, except where panel_command_test.cpp asks what the host is told.
         namespace Record
         {
-            inline bool HostActive(void) { return false; }
-            inline void SetPanel(unsigned char, bool, int, int) {}
+            static bool active = false, placesFlyingMap = false, placesPelago = false, tapsOnPicture = false;
+            static int sent = -1;
+            inline bool HostActive(void) { return active; }
+            inline bool HostPlacesFlyingMap(void) { return placesFlyingMap; }
+            inline bool HostPlacesPelago(void) { return placesPelago; }
+            inline bool HostTapsOnPicture(void) { return tapsOnPicture; }
+            inline void SetPanel(unsigned char mode, bool, int, int) { sent = mode; }
         }
         static void StartLayerGpu(u32, u32) {}
         static bool GpuQuadOnScreen(const CTRPluginFramework::Screen &) { return false; }

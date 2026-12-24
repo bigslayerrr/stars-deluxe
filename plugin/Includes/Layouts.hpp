@@ -257,6 +257,8 @@ namespace OneScreen
         { "learn_moves.back", 0, 210, 32, 239, 16, 222, LayoutVerified::None },
         { "learn_confirm.yes", 12, 150, 306, 180, 160, 165, LayoutVerified::Tap },
         { "learn_confirm.return", 12, 184, 306, 212, 160, 197, LayoutVerified::Tap },
+        { "festival_plaza.battle", 22, 55, 140, 170, 80, 113, LayoutVerified::Tap },
+        { "festival_plaza.trade", 180, 55, 298, 170, 240, 113, LayoutVerified::Tap },
         { "festival_plaza.pokemon", 170, 196, 204, 230, 187, 213, LayoutVerified::Tap },
         { "festival_plaza.bag", 212, 196, 246, 230, 229, 213, LayoutVerified::Tap },
         { "festival_plaza.profile", 128, 196, 162, 230, 145, 213, LayoutVerified::Tap },

@@ -1,4 +1,4 @@
-Translated from PLAYING.md for Stars Deluxe 0.1.0-beta.35
+Translated from PLAYING.md at commit a4ebda2647e995a10c7d6df4bce4ce270c23d7b1
 
 # Jugar a Pokémon Stars Deluxe
 
@@ -14,54 +14,83 @@ un proyecto de fans no oficial y no contiene archivos del juego: necesitas tu pr
   dispositivos, pero no se han probado tanto.
 - Tu propia copia de **Pokémon Ultra Sun (USA)**, volcada desde tu propio cartucho o tu propia compra
   digital, y su **actualización v1.2**, las dos descifradas. No se incluyen y nunca deben compartirse:
-  Stars Deluxe no proporciona archivos del juego ni enlaza a ellos.
-  Si al instalar aparece "CIA is encrypted" (el CIA está cifrado), o al iniciar aparece "Encrypted
-  applications are not supported" (no se admiten aplicaciones cifradas), ese archivo sigue cifrado:
-  descífralo en tu propia 3DS modificada con GodMode9 (pulsa A sobre el archivo y luego
-  "Decrypt file (SD output)"; la copia se guarda en `/gm9/out`), o vuelve a volcarlo siguiendo la guía
-  de volcado de 3ds.hacks.guide. El porqué: la entrada
-  [game loading changes](https://azahar-emu.org/blog/game-loading-changes/) de Azahar.
-- La descarga de Stars Deluxe para tu dispositivo, solo desde la página de versiones (releases) del proyecto.
+  Stars Deluxe no proporciona archivos del juego ni enlaza a ellos. Ultra Moon y otros juegos no
+  funcionan: la app dice "Esto no es Pokémon Ultrasol" (una vez por cada juego), e **Iniciar
+  igualmente** (en el ordenador, **Iniciar de todos modos**) lo arranca como el juego normal, sin
+  Stars Deluxe.
+  Si la app dice "Este archivo está cifrado, así que Stars Deluxe no puede usarlo" (o, en un móvil,
+  "Este archivo de juego sigue cifrado"), descífralo en tu propia 3DS modificada con GodMode9: pulsa A
+  sobre el archivo, elige "CIA image options" (para un archivo `.3ds` o `.cci`, "NCSD image
+  options") y luego "Decrypt file". La copia nueva está en `gm9/out` en la tarjeta SD. O vuelve a
+  volcarlo siguiendo la guía de volcado de 3ds.hacks.guide.
+- La descarga de Stars Deluxe para tu dispositivo, solo desde la página de versiones (releases) del
+  proyecto:
+  - Android: `StarsDeluxe-<version>.apk` (el `-android.zip` contiene la misma app con esta guía y el
+    código fuente).
+  - Mac: `StarsDeluxe-<version>-macos-arm64.zip`.
+  - Windows: `StarsDeluxe-<version>-windows.zip`.
+
+  No necesitas el `usum-onescreen-<version>.3gx` suelto: las apps colocan el plugin por sí solas.
 
 ## Requisitos recomendados
 
-- **Android**: Android 10 o posterior (64 bits), 6 GB de RAM o más. Va mejor con un Snapdragon con una
-  Adreno 730 o posterior (Snapdragon 8 Gen 1 en adelante, la AYN Thor), o con una Mali-G710 o posterior /
-  Immortalis. Las Adreno más antiguas, las Mali más antiguas (la mayoría de los móviles MediaTek
-  económicos) y las PowerVR funcionan, pero más lentas: en ellas la app empieza a 2x (1x en las más
-  débiles) y en algunas con OpenGL ES.
+- **Android**: Android 10 o posterior (64 bits), 6 GB de RAM o más. Va mejor en un Snapdragon con una
+  Adreno 730 o más nueva (Snapdragon 8 Gen 1 en adelante, la AYN Thor), o con una Mali-G710 o más
+  nueva / Immortalis. Las Adreno y Mali más antiguas (la mayoría de los móviles MediaTek económicos) y
+  las PowerVR funcionan, pero más lentas: la app las arranca a 2x (1x en las más débiles) y algunas con
+  OpenGL ES.
+  En un móvil lento, prueba también menú X › Opciones › En pruebas › Pokémon acompañante: No (libera la
+  memoria y el tiempo que consume el Pokémon que camina contigo).
 - **Mac**: Apple silicon (M1 o posterior), macOS 13.4 o posterior. Los Mac con Intel no son compatibles.
-- **Windows** (versión de la comunidad hecha por HXW): Windows 10 u 11 de 64 bits, una GPU con Vulkan (lo
-  mejor) u OpenGL 4.3.
+- **Windows** (versión de la comunidad hecha por HXW): Windows 10 u 11 de 64 bits, una GPU con Vulkan
+  (lo mejor) u OpenGL 4.3.
 - **Todos**: tu propio Pokémon Ultra Sun (USA) y su actualización v1.2, y aproximadamente 1 GB libre.
 
 ## Instalar en Android
 
 1. Descarga `StarsDeluxe-<version>.apk` desde la página de versiones. Permite a tu gestor de archivos o
    a tu navegador "install unknown apps" (instalar aplicaciones desconocidas), instálala y después ya
-   puedes volver a desactivar ese permiso.
+   puedes volver a desactivar ese permiso. Si Google Play Protect avisa de una app desconocida, toca
+   **More details > Install anyway** (Más detalles > Instalar de todas formas) (o **Install without
+   scanning**). La app no está en Play Store, así que Play Protect no la conoce.
 2. Abre Stars Deluxe: Get started (Empezar), permite el acceso a los archivos y luego **Select User
-   Folder** (Seleccionar carpeta de usuario). En el selector ve a la raíz de tu almacenamiento, crea una
+   Folder** (Seleccionar Carpeta de Usuario). En el selector ve a la raíz de tu almacenamiento, crea una
    carpeta nueva llamada `StarsDeluxe` y úsala. (Puede que el selector se abra dentro de la carpeta de
    otra app, como la carpeta `3ds` de Azahar: no uses esa, o las dos apps compartirían partidas guardadas
-   y ajustes). Luego **Applications** (Aplicaciones): la carpeta donde está tu archivo del juego Ultra Sun.
+   y ajustes). Luego **Applications** (Aplicaciones): la carpeta donde está tu archivo del juego Ultra
+   Sun (`.3ds` o `.cci`). Si tu juego es un archivo `.cia`, no aparecerá ahí: instálalo con **Install
+   CIA file** como en el paso 3. Después la app lo arranca por sí sola, igual que un archivo de juego:
+   no hace falta tocarlo.
 3. Instala la actualización v1.2: en la pantalla de inicio de la app, **Options (…) > Install CIA
-   file** (Opciones (…) > Instalar archivo CIA), y elige tu archivo de la actualización v1.2. Deja libre
-   aproximadamente 1 GB y espera al mensaje de que se ha instalado correctamente. Hasta que la
-   actualización esté instalada del todo, la app se queda en su pantalla de inicio en vez de arrancar el
-   juego (si una instalación se interrumpió, vuelve a instalarla sin más); cuando lo esté, Stars Deluxe
-   arranca Ultra Sun por sí sola.
+   file** (Opciones (…) > Instalar archivo CIA), y elige tu archivo de la actualización v1.2 (unos
+   67 MB; un archivo de varios GB es el propio juego). Deja libre aproximadamente 1 GB y espera. Cuando
+   termina la instalación, la app muestra el resultado en una ventana:
+   - Ha funcionado: la app pregunta si quieres iniciar el juego ahora. A partir de ahí, el juego
+     arranca solo cada vez que abres la app.
+   - El archivo está cifrado: no se ha instalado nada. Descífralo primero (mira "Qué necesitas") e
+     instala la copia descifrada.
+   - El archivo no es válido: está dañado o mal convertido. Vuelve a volcarlo.
+   - La instalación se detuvo: vuelve a instalarlo.
+
+   Hasta que la actualización esté instalada, la app se queda en su pantalla de inicio. No elijas
+   **Iniciar igualmente** antes: sin la actualización, el juego funciona sin Stars Deluxe.
 4. No hay que copiar nada más: la app coloca el plugin de Stars Deluxe por sí sola y lo actualiza
-   cuando instalas una versión más nueva de la app. (Si sustituiste el plugin por una compilación tuya,
-   la app no toca la tuya).
+   cuando instalas una versión más nueva de la app. (Si después sustituyes el plugin por una compilación
+   tuya, la app no toca la tuya y te lo dice. Para volver al de la app, borra
+   `sdmc/luma/plugins/00040000001B5000/usum-onescreen.3gx` en tu carpeta de usuario y abre la app).
 5. ¿Funciona? Verás la pantalla de título de Stars Deluxe con el cielo nocturno y su propia música.
    Si en su lugar arranca el juego normal, Stars Deluxe te dice en pantalla por qué (normalmente falta la
-   actualización v1.2: si tocas el juego en la lista, arranca aunque no tenga la actualización).
+   actualización v1.2). Sin la actualización, al tocar el juego en la lista primero te pregunta:
+   **Instalar la actualización**, **Iniciar igualmente** o **Volver**.
 6. En un móvil, los botones en pantalla aparecen solos cuando no hay ningún mando conectado. Si no
    aparecen (algunos móviles dicen tener un mando integrado), pulsa **Back** (Atrás) (o desliza hacia
    atrás desde el borde de la pantalla) mientras juegas para abrir el menú lateral y luego **Overlay
-   Options > Show Controller Overlay** (Opciones de superposición > Mostrar controles en pantalla). A
+   Options > Show Controller Overlay** (Opciones de estilo > Mostrar superposición de controles). A
    partir de ahí se queda activado; el mismo interruptor vuelve a ocultarlos.
+   También aparecen solos cuando se desconecta un mando, y se ocultan de nuevo cuando vuelve. ZL, ZR y
+   la palanca C (para el Mapa, el cursor táctil y Pokémon Refresh) están desde el principio; si jugaste
+   a una versión anterior, actívalos en **Overlay Options > Toggle Controls** (Opciones de estilo >
+   Activar Controles).
 
 **Actualizar:** instala el APK nuevo encima del antiguo. No desinstales antes. Tus partidas guardadas
 están en la carpeta `StarsDeluxe`; haz una copia de seguridad antes de cada actualización (mira más abajo).
@@ -71,17 +100,31 @@ están en la carpeta `StarsDeluxe`; haz una copia de seguridad antes de cada act
 Necesitas un Mac con Apple silicon (M1 o posterior) y macOS 13.4 (Ventura) o posterior; los Mac con
 Intel no pueden ejecutar esta versión.
 
-1. Descomprime `StarsDeluxe-<version>-macos-arm64.zip` y mueve `Stars Deluxe.app` a Applications
-   (Aplicaciones).
-2. La app no está firmada con una cuenta de desarrollador de Apple, así que el primer inicio se
-   bloquea: abre System Settings > Privacy & Security (Ajustes del Sistema > Privacidad y seguridad) y
-   haz clic en "Open Anyway" (Abrir igualmente) debajo del mensaje de Stars Deluxe. Solo hace falta una
-   vez. (Si macOS dice que la app "is damaged" (está dañada), ejecuta
+1. Descomprime `StarsDeluxe-<version>-macos-arm64.zip` y mueve `Stars Deluxe.app` (de la carpeta
+   descomprimida) a Applications (Aplicaciones).
+2. La app no está firmada con una cuenta de desarrollador de Apple, así que macOS bloquea el primer
+   inicio:
+   - Haz doble clic en la app una vez. macOS dice que no puede comprobarla: haz clic en **Done** o
+     **Cancel** (no en Move to Trash).
+   - Abre System Settings > Privacy & Security (Ajustes del Sistema > Privacidad y seguridad), baja
+     hasta el final y haz clic en **Open Anyway** (Abrir igualmente) debajo del mensaje de Stars
+     Deluxe, y luego escribe tu contraseña. El botón solo aparece después de ese primer intento, y
+     solo durante una hora más o menos.
+
+   Solo hace falta una vez. (Si macOS dice que la app "is damaged" (está dañada), ejecuta
    `xattr -dr com.apple.quarantine "/Applications/Stars Deluxe.app"` en Terminal).
 3. Instala la actualización v1.2: **File > Install Game Update...** (Archivo > Instalar actualización
    del juego...) y elige el `.cia` de la actualización (o arrastra el `.cia` a la ventana). Luego añade
-   tu juego y arráncalo. El plugin se coloca automáticamente, igual que en Android.
-4. Tus datos (partidas guardadas, ajustes) están en `~/Library/Application Support/Stars Deluxe`,
+   tu juego: si la lista de juegos está vacía, haz doble clic en ella y elige la carpeta con tu archivo
+   de Ultra Sun. Haz doble clic en Ultra Sun para jugar. Si la actualización aún no está instalada, la
+   app se ofrece a instalarla primero y luego pregunta si quieres iniciar el juego. El plugin se coloca
+   automáticamente, igual que en Android.
+4. El teclado funciona desde el principio (las teclas están en "Controls" (Controles)); un mando hay
+   que configurarlo una vez: conéctalo, abre los ajustes (**Stars Deluxe > Settings...** en la barra de
+   menús), ve a **Controls > Input** (Controles > Controles) y haz clic en **Auto Map** (Auto Asignar).
+   Haz clic en OK, pulsa el botón A (el de la derecha) del mando antes de cinco segundos y luego haz
+   clic en OK en los ajustes.
+5. Tus datos (partidas guardadas, ajustes) están en `~/Library/Application Support/Stars Deluxe`,
    separados de cualquier Azahar que tengas.
 
 **Actualizar (Mac):** cierra Stars Deluxe, sustituye `Stars Deluxe.app` en Applications por la nueva y
@@ -112,18 +155,35 @@ Azahar que ya tengas: no pongas el zip ni sus archivos en la carpeta `mods` o `l
 1. Descomprime `StarsDeluxe-<version>-windows.zip` donde quieras (por ejemplo `C:\Games`) y abre
    `Stars Deluxe.exe`. No está firmado, así que puede que SmartScreen diga "Windows protected your PC"
    (Windows protegió su PC): haz clic en **More info > Run anyway** (Más información > Ejecutar de todas
-   formas). Solo hace falta una vez.
-2. Instala la actualización v1.2: **File > Install Game Update...** y elige el `.cia` de la
-   actualización (o arrastra el `.cia` a la ventana). Luego añade tu juego y arráncalo. El plugin se
-   coloca automáticamente.
-3. Tus datos (partidas guardadas, ajustes) están en `%APPDATA%\Stars Deluxe`, separados de cualquier
+   formas). Solo hace falta una vez. Si en cambio lo bloquea **Smart App Control** (Control inteligente
+   de aplicaciones) (no hay botón Run anyway), Windows no abre apps sin firmar mientras ese control
+   esté activado. La única forma de evitarlo es desactivarlo en Windows Security > App & browser
+   control (Seguridad de Windows > Control de aplicaciones y navegador): esa decisión es tuya. No
+   podemos firmar la app.
+2. Instala la actualización v1.2: **File > Install Game Update...** (Archivo > Instalar actualización
+   del juego...) y elige el `.cia` de la actualización (o arrastra el `.cia` a la ventana). Luego añade
+   tu juego: si la lista de juegos está vacía, haz doble clic en ella y elige la carpeta con tu archivo
+   de Ultra Sun. Haz doble clic en Ultra Sun para jugar. Si la actualización aún no está instalada, la
+   app se ofrece a instalarla primero y luego pregunta si quieres iniciar el juego. El plugin se coloca
+   automáticamente.
+3. El teclado funciona desde el principio (las teclas están en "Controls" (Controles)); un mando hay
+   que configurarlo una vez: conéctalo, abre **Emulation > Configure...** (Emulación > Configurar...),
+   ve a **Controls > Input** (Controles > Controles) y haz clic en **Auto Map** (Auto Asignar). Haz clic
+   en OK, pulsa el botón A (el de la derecha) del mando antes de cinco segundos y luego haz clic en OK
+   en los ajustes.
+4. Tus datos (partidas guardadas, ajustes) están en `%APPDATA%\Stars Deluxe`, separados de cualquier
    Azahar que tengas. Si prefieres tenerlo todo junto al exe (una instalación portable), crea una carpeta
    llamada `user` al lado de `Stars Deluxe.exe` antes del primer inicio.
 
-**Actualizar (Windows):** cierra Stars Deluxe, descomprime la versión nueva encima de la carpeta antigua
-(o en una nueva) y ábrelo. Tus partidas guardadas y tus ajustes se conservan; el plugin nuevo se coloca
-en el primer inicio. Si se cierra solo, adjunta `azahar_log.txt` de `%APPDATA%\Stars Deluxe\log\` a tu
-informe.
+**Actualizar (Windows):** cierra Stars Deluxe, descomprime la versión nueva (viene en su propia
+carpeta, con el nombre de la versión) y abre el `Stars Deluxe.exe` que hay dentro. Tus partidas
+guardadas y tus ajustes se quedan en `%APPDATA%\Stars Deluxe`; el plugin nuevo se coloca en el primer
+inicio. Si se cierra solo, adjunta `azahar_log.txt` de `%APPDATA%\Stars Deluxe\log\` a tu informe.
+
+**Actualizar una instalación portable:** si creaste una carpeta `user` junto al exe, muévela de la
+carpeta de la versión antigua a la nueva, al lado de `Stars Deluxe.exe`, antes del primer inicio. Sin
+ella, la app arranca vacía, sin juego y sin partida. No se pierde nada: cierra la app, mueve la carpeta
+y vuelve a abrirla. El registro está en `user\log\`.
 
 ## Los dos legendarios
 
@@ -136,16 +196,24 @@ como cualquier otro Pokémon.
 
 Los legendarios y los Ultraentes contra los que combates (Necrozma, Solgaleo, los Tapus...) y los regalos
 como Código Cero pueden ser variocolor en Stars Deluxe: guarda delante de uno y reinicia para buscarlo.
-Pulsa **Select** para abrir el menú de Stars Deluxe, donde **Prob. variocolor**
-fija la probabilidad por tirada (1 entre 8192, 4096 como en el juego original, 2048, 1365 como con el
-Amuleto Iris, 1024 o 512); el Amuleto Iris sigue sumando sus tiradas extra encima. Puede que PKHeX diga
-que un legendario variocolor de la historia es imposible; en el juego es un Pokémon normal.
+Pulsa **Select** para abrir el menú de Stars Deluxe, donde **Prob. variocolor** fija la probabilidad
+por tirada (1 entre 8192, 4096 como en el juego original, 2048, 1365 como con el Amuleto Iris, 1024 o
+512); el Amuleto Iris sigue sumando sus tiradas extra encima. Puede que PKHeX diga que un legendario
+variocolor es imposible; en el juego es un Pokémon normal.
 
 ## Tu partida guardada
 
 El juego guarda dentro de la carpeta de la app, en
 `sdmc/Nintendo 3DS/<zeros>/<zeros>/title/00040000/001b5000/data/00000001/main`.
 Guarda una copia de `main` en un lugar seguro, sobre todo antes de instalar una actualización.
+
+Stars Deluxe también guarda algunas copias por su cuenta. Cada vez que el juego arranca y tu partida ha
+cambiado, y más o menos cada media hora cuando guardas en una sesión larga, pone una copia en
+`save-copies/Ultra Sun/<date and time>/` dentro de la carpeta de la app: las cinco últimas, y la última
+de cada uno de los últimos siete días en que jugaste. Si el juego dice que tu partida está dañada, o
+algo ha salido mal, cierra Stars Deluxe, coge el `main` de la copia que quieras y ponlo en la carpeta de
+partidas guardadas de arriba, sustituyendo el que hay. El `README.txt` de `save-copies` explica los
+pasos. Estas copias están en el mismo dispositivo, así que sigue guardando una tuya en otro sitio.
 
 ## Trae tu propia partida guardada
 
@@ -164,7 +232,7 @@ archivo: no hay que convertir nada. Nunca descargues ni compartas partidas guard
 
 1. Cierra Stars Deluxe.
 2. Abre la carpeta de partidas guardadas: en la app, abre el menú del juego y elige **Open Save Data
-   Folder** (Abrir carpeta de datos de guardado), o ve a
+   Folder** (Abrir Carpeta de Guardado), o ve a
    `StarsDeluxe/sdmc/Nintendo 3DS/<long folder>/<long folder>/title/00040000/001b5000/data/00000001/`
    (los nombres de las dos carpetas largas son todo ceros).
 3. Copia el `main` de tu copia de seguridad en esa carpeta, sustituyendo el que hay.
@@ -174,7 +242,7 @@ archivo: no hay que convertir nada. Nunca descargues ni compartas partidas guard
 
 1. Cierra Stars Deluxe.
 2. En la lista de juegos, haz clic derecho en Ultra Sun y elige **Open > Save Data Location** (Abrir >
-   Ubicación de los datos de guardado) (o usa File > Open Stars Deluxe Folder > SDMC (Archivo > Abrir
+   Localización de datos de guardado) (o usa File > Open Stars Deluxe Folder > SDMC (Archivo > Abrir
    carpeta de Stars Deluxe > SDMC) y ve a `Nintendo 3DS/.../title/00040000/001b5000/data/00000001/`).
 3. Copia ahí el `main` de tu copia de seguridad, sustituyendo el que hay, y arranca el juego.
 
@@ -201,31 +269,55 @@ una partida de Ultra Sun: Ultra Moon es un juego distinto y no es compatible.
 
 Todo lo que el juego hace en su pantalla inferior (táctil) está en los botones y la pantalla superior.
 
+**Teclado (Mac y Windows).** Las indicaciones del juego muestran los botones de la 3DS. En un teclado
+son:
+
+| Botón de la 3DS | Tecla |
+|---|---|
+| A / B / X / Y | A / S / Z / X |
+| L / R | Q / W |
+| ZL / ZR | 1 / 2 |
+| START / SELECT | M / N |
+| Cruceta | T (arriba), F (izquierda), G (abajo), H (derecha) |
+| Botón deslizante | flechas del cursor |
+| Palanca C | I (arriba), J (izquierda), K (abajo), L (derecha) |
+
+Así que "B Atrás" es S, "mantén Y" es X, y el menú de Stars Deluxe (Select) es N. Puedes cambiar las
+teclas en los ajustes, en **Controls > Input** (Controles > Controles).
+
 | Dónde | Botón | Qué hace |
 |---|---|---|
+| Escenas | Y mantenido (cerca de medio segundo) | Saltar escenas: avanza hasta la siguiente elección; B lo detiene (mira más abajo) |
 | Mundo | X | Menú (un panel a la derecha; el escenario sigue a la vista) |
 | Mundo | Y | Ride Pager |
 | Mundo | R + Y | Guardado rápido (un pequeño aviso "Guardado · hora" arriba a la derecha) |
 | Mundo | ZR | Mapa (el mapa de Rotom del juego, en grande; puedes caminar con él abierto, B lo cierra) |
-| Mundo | Arriba (Mac: también un clic en el juego) | Hablar con Rotom cuando aparece "Rotom wants to talk" (Rotom quiere hablar); Izquierda / Derecha eligen sus respuestas |
-| Combate | Cruceta | Comandos en un rombo: arriba Fight (Luchar), derecha Bag (Mochila), abajo Run (Huir), izquierda Pokémon |
+| Mundo | Arriba (Mac: también un clic en el juego) | Hablar con Rotom cuando aparece "Rotom quiere hablar"; Izquierda / Derecha eligen sus respuestas |
+| Combate | Cruceta | Comandos en un rombo: arriba Luchar, derecha Mochila, abajo Huir, izquierda Pokémon |
 | Combate, movimientos | Cruceta, A | Los movimientos en el mismo rombo; A usa el que está resaltado |
 | Combate, movimientos | L | La descripción del movimiento |
-| Combate, movimientos | R | Activar/desactivar Z-Power o Megaevolución (el nombre del Movimiento Z aparece encima) |
+| Combate, movimientos | R | Activar/desactivar Poder Z, Megaevolución o Ultraexplosión (Necrozma con el Ultranecrostal Z) (el nombre del Movimiento Z aparece encima) |
 | Mochila | L / R | Bolsillo |
-| Equipo | Y | Mover un Pokémon |
-| PC | A / Y / X | Coger un Pokémon para moverlo / sus datos / el menú propio del juego para ese Pokémon |
+| Equipo, PC | Y | Mover un Pokémon / sus datos |
 | PC | L / R | Caja anterior / siguiente; si lo mantienes, sigue pasando (una caja por cada vuelta de la propia animación del juego) |
 | Pokémon Refresh | ZL mantenido + palanca C | Acariciar: la mano frota al Pokémon |
 | Pokémon Refresh | Y | Abrir / cerrar la bandeja de Poké Bean |
 | Pokémon Refresh | Izquierda / Derecha, A | Con la bandeja abierta: la mano sobre un Poké Bean, A se lo da |
 | Pokémon Refresh | X, luego Izquierda / Derecha, A | Cambiar de Pokémon (A sobre el elegido) |
 | Pokémon Refresh | B | Cerrar la bandeja, o salir |
-| En cualquier sitio | L + R (teclado de Mac: F9) | Mostrar la propia pantalla inferior del juego (va pasando por desactivada, pequeña, grande); en el Poké Finder, la cámara del Photo Club y el Mantine Surf solo F9, porque ahí L/R son del juego |
+| En cualquier sitio | L + R (teclado: F9; fn + F9 en un MacBook) | Mostrar la propia pantalla inferior del juego (va pasando por desactivada, pequeña, grande; desactivada y grande en las páginas de combate HD); en el Poké Finder, la cámara del Photo Club y el Mantine Surf solo F9, porque ahí L/R son del juego |
 | En cualquier sitio | ZL | Tocar la pantalla inferior en el cursor (la palanca C lo mueve) |
 
 Las pocas pantallas del juego que aún no tienen versión HD muestran solas la pantalla inferior en una
 ventana; L + R lo hace a mano.
+
+**Saltar escenas.** En una escena, mantén pulsado Y cerca de medio segundo (un anillo se llena mientras
+lo mantienes). Entonces el juego responde cada mensaje por ti y reproduce rápido los pasos de la escena,
+así que no te pierdes nada: recibes los mismos objetos y acabas en el mismo sitio. Se detiene solo en
+cada elección (sí / no, una lista) y cuando tienes que escribir un nombre, para que esas decisiones sigan
+siendo tuyas; pulsa B para detenerlo y verla. En los combates no hace nada. Para cambiarlo: menú X >
+Opciones > Saltar escenas (Mantener; Pulsar: una sola pulsación de Y; o No), o `cutscene_skip` en el
+archivo de ajustes.
 
 **Inkay → Malamar** necesita la consola boca abajo mientras Inkay sube de nivel (Nv. 30+). En Android,
 pon el dispositivo boca abajo; usa el sensor de movimiento real. En un ordenador (Mac o Windows), mantén
@@ -241,15 +333,15 @@ Se leen cuando arranca el juego. Los útiles:
 - `party_bar = menu` (por defecto, `[battle]`): la barra del equipo debajo de tu Pokémon en combate solo
   se muestra mientras eliges un comando (también se aparta durante los ataques); `always` la deja siempre
   visible y `off` no la muestra nunca (el comando Pokémon sigue mostrando tu equipo).
-- `battle_size = small` (por defecto, `[battle]`; medium hasta la beta.29): dibuja la interfaz de combate
-  (placas, barra del equipo, menús de comandos y movimientos, mensajes) al 80 %, cada parte hacia su propia
-  esquina. `medium` la dibuja a tamaño completo y `extra_small` al 65 %. `minimal` dibuja una barra fina
-  por Pokémon en lugar de las placas: nombre, nivel, PS (con los números en tu lado), una etiqueta de
-  estado y la estrella de variocolor; sin tipos, cambios de características ni barra del equipo. También
-  está en las opciones del juego (menú X > Opciones), como "Tamaño del combate" (Mediano / Pequeño / Muy
-  pequeño / Mínimo), debajo de los ajustes propios del juego. Un archivo de ajustes que siga con el antiguo
-  valor por defecto (medium) pasa a small una sola vez, la primera vez que arranca la beta.29 o posterior;
-  si vuelves a elegir Mediano, se mantiene.
+- `battle_size = small` (por defecto, `[battle]`; medium hasta beta.29): dibuja la interfaz
+  de combate (placas, barra del equipo, menús de comandos y movimientos, mensajes) al 80 %, cada parte
+  hacia su propia esquina. `medium` la dibuja a tamaño completo, `extra_small` al 65 %. `minimal`
+  dibuja una barra fina por Pokémon en lugar de las placas: nombre, nivel, PS (con los números en tu
+  lado), una etiqueta de estado y la estrella de variocolor; sin tipos, cambios de características ni
+  barra del equipo. También está en las opciones del juego (menú X > Opciones), como "Tamaño del
+  combate" (Mediano / Pequeño / Muy pequeño / Mínimo), debajo de los ajustes propios del juego. Un
+  archivo de ajustes que siga con el antiguo valor por defecto (medium) pasa a small una sola vez, la
+  primera vez que arranca beta.29 o posterior; si vuelves a elegir Mediano, se queda así.
 - `fps60 = field` (por defecto): 60 fotogramas por segundo mientras caminas por el mundo (los combates,
   los menús, los eventos y montar en un Pokémon del Ride Pager se quedan a 30, como los hizo el juego).
   Ejecuta la lógica del juego el doble de veces, así que necesita el reloj de la CPU emulada de la app al
@@ -262,36 +354,36 @@ Se leen cuando arranca el juego. Los útiles:
 - `fps60_player = smooth` (por defecto) o `steady`: con los 60 fps activados, las extremidades de tu
   propio personaje también se mueven a 60; `steady` las deja a los 30 propios del juego (la cámara y el
   movimiento se quedan a 60), si prefieres ese aspecto.
+- `follower = off` (por defecto, `[display]`) u `on`: el primer Pokémon de tu equipo camina detrás de
+  ti por el mundo (no cuando vas montado ni en el agua). Con off se libera su memoria; menú X >
+  Opciones > Pokémon acompañante lo cambia mientras juegas (vuelve a su Poké Ball o sale de ella).
+- `cutscene_skip = hold` (por defecto), `press` u `off`: mantener Y en una escena para saltarla (mira
+  "Saltar escenas" en Controles), una sola pulsación de Y, o nunca.
 - `instant_text`, `battle_messages`, `battle_bars`: texto y combates más rápidos.
 - `glyphs`: los iconos de los botones (3ds, xbox, playstation, nintendo).
-- `save_key`, `map_key`, `panel_key`, `touch_key`: los atajos de arriba.
-- `pc_key` (desactivado por defecto; p. ej. `R+X`): abre las Cajas del PC desde el mundo. `photo_key`
-  (desactivado por defecto; p. ej. `R+Select`): congela el juego y oculta los menús de Stars Deluxe para
-  hacer una captura de pantalla. Los dos están también en el menú de Select.
+- `save_key`, `pc_key`, `map_key`, `panel_key`, `touch_key`: los atajos de arriba.
 
 Borra el archivo para volver a los valores por defecto.
 
 ## Limitaciones conocidas
 
-- No hay juego en línea (combate / intercambio de Festival Plaza, Quick Link).
-- QR Scanner (Escáner QR): la app de Android no tiene acceso a la cámara, así que ahí el escáner no ve
-  nada. En Mac y Windows, los ajustes de cámara del emulador (System > Camera (Sistema > Cámara), Camera
-  Image Source: Still Image (Origen de imagen de la cámara: Imagen fija)) pueden mostrarle al escáner un
+- Las funciones que usaban los servidores de Nintendo (GTS, Intercambio Prodigioso, Battle Spot) ya no
+  están.
+- QR Scanner: la app de Android no tiene acceso a la cámara, así que ahí el escáner no ve nada. En Mac y
+  Windows, los ajustes de cámara del emulador (System > Camera, Camera Image Source: Still Image
+  (Sistema > Cámara, Fuente de la Imagen de la Cámara: Imagen Fija)) pueden mostrarle al escáner un
   código QR guardado como archivo de imagen; no lo hemos probado nosotros.
 - Algunas pantallas que se usan poco siguen siendo las propias del juego, mostradas en una ventana: el
   selector de forma de la búsqueda de la Pokédex, las islas de Poké Pelago, el Photo Album (sus menús en
   la esquina, la foto a la vista), Pokémon Refresh y el mapa de Rotom.
-- En los móviles, los toques funcionan en la mayoría de las pantallas HD: la pantalla de título, los
-  comandos de combate, los movimientos, los objetivos, la lista de Pokémon y la Mochila, el menú X, el
-  Equipo, los botones de la pantalla de Datos, la Mochila (toca un objeto y vuelve a tocarlo para abrirlo;
-  el icono de un bolsillo o las dos mitades del nombre del bolsillo cambian de bolsillo), las Cajas del PC
-  (las casillas, el equipo, las flechas, el nombre de la Caja y la lista de Cajas), las listas de la
-  Pokédex, las tiendas, el Ride Pager, las opciones, el aprendizaje de movimientos, el cuadro de mensajes
-  del mundo (como A), las listas de opciones y las respuestas de Rotom, y el teclado HD para nombres. Las
-  indicaciones de botones de estas pantallas ("A Abrir", "B Atrás", "L / R"...) también responden a los
-  toques. En el mundo y en el propio campo de combate un toque no hace nada (usa los botones en pantalla,
-  mira el paso 6 de la instalación en Android; con la pantalla inferior del juego mostrada con L + R, los
-  toques funcionan en ella). El juego solo se juega en horizontal.
+- En los móviles, la mayoría de las pantallas HD aún no son táctiles. Los toques funcionan en los comandos
+  de combate, los movimientos, los objetivos, la lista de Pokémon y la Mochila, el menú X, el Ride Pager,
+  las opciones, el aprendizaje de movimientos, el Equipo (su lista y sus opciones), la Mochila (toca un
+  objeto y vuelve a tocarlo para abrirlo; las dos mitades del nombre del bolsillo cambian de bolsillo), el
+  cuadro de mensajes del mundo (como A) y las listas de opciones, y el teclado HD para nombres; en el resto
+  del combate y del mundo un toque no hace nada (usa los botones en pantalla, mira el paso 6 de la
+  instalación en Android; con la pantalla inferior del juego mostrada con L + R, los toques funcionan en
+  ella). El juego solo se juega en horizontal.
 - La pantalla HD del PC es la vista de Pokémon. Su modo de objetos y la Battle Box son los propios del
   juego: pulsa L + R para mostrar la pantalla del juego y luego X cambia entre los tres (Pokémon, objetos,
   Battle Box); L + R otra vez cuando acabes.
@@ -299,9 +391,9 @@ Borra el archivo para volver a los valores por defecto.
   L + R y luego toca +.
 - Abrir la Pokédex tarda unos 4 segundos; la mayor parte es la propia animación de apertura del juego.
 - Los menús HD están traducidos al español, francés, alemán, italiano y portugués de Brasil (por la
-  comunidad; agradecimientos abajo). Siguen el idioma de tu juego; para portugués, pon `language = pt-BR`
-  en usum-onescreen.ini. Los textos de menú añadidos desde la última traducción aparecen en inglés hasta
-  que se traduzcan, y los demás idiomas del juego tienen los menús en inglés.
+  comunidad; gracias más abajo). Siguen el idioma de tu juego; para el portugués, pon
+  `language = pt-BR` en usum-onescreen.ini. Los textos de menú añadidos desde la última traducción
+  salen en inglés hasta que se traduzcan, y los demás idiomas del juego tienen los menús en inglés.
 - Cuando se saca a un Pokémon, la cámara puede cortar mientras aún está en pleno salto (un Pokémon grande
   durante un fotograma) o después de que uno pequeño haya bajado por debajo del primer plano. Es el propio
   ritmo del juego.
@@ -320,8 +412,8 @@ Informa de los errores de Stars Deluxe en la página de Issues de GitHub de este
 "Bug report" (Informe de error)), no a Azahar ni al plugin USUM One Screen: sus desarrolladores no dan
 soporte a esta versión modificada. Di qué dispositivo usas, la versión de la app, qué hiciste y qué
 viste; una captura de pantalla ayuda. Añade los registros: en Android, mientras el juego está en marcha,
-pulsa Back (o desliza desde el borde de la pantalla) para abrir el menú del juego y elige **Exportar registros**.
-Guarda un zip, llamado `report-<date>-<time>.zip`, en la carpeta `reports` dentro de
+pulsa Back (o desliza desde el borde de la pantalla) para abrir el menú del juego y elige **Exportar
+registros**. Guarda un zip, llamado `report-<date>-<time>.zip`, en la carpeta `reports` dentro de
 la carpeta que elegiste como carpeta de usuario de Stars Deluxe (ábrela con la app Archivos del móvil;
 contiene los registros y los ajustes, no partidas guardadas). Si la app se cierra antes de que puedas
 llegar a ese menú, envía los propios archivos: `log/azahar_log.txt` y `log/azahar_log.old.txt` de tu
@@ -336,11 +428,11 @@ Nunca adjuntes ni enlaces archivos del juego, partidas guardadas del juego de ot
 ## Sin soporte, pero se ha informado de que funciona
 
 - **Steam Deck / PC con Linux con Waydroid** (un tester, 2 dic): solo arranca con **Settings > Graphics >
-  Graphics API: OpenGL ES** (Ajustes > Gráficos > API gráfica: OpenGL ES) (con Vulkan se cierra al
+  Graphics API: OpenGL ES** (Configuración > Gráficos > API gráfica: OpenGL ES) (con Vulkan se cierra al
   arrancar). La app de Android funciona ahí mediante traducción ARM, así que espera que vaya más lenta que
-  en un móvil o una consola portátil. Botones: asígnalos en Settings > Controls (Ajustes > Controles)
-  (pulsa cada botón cuando te lo pida; un teclado o los controles de la Deck, tal como los presenta
-  Waydroid, deberían funcionar igual).
+  en un móvil o una consola portátil. Botones: asígnalos en Settings > Controls (Configuración >
+  Controles) (pulsa cada botón cuando te lo pida; un teclado o los controles de la Deck, tal como los
+  presenta Waydroid, deberían funcionar igual).
 
 ## Rendimiento (AYN Thor, resolución 4x)
 
@@ -352,7 +444,8 @@ sin que se acumularan ralentizaciones. En móviles con una GPU por debajo de la 
 debajo de 730, Mali más antiguas, PowerVR), la app empieza a 2x sin filtro de texturas; si pones tú un
 valor, se mantiene. Si tu dispositivo va justo, baja primero la resolución a 1x o 2x en los ajustes de la
 app (una Switch con Android pasó de unos 15 a 25-30 fps así); `fps60 = off` en `usum-onescreen.ini` da los
-30 fps originales del juego en todas partes.
+30 fps originales del juego en todas partes. Desactivar el Pokémon que te sigue (menú X > Opciones >
+Pokémon acompañante, o `follower = off`) también ayuda.
 
 ## Gracias, beta testers
 

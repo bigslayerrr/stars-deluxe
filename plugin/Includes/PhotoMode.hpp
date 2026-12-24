@@ -10,6 +10,7 @@ namespace OneScreen
         bool saving = false, action = false, pcPending = false;
         bool supportedScene = true, fieldBusy = false, alreadyPaused = false;
         bool gpuTest = false;
+        bool link = false;   // Festival Plaza or a link started from it is up (LinkGuard::AllowPause); pausing would drop it
     };
 
     struct PhotoState
@@ -32,5 +33,6 @@ namespace OneScreen
     std::string PhotoModeStatus(void);
     // True when a photo request consumed this plugin iteration.
     bool PhotoModeUpdate(uint32_t sceneManager, void (*pollCommands)());
+    std::string PhotoModeTakeLog(void);     // why the last request was refused, for the log; once
 #endif
 }

@@ -7,9 +7,11 @@
 
 #include "hires_screen_smoke.hpp"
 #include "Screens/BagList.hpp"
+#include "Screens/BagRead.hpp"
 
 #include <cstdio>
 #include <cstring>
+#include <map>
 
 using namespace OneScreen;
 
@@ -378,6 +380,10 @@ static void TestItems(void)
     CHECK(BagReadDescription(read, assets, 1) == "Catches anything.");
     CHECK(reads <= 3);                                      // header, line entry, text: not the whole file
     CHECK(BagReadDescription(read, assets, 2) == "Two lines");
+    // Our own Link Cable text keeps the game box's line breaks; the card gets it as one line and wraps it itself.
+    CHECK(BagJoinLines("A cable that links game systems. Pok\xC3\xA9mon that\nevolve when traded evolve when it is used on\nthem.")
+          == "A cable that links game systems. Pok\xC3\xA9mon that evolve when traded evolve when it is used on them.");
+    CHECK(BagJoinLines(" a\n\n b  c\r\n") == "a b c");
     CHECK(BagReadDescription(read, assets, 0).empty() && BagReadDescription(read, assets, 60000).empty());
     assets.pockets[1][0].w = assets.pockets[1][0].h = 2;
     assets.pockets[1][0].rgba.assign(16, 255);
@@ -469,6 +475,13 @@ struct FakeBag
     BagGame saved;                          // the Bag while it is away
     int commands = 0;
     std::vector<BagCmd> log;
+    // A pocket change as the game does it (trailer recordings): the tab is the new one at once, the
+    // list empty for `loadFrames` while it builds the new one, in its list mode (scroll 0: it looks
+    // settled) or, with `loadBusy`, as Busy. 0: the new list at once.
+    int loadFrames = 0;
+    bool loadBusy = false;
+    int loading = 0;
+    bool wrap = true;                       // the cursor goes round at the ends (the game's does); false: it stays
 
     FakeBag()
     {
@@ -489,6 +502,8 @@ struct FakeBag
     {
         g.tab = tab;
         g.items = pockets[tab];
+        // As ReadBagGame finds it from the slot pointers (BagListPocket).
+        g.listPocket = g.items.empty() ? -1 : BagTabPocket(tab);
         g.visible = (int)g.items.size() < 7 ? (int)g.items.size() : 7;
         g.cursorRow = cursorOf[tab];
         g.scroll = scrollOf[tab];
@@ -503,6 +518,8 @@ struct FakeBag
     void Move(int delta)
     {
         const int n = (int)g.items.size();
+        if (!wrap && (g.Index() + delta < 0 || g.Index() + delta >= n))
+            return;
         int index = (g.Index() + delta + n) % n;
         // The game keeps the cursor on row 3 while it can scroll.
         int scroll = index - 3;
@@ -543,7 +560,17 @@ struct FakeBag
         switch (c.step)
         {
         case BagStep::TapTab:
-            if (g.mode == BagMode::List)
+            if (g.mode == BagMode::List && loadFrames > 0)
+            {
+                g.tab = c.arg;
+                g.items.clear();
+                g.listPocket = -1;
+                g.visible = g.cursorRow = 0;
+                g.scroll = loadBusy ? -1 : 0;
+                g.mode = loadBusy ? BagMode::Busy : BagMode::List;
+                loading = loadFrames;
+            }
+            else if (g.mode == BagMode::List)
             {
                 Show(c.arg);
                 g.scroll = -1;  // slides in
@@ -682,6 +709,11 @@ struct FakeBag
                 g = saved;
             return;
         }
+        if (loading > 0 && --loading == 0)
+        {
+            Show(g.tab);
+            g.mode = BagMode::List;
+        }
         if (busy > 0 && --busy == 0)
         {
             g.mode = after;
@@ -754,9 +786,12 @@ static void TestDriver(void)
         CHECK(f.g.mode == BagMode::Menu && f.g.item == 21);
         CHECK(f.commands == 1 && f.log[0] == (BagCmd{ BagStep::TapRow, 5 }));
     }
-    // Below the window: down until it is in, then the row.
+    // Below the window: down until it is in, then the row (in a pocket of 30: the short way is straight on).
     {
         FakeBag f;
+        for (int i = 12; i < 30; i++)
+            f.pockets[1].push_back(BagItem{ (u16)(17 + i), 1, false });
+        f.Show(1);
         BagDriver d;
         d.Open(10, f.g.items[10].id);
         CHECK(Run(d, f));
@@ -771,6 +806,33 @@ static void TestDriver(void)
         d2.Open(0, 17);
         CHECK(Run(d2, f));
         CHECK(f.g.item == 17 && Count(f, BagStep::PressUp) > 0 && Count(f, BagStep::PressDown) == 0);
+    }
+    // Stars Deluxe: the game's list goes round, so the short way: from the first row the last of 30 is one Up, and back one
+    // Down (on the device the last of 100 TMs took 99 Downs, 25 s). In a list that doesn't go round, straight on after the
+    // one press that went nowhere.
+    {
+        FakeBag f;
+        for (int i = 12; i < 30; i++)
+            f.pockets[1].push_back(BagItem{ (u16)(17 + i), 1, false });
+        f.Show(1);
+        BagDriver d;
+        d.Open(29, 46);
+        CHECK(Run(d, f));
+        CHECK(f.g.item == 46 && Count(f, BagStep::PressUp) == 1 && Count(f, BagStep::PressDown) == 0);
+        const auto back = [&f] {
+            f.Apply(BagCmd{ BagStep::PressB, 0 });
+            for (int i = 0; i < 5; i++) f.Frame();
+            f.log.clear();
+        };
+        back();
+        d.Open(0, 17);
+        CHECK(Run(d, f));
+        CHECK(f.g.item == 17 && Count(f, BagStep::PressDown) == 1 && Count(f, BagStep::PressUp) == 0);
+        back();
+        f.wrap = false;
+        d.Open(29, 46);
+        CHECK(Run(d, f));
+        CHECK(f.g.item == 46 && Count(f, BagStep::PressUp) == 1 && Count(f, BagStep::PressDown) > 20);
     }
     // The list changed under the native cursor: refuse, don't open another item.
     {
@@ -844,6 +906,33 @@ static void TestDriver(void)
         d.Close();
         CHECK(Run(d, f));
         CHECK(f.closed && f.log.back().step == BagStep::TapBack);
+    }
+    // Stars Deluxe: Cancel once (a B kept while the item menu came up, Bag.cpp): one press of the game's B, never the menu's
+    // Cancel entry, and nothing after it, also when the game doesn't go back to the list.
+    {
+        FakeBag f;
+        BagDriver d;
+        d.Open(1, 18);
+        CHECK(Run(d, f));
+        f.log.clear();
+        d.Cancel(true);
+        CHECK(Run(d, f));
+        CHECK(f.log.size() == 1 && f.log[0].step == BagStep::PressB && f.g.mode == BagMode::List);
+        d.Open(1, 18);
+        CHECK(Run(d, f));
+        f.ignoreTaps = true;
+        f.log.clear();
+        d.Cancel(true);
+        CHECK(Run(d, f));
+        CHECK(f.log.size() == 1 && f.log[0].step == BagStep::PressB && d.Failure().empty());
+        f.ignoreTaps = false;
+        // Not in an item menu (the list, a Yes / No): nothing at all.
+        f.Apply(BagCmd{ BagStep::PressB, 0 });
+        for (int i = 0; i < 5; i++) f.Frame();
+        f.log.clear();
+        d.Cancel(true);
+        CHECK(Run(d, f));
+        CHECK(f.log.empty());
     }
     // A game that ignores the taps: a few tries, then a failure, no endless tapping.
     {
@@ -954,6 +1043,56 @@ static void TestDriver(void)
     }
 }
 
+// Stars Deluxe: the item menu read with no entries (BagEmptyMenu). The game's own screen (the shop's counter) after Frames; while
+// the menu comes up or closes by our doing (Open, Cancel, a kept B) GraceFrames later; right after a choice ChooseFrames.
+static void TestEmptyMenu(void)
+{
+    const u32 F = BagEmptyMenu::Frames, G = BagEmptyMenu::GraceFrames;
+    CHECK(F + G <= 20);     // a handful of frames: a real other screen still hands over soon
+    // Nothing of ours: Frames.
+    {
+        BagEmptyMenu e;
+        for (u32 i = 1; i < F; i++) CHECK(!e.Update(true, BagGoal::None, false));
+        CHECK(e.Update(true, BagGoal::None, false));
+    }
+    // 1-4 frames empty, with entries between: never, whatever the goal.
+    for (BagGoal goal : { BagGoal::None, BagGoal::Open, BagGoal::Cancel, BagGoal::Follow })
+        for (u32 run = 1; run <= 4; run++)
+        {
+            BagEmptyMenu e;
+            bool handed = false;
+            for (int k = 0; k < 20; k++)
+            {
+                for (u32 i = 0; i < run; i++) handed = handed || e.Update(true, goal, false);
+                handed = handed || e.Update(false, goal, false);
+            }
+            CHECK(!handed && e.Count() == 0);
+        }
+    // Opening (Open, then idle once it is done on the empty menu), closing (Cancel), a kept B: Frames + GraceFrames, not before.
+    for (int how = 0; how < 3; how++)
+    {
+        BagEmptyMenu e;
+        bool early = false;
+        for (u32 i = 1; i < F + G; i++)
+        {
+            const BagGoal goal = how == 0 ? (i <= 3 ? BagGoal::Open : BagGoal::None) : how == 1 ? BagGoal::Cancel : BagGoal::None;
+            early = early || e.Update(true, goal, how == 2 && i <= 2);
+        }
+        CHECK(!early);
+        CHECK(e.Update(true, BagGoal::None, false));
+        // A new run starts without the grace.
+        CHECK(!e.Update(false, BagGoal::None, false));
+        for (u32 i = 1; i < F; i++) CHECK(!e.Update(true, BagGoal::None, false));
+        CHECK(e.Update(true, BagGoal::None, false));
+    }
+    // Right after a choice: ChooseFrames.
+    {
+        BagEmptyMenu e;
+        for (u32 i = 1; i < BagEmptyMenu::ChooseFrames; i++) CHECK(!e.Update(true, BagGoal::Choose, false));
+        CHECK(e.Update(true, BagGoal::Choose, false));
+    }
+}
+
 static void TestSignature(void)
 {
     BagGame a;
@@ -973,6 +1112,690 @@ static void TestSignature(void)
     CHECK(c.Index() == 5);
     c.scroll = -1;
     CHECK(c.Index() == -1);
+}
+
+// --- The pocket read (Screens/BagRead.hpp): the copies against one read per word ---
+
+// A fake of the game's memory in 4 KB pages, as the system call sees it: an address can be read if
+// its page is mapped. Counts the system calls each way would make (a read: 1; a copy: 2 checks).
+namespace FakeMemory
+{
+    static std::map<u32, std::vector<u8>> s_pages;
+    static u32 s_calls = 0;
+
+    static void Clear(void) { s_pages.clear(); s_calls = 0; }
+    static void Map(u32 from, u32 size)
+    {
+        for (u32 page = from & ~0xFFFu; page < from + size; page += 0x1000)
+            s_pages[page].resize(0x1000, 0);
+    }
+    static bool Mapped(u32 address) { return s_pages.count(address & ~0xFFFu) != 0; }
+    static u8 &Byte(u32 address) { return s_pages[address & ~0xFFFu][address & 0xFFF]; }
+    static void Put(u32 address, u32 v)
+    {
+        for (u32 i = 0; i < 4; i++)
+            Byte(address + i) = (u8)(v >> (8 * i));
+    }
+    // Process::Read32: one check of the address, 0 if it can't be read.
+    static u32 Read32(u32 address)
+    {
+        s_calls++;
+        if (!Mapped(address) || !Mapped(address + 3))
+            return 0;
+        u32 v = 0;
+        for (u32 i = 0; i < 4; i++)
+            v |= (u32)Byte(address + i) << (8 * i);
+        return v;
+    }
+    // Bag.cpp CopyGame: both ends checked, then one copy.
+    static bool Copy(u32 address, void *out, u32 size)
+    {
+        if (size == 0 || size > 0x1000 || address == 0)
+            return false;
+        s_calls += 2;
+        if (!Mapped(address) || !Mapped(address + size - 1))
+            return false;
+        for (u32 i = 0; i < size; i++)
+            static_cast<u8 *>(out)[i] = Byte(address + i);
+        return true;
+    }
+}
+
+struct PocketRead
+{
+    bool z = false;
+    std::vector<BagItem> items;
+    u32 calls = 0;
+};
+
+static PocketRead ReadPocketWith(bool copies, u32 myItem, u32 slots, u32 count, bool checkZ)
+{
+    static BagPocketCopy copy;
+    std::memset(&copy, 0xA5, sizeof(copy));    // nothing left over from the last read can pass
+    BagMemory mem;
+    mem.read32 = FakeMemory::Read32;
+    mem.copy = copies ? FakeMemory::Copy : nullptr;
+    PocketRead r;
+    FakeMemory::s_calls = 0;
+    ReadBagPocket(myItem, slots, count, checkZ, mem, copy, r.z, r.items);
+    r.calls = FakeMemory::s_calls;
+    return r;
+}
+
+static bool SameItems(const std::vector<BagItem> &a, const std::vector<BagItem> &b)
+{
+    if (a.size() != b.size())
+        return false;
+    for (size_t i = 0; i < a.size(); i++)
+        if (a[i].id != b[i].id || a[i].count != b[i].count || a[i].isNew != b[i].isNew)
+            return false;
+    return true;
+}
+
+// Both ways on the same memory: the same result. Returns the copy way's read.
+static PocketRead CheckBothWays(const char *what, u32 myItem, u32 slots, u32 count, bool checkZ)
+{
+    const PocketRead old = ReadPocketWith(false, myItem, slots, count, checkZ);
+    const PocketRead now = ReadPocketWith(true, myItem, slots, count, checkZ);
+    if (old.z != now.z || !SameItems(old.items, now.items))
+        std::printf("pocket read '%s': copies %u items z %d, word by word %u items z %d\n", what,
+                    (unsigned)now.items.size(), now.z, (unsigned)old.items.size(), old.z);
+    CHECK(old.z == now.z);
+    CHECK(SameItems(old.items, now.items));
+    return now;
+}
+
+static void TestPocketRead(void)
+{
+    // MyItem as the game has it: the vtable, then item slots; the Items pocket's slots from +0x0F4
+    // (Medicine's 60 before it), the Z-Crystals pocket at +0xD74. The frame's pointer array elsewhere.
+    const u32 myItem = 0x33001208, array = 0x30400000;
+    const u32 itemsPocket = myItem + 4 + 60 * 4;
+    FakeMemory::Clear();
+    FakeMemory::Map(myItem, BagMyItemSize + 0x40);
+    FakeMemory::Map(array, BagMaxItems * 4);
+    FakeMemory::Put(myItem, 0x64F3C4);
+    auto slotWord = [](u32 item, u32 count, bool isNew) { return item | count << 10 | (isNew ? 1u << 30 : 0); };
+
+    // A full pocket: 430 items (the most the frame can list), a few NEW; the Z-Crystals pocket empty.
+    for (u32 i = 0; i < BagMaxItems; i++)
+    {
+        FakeMemory::Put(itemsPocket + i * 4, slotWord(1 + (i * 7) % 900, 1 + i % 999, i % 13 == 0));
+        FakeMemory::Put(array + i * 4, itemsPocket + i * 4);
+    }
+    {
+        const PocketRead old = ReadPocketWith(false, myItem, array, BagMaxItems, true);
+        const PocketRead now = CheckBothWays("full", myItem, array, BagMaxItems, true);
+        CHECK(now.items.size() == BagMaxItems && !now.z);
+        CHECK(now.items[13].isNew && !now.items[14].isNew && now.items[429].id == 1 + (429 * 7) % 900);
+        CHECK(old.calls == BagZPocketSlots + 2 * BagMaxItems);     // 895 system calls
+        CHECK(now.calls == 4);                                       // two copies
+    }
+    // Fewer listed than the array holds, and the list ends at the first pointer outside MyItem.
+    CheckBothWays("short", myItem, array, 100, true);
+    FakeMemory::Put(array + 50 * 4, myItem + BagMyItemSize);
+    CHECK(CheckBothWays("ends at a pointer outside", myItem, array, 100, true).items.size() == 50);
+    FakeMemory::Put(array + 50 * 4, myItem);    // the vtable: before the item area
+    CHECK(CheckBothWays("ends at the vtable", myItem, array, 100, true).items.size() == 50);
+    // A pointer to MyItem's last 3 bytes passes the check: its word runs past the copy and is read.
+    FakeMemory::Put(array + 50 * 4, myItem + BagMyItemSize - 1);
+    FakeMemory::Put(myItem + BagMyItemSize - 4, 0x11223344);
+    FakeMemory::Put(myItem + BagMyItemSize, 0x55667788);
+    CHECK(CheckBothWays("pointer at the end", myItem, array, 100, true).items.size() == 100);
+    FakeMemory::Put(array + 50 * 4, itemsPocket + 50 * 4);
+
+    // An empty pocket: no entries, or no array.
+    {
+        const PocketRead now = CheckBothWays("empty", myItem, array, 0, true);
+        CHECK(now.items.empty() && !now.z);
+        CHECK(ReadPocketWith(false, myItem, array, 0, true).calls == BagZPocketSlots);
+        CHECK(now.calls == 2);
+        CHECK(CheckBothWays("no array", myItem, 0, 5, true).items.empty());
+        // The Z-Crystals pocket open and empty: nothing is read at all.
+        CHECK(CheckBothWays("empty, Z pocket open", myItem, array, 0, false).calls == 0);
+    }
+
+    // The Z-Crystals pocket: something in its 11th slot shows the tab; open, the list points into it.
+    FakeMemory::Put(myItem + BagZPocketAt + 10 * 4, slotWord(807, 1, true));
+    CHECK(CheckBothWays("Z pocket holds one", myItem, array, 100, true).z);
+    FakeMemory::Put(myItem + BagZPocketAt + 34 * 4, slotWord(835, 1, false));
+    FakeMemory::Put(myItem + BagZPocketAt + 10 * 4, 0);
+    CHECK(CheckBothWays("Z pocket's last slot", myItem, array, 100, true).z);
+    for (u32 i = 0; i < BagZPocketSlots; i++)
+    {
+        FakeMemory::Put(myItem + BagZPocketAt + i * 4, slotWord(776 + i, 1, i == 3));
+        FakeMemory::Put(array + i * 4, myItem + BagZPocketAt + i * 4);
+    }
+    {
+        const PocketRead now = CheckBothWays("Z pocket open", myItem, array, BagZPocketSlots, false);
+        CHECK(!now.z && now.items.size() == BagZPocketSlots && now.items[3].isNew && now.items[34].id == 810);
+    }
+
+    // Invalid addresses: the copies fail and each part falls back to one read per word, as before.
+    // A MyItem whose second page isn't there: only its vtable and first 63 slots can be read, so
+    // the Items pocket's first 3 slots; the rest and the Z-Crystals pocket read as 0.
+    {
+        const u32 broken = 0x34000F00, brokenItems = broken + 4 + 60 * 4;
+        FakeMemory::Map(broken, 0x100);
+        FakeMemory::Put(broken, 0x64F3C4);
+        const u32 brokenArray = 0x34400000;
+        FakeMemory::Map(brokenArray, BagMaxItems * 4);
+        for (u32 i = 0; i < BagMaxItems; i++)
+        {
+            if (i < 3)
+                FakeMemory::Put(brokenItems + i * 4, slotWord(17 + i, 5, false));
+            FakeMemory::Put(brokenArray + i * 4, brokenItems + i * 4);
+        }
+        const PocketRead now = CheckBothWays("MyItem's end unmapped", broken, brokenArray, BagMaxItems, true);
+        CHECK(now.items.size() == BagMaxItems && !now.z);
+        CHECK(now.items[2].id == 19 && now.items[2].count == 5);
+        CHECK(now.items[3].id == 0 && now.items[429].id == 0);  // 0, as Process::Read32 leaves it
+        // The failed copy (2), then word by word in MyItem (35 + 430), and the array copied (2).
+        CHECK(now.calls == 2 + BagZPocketSlots + BagMaxItems + 2);
+    }
+    // MyItem nowhere at all.
+    CHECK(CheckBothWays("MyItem unmapped", 0x3F000008, array, BagMaxItems, true).items.empty());
+    // The pointer array unmapped, or running into a page that isn't there.
+    CHECK(CheckBothWays("array unmapped", myItem, 0x3E000000, 100, true).items.empty());
+    {
+        const u32 tail = 0x3D000000 - 40 * 4;     // 40 pointers before an unmapped page
+        FakeMemory::Map(tail, 40 * 4);
+        for (u32 i = 0; i < 40; i++)
+            FakeMemory::Put(tail + i * 4, itemsPocket + i * 4);
+        CHECK(CheckBothWays("array runs off its page", myItem, tail, 100, true).items.size() == 40);
+    }
+    // MyItem at the very top of the address space: no copy past 4 GB.
+    CHECK(CheckBothWays("MyItem at the top", 0xFFFFF800, array, 10, true).items.empty());
+    FakeMemory::Clear();
+}
+
+// --- Stars Deluxe: the next pocket's rows from MyItem (Screens/BagRead.hpp) ---
+
+// BagState as Party.cpp's ReadBag fills it: the pocket table's pointers (docs/OFFSETS.md) and capacities.
+static BagState PocketTable(u32 myItem)
+{
+    static const u32 at[(int)Pocket::Count] = { 0xB78, 0x004, 0x9C8, 0xC68, 0x6B0, 0xD74, 0xE00 };
+    static const u16 slots[(int)Pocket::Count] = { 60, 427, 108, 67, 198, 35, 11 };
+    BagState bag;
+    bag.valid = true;
+    bag.myItem = myItem;
+    for (int p = 0; p < (int)Pocket::Count; p++)
+    {
+        bag.pocket[p] = myItem + at[p];
+        bag.capacity[p] = slots[p];
+    }
+    return bag;
+}
+
+static void TestPocketRows(void)
+{
+    // Tabs to pockets: Rotom Powers first, the Free Space a view over the others, Z-Crystals last.
+    CHECK(BagTabPocket(0) == (int)Pocket::RotomPowers && BagTabPocket(1) == (int)Pocket::Medicine);
+    CHECK(BagTabPocket(2) == (int)Pocket::Items && BagTabPocket(3) == (int)Pocket::TMs);
+    CHECK(BagTabPocket(4) == (int)Pocket::Berries && BagTabPocket(5) == (int)Pocket::KeyItems);
+    CHECK(BagTabPocket(6) == -1 && BagTabPocket(7) == (int)Pocket::ZCrystals);
+    CHECK(BagTabPocket(-1) == -1 && BagTabPocket(8) == -1);
+
+    const u32 myItem = 0x33011930, array = 0x30400000;
+    const BagState bag = PocketTable(myItem);
+    // The pockets, onto the same MyItem and onto another one (only the offsets count).
+    const BagPockets pockets = BagPocketsFor(bag, myItem);
+    CHECK(pockets.valid && pockets.first[(int)Pocket::Medicine] == myItem + 0xB78 && pockets.slots[(int)Pocket::Items] == 427);
+    const BagPockets moved = BagPocketsFor(bag, 0x34000008);
+    CHECK(moved.valid && moved.first[(int)Pocket::RotomPowers] == 0x34000008 + 0xE00);
+    CHECK(!BagPocketsFor(BagState(), myItem).valid);
+    CHECK(!BagPocketsFor(bag, 0).valid);
+    {
+        BagState out = bag;
+        out.capacity[(int)Pocket::RotomPowers] = 12;    // past the pocket table
+        CHECK(!BagPocketsFor(out, myItem).valid);
+        out = bag;
+        out.pocket[(int)Pocket::Items] = myItem;        // the vtable
+        CHECK(!BagPocketsFor(out, myItem).valid);
+    }
+
+    FakeMemory::Clear();
+    FakeMemory::Map(myItem, BagMyItemSize + 0x40);
+    FakeMemory::Map(array, BagMaxItems * 4);
+    FakeMemory::Put(myItem, 0x64F3C4);
+    auto slotWord = [](u32 item, u32 count, bool isNew, u32 freeSpace = 0) { return item | count << 10 | freeSpace << 20 | (isNew ? 1u << 30 : 0); };
+    const u32 medicine = pockets.first[(int)Pocket::Medicine], items = pockets.first[(int)Pocket::Items];
+    // Medicine: Potion x9, an empty slot, Antidote used up (count 0, kept in place), Burn Heal x3 NEW,
+    // Fresh Water x1 in the last slot.
+    FakeMemory::Put(medicine + 0 * 4, slotWord(17, 9, false));
+    FakeMemory::Put(medicine + 2 * 4, slotWord(18, 0, false));
+    FakeMemory::Put(medicine + 3 * 4, slotWord(19, 3, true));
+    FakeMemory::Put(medicine + 59 * 4, slotWord(30, 1, false));
+    FakeMemory::Put(items + 0 * 4, slotWord(4, 37, false));
+    FakeMemory::Put(items + 1 * 4, slotWord(78, 3, false));
+    BagMemory mem;
+    mem.read32 = FakeMemory::Read32;
+    mem.copy = FakeMemory::Copy;
+    static u32 scratch[BagMaxItems];
+    std::vector<BagItem> rows;
+    CHECK(BagPocketRows(1, pockets, mem, scratch, rows));
+    CHECK(rows.size() == 3 && rows[0].id == 17 && rows[0].count == 9 && rows[1].id == 19 && rows[1].isNew && rows[2].id == 30);
+    CHECK(BagPocketRows(2, pockets, mem, scratch, rows) && rows.size() == 2 && rows[1].id == 78);
+    CHECK(BagPocketRows(0, pockets, mem, scratch, rows) && rows.empty());     // Rotom Powers: nothing
+    // The game's list as ReadBagGame reads it, for the same pocket: the same items, and it lies in
+    // the Medicine pocket.
+    {
+        FakeMemory::Put(array + 0, medicine);
+        FakeMemory::Put(array + 4, medicine + 3 * 4);
+        FakeMemory::Put(array + 8, medicine + 59 * 4);
+        static BagPocketCopy copy;
+        bool z = false;
+        std::vector<BagItem> game;
+        u32 lowest = 1, highest = 1;
+        ReadBagPocket(myItem, array, 3, true, mem, copy, z, game, &lowest, &highest);
+        CHECK(lowest == medicine && highest == medicine + 59 * 4);
+        CHECK(BagListPocket(lowest, highest, game.size(), pockets) == (int)Pocket::Medicine);
+        CHECK(BagPocketRows(1, pockets, mem, scratch, rows) && BagSameRowItems(rows, game));
+        // Out of order, it isn't the same.
+        FakeMemory::Put(array + 0, medicine + 3 * 4);
+        FakeMemory::Put(array + 4, medicine);
+        game.clear();
+        ReadBagPocket(myItem, array, 3, true, mem, copy, z, game, &lowest, &highest);
+        CHECK(!BagSameRowItems(rows, game));
+        // Slots from two pockets (the Free Space): none; nothing listed: none, and 0 / 0.
+        FakeMemory::Put(array + 8, items + 4);
+        game.clear();
+        ReadBagPocket(myItem, array, 3, true, mem, copy, z, game, &lowest, &highest);
+        CHECK(BagListPocket(lowest, highest, game.size(), pockets) == -1);
+        game.clear();
+        ReadBagPocket(myItem, array, 0, true, mem, copy, z, game, &lowest, &highest);
+        CHECK(lowest == 0 && highest == 0 && BagListPocket(lowest, highest, game.size(), pockets) == -1);
+        CHECK(BagListPocket(medicine, medicine, 1, BagPockets()) == -1);
+    }
+    // Not known, so not predicted (and `rows` left as it was): the Free Space tab; a pocket with a slot
+    // in the Free Space; pockets not read; no copy; MyItem not there.
+    rows.assign(1, BagItem{ 999, 1, false });
+    CHECK(!BagPocketRows(6, pockets, mem, scratch, rows));
+    FakeMemory::Put(medicine + 10 * 4, slotWord(22, 5, false, 1));
+    CHECK(!BagPocketRows(1, pockets, mem, scratch, rows));
+    CHECK(BagPocketRows(2, pockets, mem, scratch, rows) && rows.size() == 2);  // the other pockets still are
+    rows.assign(1, BagItem{ 999, 1, false });
+    CHECK(!BagPocketRows(2, BagPockets(), mem, scratch, rows));
+    BagMemory words;
+    words.read32 = FakeMemory::Read32;
+    CHECK(!BagPocketRows(2, pockets, words, scratch, rows));
+    CHECK(!BagPocketRows(2, moved, mem, scratch, rows));
+    CHECK(rows.size() == 1 && rows[0].id == 999);
+    FakeMemory::Clear();
+}
+
+// --- Stars Deluxe: a pocket change (BagTurn) against the fake Bag ---
+
+static bool SameIds(const std::vector<BagItem> &a, const std::vector<BagItem> &b)
+{
+    return BagSameRowItems(a, b);
+}
+
+// The pocket-change part of Bag.cpp, frame by frame in its order: the turn's Update with the game's
+// read, the driver, then input (SwitchTab: driver.Tab and BagTurn::Begin, Predict where the rows are
+// known; HandleInput: a Left / Right while the pocket loads is held, sent once the game is ready).
+struct TurnRig
+{
+    FakeBag f;
+    BagDriver d;
+    BagTurn turn;
+    u32 frame = 1000;
+    int running = 0;
+    int wantTab = -1;
+    bool predict = false;               // the new pocket's rows are known (a pocket that matched before)
+    std::vector<int> switched;          // tabs SwitchTab turned to
+    std::vector<std::string> log;
+    BagTurn::Event last = BagTurn::Event::None;
+    bool sawEmpty = false;              // a frame with the game on the new pocket and its list still empty
+    bool sentEarly = false;             // a held press went out while the game's list was empty
+    int mixed = 0;                      // frames whose view (BagShowPocket) wasn't of one pocket
+
+    // What Bag.cpp's Publish shows this frame (BagShowPocket): rows drawn under a pocket's name are that
+    // pocket's, and go by it (v.tab); rows of another pocket are only ever marked as leaving.
+    void CheckShown(void)
+    {
+        BagView v;
+        BagShowPocket(turn, f.g, 0, 0, -1, v);
+        const int heading = v.wantTab >= 0 ? v.wantTab : v.tab;
+        bool ok = v.turning ? turn.Active() && v.wantTab == turn.Target() && v.tab != v.wantTab : heading == v.tab;
+        if (!v.turning && heading >= 0)
+            for (const BagItem &i : v.items)
+            {
+                bool in = false;
+                for (const BagItem &p : f.pockets[heading]) in = in || p.id == i.id;
+                ok = ok && in;
+            }
+        mixed += !ok;
+    }
+
+    TurnRig(int loadFrames, bool loadBusy = false)
+    {
+        f.loadFrames = loadFrames;
+        f.loadBusy = loadBusy;
+    }
+
+    void Switch(int delta)
+    {
+        const int from = wantTab >= 0 ? wantTab : f.g.tab, tabs = f.g.tabs;
+        const int to = ((from + delta) % tabs + tabs) % tabs;
+        wantTab = to;
+        d.Tab(to);
+        if (turn.Active())
+            turn.Begin(to, BagTabPocket(to), turn.Rows(), turn.RowsTab(), turn.Cursor(), turn.Top(), frame);
+        else
+            turn.Begin(to, BagTabPocket(to), f.g.items, f.g.tab, 0, 0, frame);
+        if (predict)
+            turn.Predict(f.pockets[to], -1, BagListRows);
+        switched.push_back(to);
+    }
+
+    const std::vector<BagItem> &Shown(void) const { return turn.Active() ? turn.Rows() : f.g.items; }
+
+    // One frame; `press`: a Left (-1) / Right (1) this frame.
+    void Step(int press = 0)
+    {
+        frame++;
+        f.Frame();
+        last = turn.Update(f.g, d.Goal() == BagGoal::Tab, frame);
+        const bool wasBusy = d.Busy();
+        const BagCmd cmd = d.Update(f.g, running > 0, log);
+        if (running > 0)
+            running--;
+        if (cmd.step != BagStep::None)
+        {
+            f.Apply(cmd);
+            running = 8;
+        }
+        if (wasBusy && !d.Busy())
+            wantTab = -1;
+        sawEmpty = sawEmpty || (turn.Active() && f.g.tab == turn.Target() && f.g.items.empty());
+        CheckShown();
+        if (turn.Active() || d.Goal() == BagGoal::Tab)
+        {
+            if (press != 0)
+                turn.Hold(press, frame);
+            return;
+        }
+        const int again = turn.Release(!d.Busy() && f.g.mode == BagMode::List, frame);
+        if (again != 0)
+        {
+            sentEarly = sentEarly || f.g.items.empty();
+            Switch(again);
+            if (press != 0)
+                turn.Hold(press, frame);
+        }
+        else if (press != 0 && !d.Busy())
+            Switch(press);
+    }
+};
+
+static void TestTurn(void)
+{
+    // The bare turn: its rows until the game's list for the new pocket is in.
+    {
+        BagTurn t;
+        CHECK(!t.Active() && t.Update(BagGame(), false, 0) == BagTurn::Event::None);
+        std::vector<BagItem> old = { BagItem{ 17, 9, false }, BagItem{ 18, 2, false } };
+        t.Begin(2, (int)Pocket::Items, old, 1, 1, 0, 100);
+        CHECK(t.Active() && t.Target() == 2 && !t.Predicted() && SameIds(t.Rows(), old) && t.Cursor() == 1);
+        CHECK(t.RowsTab() == 1);    // the old rows are still the Medicine's
+        BagGame g;
+        g.mode = BagMode::List;
+        g.tab = 2;
+        g.scroll = 0;
+        // Empty: not in, however long it stays the same, until EmptyFrames on the new pocket.
+        u32 f = 101;
+        for (; f < 101 + BagTurn::EmptyFrames; f++)
+            CHECK(t.Update(g, false, f) == BagTurn::Event::None);
+        CHECK(t.Update(g, false, f) == BagTurn::Event::In && !t.Active());
+        // A list of that pocket: in once it has looked the same for SettleFrames.
+        t.Begin(2, (int)Pocket::Items, old, 1, 0, 0, 200);
+        g.items = { BagItem{ 4, 37, false } };
+        g.listPocket = (int)Pocket::Items;
+        CHECK(t.Update(g, true, 201) == BagTurn::Event::None);
+        g.items.push_back(BagItem{ 78, 3, false });     // still coming in
+        CHECK(t.Update(g, true, 202) == BagTurn::Event::None);
+        CHECK(t.Update(g, true, 203) == BagTurn::Event::None);
+        CHECK(t.Update(g, true, 204) == BagTurn::Event::In);
+        // A list from another pocket (the old one, still there): only after EmptyFrames.
+        t.Begin(2, (int)Pocket::Items, old, 1, 0, 0, 300);
+        g.listPocket = (int)Pocket::Medicine;
+        for (f = 301; f < 301 + BagTurn::EmptyFrames; f++)
+            CHECK(t.Update(g, true, f) == BagTurn::Event::None);
+        CHECK(t.Update(g, true, f) == BagTurn::Event::In);
+        // Not a settled list: the game Busy, or its window still scrolling.
+        t.Begin(2, (int)Pocket::Items, old, 1, 0, 0, 400);
+        g.listPocket = (int)Pocket::Items;
+        g.mode = BagMode::Busy;
+        for (f = 401; f < 410; f++) CHECK(t.Update(g, true, f) == BagTurn::Event::None);
+        g.mode = BagMode::List;
+        g.scroll = -1;
+        for (; f < 420; f++) CHECK(t.Update(g, true, f) == BagTurn::Event::None);
+        g.scroll = 0;
+        CHECK(t.Update(g, true, f++) == BagTurn::Event::None && t.Update(g, true, f++) == BagTurn::Event::None);
+        CHECK(t.Update(g, true, f++) == BagTurn::Event::In);
+        // The Free Space (no pocket of its own): a list other than the one we came from.
+        t.Begin(6, -1, old, 1, 0, 0, 500);
+        g.tab = 6;
+        g.items = old;
+        g.listPocket = (int)Pocket::Medicine;
+        for (f = 501; f < 510; f++) CHECK(t.Update(g, true, f) == BagTurn::Event::None);
+        g.items = { BagItem{ 217, 1, false } };
+        g.listPocket = (int)Pocket::Items;
+        CHECK(t.Update(g, true, f++) == BagTurn::Event::None && t.Update(g, true, f++) == BagTurn::Event::None);
+        CHECK(t.Update(g, true, f++) == BagTurn::Event::In);
+        // Predicted: the new rows and the pocket's own cursor at once, the first row if unknown or past the end.
+        t.Begin(1, (int)Pocket::Medicine, old, 2, 1, 0, 600);
+        CHECK(t.RowsTab() == 2);
+        std::vector<BagItem> med(12);
+        for (int i = 0; i < 12; i++) med[i] = BagItem{ (u16)(17 + i), 1, false };
+        t.Predict(med, 9, BagListRows);
+        CHECK(t.Predicted() && SameIds(t.Rows(), med) && t.Cursor() == 9 && t.Top() == 5 && t.RowsTab() == 1);
+        t.Predict(med, 12, BagListRows);
+        CHECK(t.Cursor() == 0 && t.Top() == 0);
+        t.Predict(med, -1, BagListRows);
+        CHECK(t.Cursor() == 0);
+        // Lost: the Bag gone; the driver gave up with the game elsewhere; too long.
+        g.tab = 2;
+        CHECK(t.Update(g, true, 601) == BagTurn::Event::None);
+        CHECK(t.Update(g, false, 602) == BagTurn::Event::Lost && !t.Active());
+        t.Begin(1, (int)Pocket::Medicine, old, 2, 0, 0, 700);
+        CHECK(t.Update(BagGame(), true, 701) == BagTurn::Event::Lost);
+        t.Begin(1, (int)Pocket::Medicine, old, 2, 0, 0, 800);
+        CHECK(t.Update(g, true, 800 + BagTurn::GiveUpFrames) == BagTurn::Event::None);
+        CHECK(t.Update(g, true, 801 + BagTurn::GiveUpFrames) == BagTurn::Event::Lost);
+        // Begun while one runs: from the rows it showed.
+        t.Begin(1, (int)Pocket::Medicine, old, 2, 0, 0, 900);
+        t.Predict(med, 0, BagListRows);
+        t.Begin(2, (int)Pocket::Items, t.Rows(), t.RowsTab(), t.Cursor(), t.Top(), 901);
+        CHECK(t.Target() == 2 && !t.Predicted() && SameIds(t.Rows(), med) && t.RowsTab() == 1);
+        t.Reset();
+        CHECK(!t.Active() && t.Rows().empty());
+    }
+
+    // The fake Bag's pocket change with the game's ~0.4 s load: the game on the new pocket with an empty
+    // list in its list mode (the driver's goal ends meanwhile), or Busy. The old rows show all along,
+    // never an empty list, and the new ones once the game has them.
+    for (int busy = 0; busy < 2; busy++)
+    {
+        TurnRig r(24, busy != 0);
+        const std::vector<BagItem> old = r.f.g.items, next = r.f.pockets[2];
+        r.Switch(1);
+        bool sawOld = false;
+        for (int i = 0; i < 400 && (r.turn.Active() || r.d.Busy()); i++)
+        {
+            r.Step();
+            CHECK(!r.Shown().empty());
+            if (r.turn.Active() && r.f.g.tab == 2 && r.f.g.items.empty())
+                sawOld = sawOld || SameIds(r.Shown(), old);
+        }
+        CHECK(r.sawEmpty && sawOld);
+        CHECK(!r.turn.Active() && !r.d.Busy() && r.d.Failure().empty() && r.f.g.tab == 2 && SameIds(r.Shown(), next));
+        CHECK(r.f.commands == 1);   // one tab tap
+        CHECK(r.mixed == 0);
+    }
+    // Predicted (the pocket listed as in MyItem before): the new rows from the first frame on, the same
+    // as the game's once in.
+    {
+        TurnRig r(24);
+        r.predict = true;
+        const std::vector<BagItem> next = r.f.pockets[2];
+        r.Switch(1);
+        CHECK(r.turn.Predicted() && SameIds(r.Shown(), next));
+        for (int i = 0; i < 400 && (r.turn.Active() || r.d.Busy()); i++)
+        {
+            r.Step();
+            CHECK(SameIds(r.Shown(), next));
+        }
+        CHECK(r.sawEmpty && r.f.g.tab == 2 && SameIds(r.f.g.items, next));
+        CHECK(r.mixed == 0);
+    }
+    // To an empty pocket (Berries), not predicted: the old rows until the game has stayed empty
+    // EmptyFrames on it; predicted (nothing in MyItem): empty at once.
+    {
+        TurnRig r(24);
+        r.f.Show(3);    // TMs, one TM
+        r.f.g.mode = BagMode::List;
+        r.Switch(1);
+        int oldFrames = 0;
+        while (r.turn.Active() && oldFrames < 400)
+        {
+            r.Step();
+            oldFrames += r.Shown().size() == 1;
+        }
+        CHECK(r.f.g.tab == 4 && r.f.g.items.empty() && r.Shown().empty());
+        CHECK(oldFrames >= (int)BagTurn::EmptyFrames);
+        TurnRig p(24);
+        p.predict = true;
+        p.f.Show(3);
+        p.f.g.mode = BagMode::List;
+        p.Switch(1);
+        CHECK(p.turn.Active() && p.Shown().empty());
+    }
+    // The game never takes the tap: the driver gives up, the turn is lost, the game's rows show.
+    {
+        TurnRig r(24);
+        r.f.ignoreTaps = true;
+        r.Switch(1);
+        bool lost = false;
+        for (int i = 0; i < 1000 && (r.turn.Active() || r.d.Busy()); i++)
+        {
+            r.Step();
+            lost = lost || r.last == BagTurn::Event::Lost;
+        }
+        CHECK(lost && !r.turn.Active() && r.f.g.tab == 1 && SameIds(r.Shown(), r.f.pockets[1]));
+    }
+}
+
+// What the HD Bag shows of a pocket (BagShowPocket, Bag.cpp Publish): the rows' own pocket, not the game's
+// tab, which turns some time after the press (frame by frame on the device: Berries' rows said "TMs" on the
+// card and showed no amounts; Key Items showed "x1").
+static void TestShowPocket(void)
+{
+    BagTurn t;
+    BagGame g;
+    g.mode = BagMode::List;
+    g.tab = 3;
+    g.scroll = 0;
+    g.items = { BagItem{ 328, 1, false } };     // TM01
+    BagView v;
+    BagShowPocket(t, g, 0, 0, 3, v);
+    CHECK(v.tab == 3 && v.wantTab == -1 && !v.turning && SameIds(v.items, g.items));
+    // Not predicted: the TMs' rows stay the TMs' (amounts, colour, card), marked as leaving under Berries,
+    // also once the game's tab has turned with its list not in yet.
+    t.Begin(4, (int)Pocket::Berries, g.items, g.tab, 0, 0, 10);
+    BagShowPocket(t, g, 0, 0, 3, v);
+    CHECK(v.tab == 3 && v.wantTab == 4 && v.turning && SameIds(v.items, g.items));
+    g.tab = 4;
+    g.items.clear();
+    BagShowPocket(t, g, 0, 0, 3, v);
+    CHECK(v.tab == 3 && v.wantTab == 4 && v.turning && v.items.size() == 1);
+    // Predicted: the Berries' rows go by the Berries, while the game's tab is still the TMs'.
+    const std::vector<BagItem> berries = { BagItem{ 155, 14, false }, BagItem{ 158, 3, false } };
+    g.tab = 3;
+    g.items = { BagItem{ 328, 1, false } };
+    t.Begin(4, (int)Pocket::Berries, g.items, g.tab, 0, 0, 20);
+    t.Predict(berries, 1, BagListRows);
+    BagShowPocket(t, g, 0, 0, 3, v);
+    CHECK(v.tab == 4 && v.wantTab == 4 && !v.turning && SameIds(v.items, berries) && v.cursor == 1);
+    // On from there to the Key Items, not predicted: the Berries' rows, as the Berries'.
+    t.Begin(5, (int)Pocket::KeyItems, t.Rows(), t.RowsTab(), t.Cursor(), t.Top(), 21);
+    BagShowPocket(t, g, 0, 0, 3, v);
+    CHECK(v.tab == 4 && v.wantTab == 5 && v.turning && SameIds(v.items, berries));
+    // Over: the game's list, cursor and tab.
+    t.Reset();
+    g.tab = 4;
+    g.items = berries;
+    BagShowPocket(t, g, 1, 0, 4, v);
+    CHECK(v.tab == 4 && v.wantTab == -1 && !v.turning && v.cursor == 1 && SameIds(v.items, berries));
+    // No turn, the game's tab ahead of the one its list was taken on (a pocket change given up): leaving.
+    BagShowPocket(t, g, 0, 0, 3, v);
+    CHECK(v.turning);
+    BagShowPocket(t, g, 0, 0, -1, v);
+    CHECK(!v.turning);
+}
+
+// A Left / Right pressed while a pocket loads (BagTurn::Hold / Release): it was lost (the game's list
+// still empty, the driver busy; 0.625 s after the first press was still too early).
+static void TestHeldTurn(void)
+{
+    {
+        BagTurn t;
+        CHECK(!t.Holding() && t.Release(true, 0) == 0);
+        CHECK(!t.Hold(0, 50) && !t.Holding());
+        CHECK(t.Hold(1, 100) && t.Holding());
+        CHECK(!t.Hold(-1, 101));                    // one at most: the first stays
+        CHECK(t.Release(false, 150) == 0 && t.Holding());
+        CHECK(t.Release(true, 160) == 1 && !t.Holding());
+        CHECK(t.Release(true, 161) == 0);           // sent once
+        CHECK(t.Hold(-1, 200));
+        CHECK(t.Release(false, 200 + BagTurn::HoldFrames) == 0 && t.Holding());
+        CHECK(t.Release(true, 201 + BagTurn::HoldFrames) == 0 && !t.Holding());   // too late: dropped
+        // It outlives the turn it was pressed in (lost or in) and a new Begin; Reset drops it.
+        CHECK(t.Hold(1, 300));
+        t.Begin(2, (int)Pocket::Items, std::vector<BagItem>(), 1, 0, 0, 300);
+        CHECK(t.Holding() && t.Update(BagGame(), true, 301) == BagTurn::Event::Lost && t.Holding());
+        t.Reset();
+        CHECK(!t.Holding());
+    }
+    // Against the fake Bag with the game's load (list mode or Busy): pressed twice while the game's list
+    // is empty, one press is held, sent once after the game has listed the new pocket, and the Bag ends
+    // two pockets on.
+    for (int busy = 0; busy < 2; busy++)
+    {
+        TurnRig r(24, busy != 0);
+        r.Switch(1);
+        for (int i = 0; i < 100 && !(r.f.g.tab == 2 && r.f.g.items.empty()); i++)
+            r.Step();
+        CHECK(r.f.g.tab == 2 && r.f.g.items.empty() && r.turn.Active());
+        r.Step(1);
+        CHECK(r.turn.Holding());
+        r.Step(1);                                  // a third press: not held as well
+        CHECK(r.switched.size() == 1);
+        bool sentWithList = false;
+        for (int i = 0; i < 600 && (r.turn.Active() || r.d.Busy() || r.turn.Holding()); i++)
+        {
+            const size_t before = r.switched.size();
+            r.Step();
+            if (r.switched.size() != before)
+                sentWithList = r.f.g.tab == 2 && SameIds(r.f.g.items, r.f.pockets[2]);
+        }
+        CHECK(r.switched.size() == 2 && r.switched[1] == 3 && !r.sentEarly && r.mixed == 0);
+        CHECK(sentWithList);
+        CHECK(r.f.g.tab == 3 && SameIds(r.Shown(), r.f.pockets[3]) && r.f.commands == 2 && r.d.Failure().empty());
+    }
+    // The game stays unready longer than HoldFrames: the press is dropped, nothing turns twice.
+    {
+        TurnRig r(90, true);
+        r.Switch(1);
+        for (int i = 0; i < 100 && !(r.f.g.tab == 2 && r.f.g.items.empty()); i++)
+            r.Step();
+        r.Step(1);
+        CHECK(r.turn.Holding());
+        for (int i = 0; i < 600 && (r.turn.Active() || r.d.Busy() || r.turn.Holding()); i++)
+            r.Step();
+        CHECK(r.switched.size() == 1 && !r.turn.Holding() && r.f.g.tab == 2 && r.f.commands == 1);
+    }
 }
 
 static UI::Color At(const UI::Canvas &canvas, int x, int y)
@@ -1111,7 +1934,13 @@ int main(int argc, char **argv)
     TestArchive();
     TestCursor();
     TestDriver();
+    TestEmptyMenu();
     TestSignature();
+    TestPocketRead();
+    TestPocketRows();
+    TestTurn();
+    TestShowPocket();
+    TestHeldTurn();
     TestDraw(argc > 1 ? argv[1] : nullptr);
     if (s_failures != 0)
     {

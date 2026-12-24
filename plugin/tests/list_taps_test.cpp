@@ -43,8 +43,9 @@ static void Check(bool ok, const std::string &what)
 
 // The game: a field list or two buttons, and every key it was sent.
 static std::vector<std::string> s_list, s_buttons;
+static std::string s_line;             // the text box
 static int s_at = 0, s_picked = -1, s_closing = 0;
-static bool s_question = false, s_touch = false, s_hidden = false;
+static bool s_listHidden = false, s_question = false, s_touch = false, s_hidden = false;
 static u32 s_tx = 0, s_ty = 0;
 static std::vector<u32> s_keys;
 
@@ -57,10 +58,12 @@ namespace OneScreen
     bool FieldChoices(std::vector<std::string> &labels, int &cursor) { labels = s_list; cursor = s_list.empty() ? -1 : s_at; return !labels.empty(); }
     void FieldChoicesMore(bool &a, bool &b) { a = b = false; }
     bool ButtonChoices(std::vector<std::string> &labels, int &cursor) { labels = s_buttons; cursor = s_buttons.empty() ? -1 : s_at; return labels.size() >= 2; }
+    bool DialogueNow(std::string &a, std::string &) { a = s_line; return !a.empty(); }
     bool ShopMoney(std::string &) { return false; }
     bool ShopScreenText(ShopText &) { return false; }
     bool ShopCounterUp(void) { return false; }
-    void SetFieldChoiceHidden(bool) {}
+    bool ShopPageFrame(const std::string &) { return false; }     // no buy page (the shop isn't open)
+    void SetFieldChoiceHidden(bool hide) { s_listHidden = hide; }
     void SetButtonListHidden(bool) {}
     bool QuickSaveRunning(void) { return false; }
     bool BattleScreenCatchQuestion(void) { return s_question; }
@@ -76,6 +79,7 @@ namespace box
     using namespace OneScreen;
     static constexpr UI::Rect Area = { 40, 158, 320, 74 };
     [[maybe_unused]] static bool Styled(void) { return false; }
+    static bool CutsceneSkipCoverWanted(void) { return false; }
     struct Lines { std::string line1, line2; bool choosing = false; };
 #include "build/talk_taps.inc"
     static Lines s_now;
@@ -99,6 +103,40 @@ static void Frame(const std::string &scene)
     const u32 key = s_keys.back();
     if (key == KEY_A) { s_picked = s_at; s_closing = 3; }        // it takes the answer, and closes a little later
     else s_at = std::max(0, std::min((int)up.size() - 1, s_at + (key == KEY_DDOWN ? 1 : -1)));
+}
+
+// "Yes", and the game asks the next thing with a Yes and No of its own: the second half of a double tap on the first Yes is not an
+// answer to that, however soon it comes. One of its own a moment later is.
+static void TestNextQuestion(void)
+{
+    const std::string scene = SceneField;
+    for (int closed = 1; closed <= 24; closed += 3)         // frames between the two lists
+        for (int gap = 2; gap <= 24; gap++)                 // frames between the two taps
+        {
+            s_list.clear(); s_buttons.clear(); s_touch = false; s_question = false; s_closing = 0;
+            for (int i = 0; i < 60; i++) Frame(scene);
+            s_list = { "Yes", "No" };
+            s_at = 0; s_picked = -1;
+            s_rowX = 200; s_rowY = 60; s_rowW = 100; s_rowPitch = 26; s_rowCount = 2;
+            for (int i = 0; i < 40; i++) { s_stubMs += 17; Frame(scene); }
+            s_tx = 250; s_ty = 73;
+            int gone = 0, sent = 0;
+            for (int i = 0; i < 90; i++)
+            {
+                s_touch = i < 3 || (i >= 3 + gap && i < 6 + gap);
+                const size_t before = s_keys.size();
+                s_stubMs += 17;
+                Frame(scene);
+                if (gone >= closed + 1) sent += (int)(s_keys.size() - before);
+                if (s_picked >= 0 && s_list.empty() && ++gone == closed) { s_list = { "Yes", "No" }; s_at = 0; gone = closed + 1; }
+            }
+            const std::string what = "the next question after " + std::to_string(closed) + " frames, the second tap after " + std::to_string(gap);
+            Check(gone == closed + 1 && sent == 0, what + ": it is no answer");
+            s_picked = -1;
+            s_touch = true;
+            for (int i = 0; i < 12; i++) { s_stubMs += 17; Frame(scene); if (i == 2) s_touch = false; }
+            Check(s_picked == 0, what + ": a later one is");
+        }
 }
 
 static void TestList(void)
@@ -155,6 +193,37 @@ static void TestList(void)
     s_closing = 0; s_list.clear();
 }
 
+// A new game's Yes / No ("So, you go by ...?"): ours, and it takes taps. The other lists there stay the game's.
+static void TestIntro(void)
+{
+    s_question = false; s_buttons.clear(); s_touch = false; s_closing = 0;
+    for (const std::string &scene : { std::string("HeroSelect"), std::string("StrInput"), std::string("main:0064787C"), std::string("LangSelect") })
+        for (int n = 0; n < 5; n++)
+            for (int line = 0; line < 2; line++)
+            {
+                const std::string what = scene + ", " + std::to_string(n) + " answers" + (line ? ", a line" : ", no line");
+                const bool ours = scene != "LangSelect" && n == 2 && line == 1;
+                s_list.clear(); s_line.clear();
+                for (int i = 0; i < 60; i++) Frame(scene);
+                Check(!s_listHidden, what + ": nothing hidden before");
+                s_list.assign((size_t)n, "Yes");
+                for (int i = 0; i < n; i++) s_list[(size_t)i] += std::to_string(i);
+                s_line = line ? "So, you go by Sol?" : "";
+                s_at = 0; s_picked = -1;
+                for (int i = 0; i < 40; i++) Frame(scene);
+                Check(s_listHidden == ours && s_now.labels.size() == (ours ? 2u : 0u), what + (ours ? ": ours, the game's is hidden" : ": the game's"));
+                s_rowX = 200; s_rowY = 60; s_rowW = 100; s_rowPitch = 26; s_rowCount = 2;
+                s_touch = true; s_tx = 250; s_ty = 60 + 26 + 13;
+                for (int i = 0; i < 3; i++) Frame(scene);
+                s_touch = false;
+                for (int i = 0; i < 40; i++) Frame(scene);
+                Check(s_picked == (ours ? 1 : -1), what + ": a tap on No");
+                s_line.clear(); s_list.clear();
+                for (int i = 0; i < 60; i++) Frame(scene);
+                Check(!s_listHidden && s_now.labels.empty() && !s_takesTaps, what + ": and gone");
+            }
+}
+
 static void TestBox(void)
 {
     const struct { const char *scene; bool question, intro, buttons, tap; } cases[] = {
@@ -183,7 +252,7 @@ static void TestBox(void)
 int main(int argc, char **argv)
 {
     UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws | UI::Record::HostTouchSpansPicture;
-    const struct { const char *name; void (*run)(void); } parts[] = { { "LIST", TestList }, { "BOX", TestBox } };
+    const struct { const char *name; void (*run)(void); } parts[] = { { "LIST", TestList }, { "INTRO", TestIntro }, { "BOX", TestBox }, { "NEXT", TestNextQuestion } };
     for (const auto &p : parts)
     {
         if (argc > 1 && std::strcmp(argv[1], p.name) != 0) continue;

@@ -13,10 +13,16 @@
 #include "Framebuffer.hpp"
 #include "InputCapture.hpp"
 #include "Scene.hpp"
+#include "PerfGate.hpp"
 #include "QuickSave.hpp"
 #include "Screens/MoveLearn.hpp"
 #include "Screens/Pelago.hpp"
 #include "Screens/FestivalPlaza.hpp"
+#include "LinkGuard.hpp"
+#include "Screens/OnlineFlow.hpp"
+#include "ScreenMatch.hpp"
+#include "BattlePowerProbe.hpp"
+#include "Settings.hpp"
 
 namespace OneScreen
 {
@@ -81,7 +87,7 @@ namespace OneScreen
     // The Party screen's plain list: the bottom bar's B button (blue, with its peach "B" badge).
     // A slot menu dims it, move mode and messages cover the bar with a text box. The Y and X
     // buttons the probe used to check only appear once the player has a Bag and two Pokemon: a
-    // new game's party (one Rowlet, tester test.6) never matched, so the HD Party took no taps or
+    // new game's party (one Rowlet, tester) never matched, so the HD Party took no taps or
     // buttons. Colours from screenshots with one and six Pokemon and with a slot menu open.
     static const PixelProbe PartyListProbe[] =
     {
@@ -94,7 +100,7 @@ namespace OneScreen
     // you want to move it to?", other messages): the B button above stays visible under it, so
     // the B probe alone took move mode for the plain list. The party-swap action then never saw
     // move mode start, retried, tapped Move again and cancelled it ("The move didn't work",
-    // testers on beta.21+ and test.8, Windows and Android). Spots above the text line; two of
+    // testers on beta.21+, Windows and Android). Spots above the text line; two of
     // three must match, so a long message's letters can't hide it. Colours from the move-mode
     // screenshots (both prompts); the plain list is light blue/white there.
     static const PixelProbe PartyTextBoxProbe[] =
@@ -112,8 +118,32 @@ namespace OneScreen
     static BattlePowerPixel s_burstPixels[12];
     static volatile bool s_burstLoose = false;   // the loose Ultra Burst shape, last frame
     static volatile bool s_burstAllowed = false; // the player's battler is Necrozma (BattleScreen)
+    // the chooser's held item and the Moves menu's Z list (BattleScreen),
+    // packed so the OSD callback reads one word: bit 0 Mega Stone, bit 1 Necrozma with
+    // Ultranecrozium Z, bit 2 list read, bits 8-11 its Z slots.
+    static volatile u32 s_powerHint = 0;
+    static volatile u32 s_powerScores = 0;   // the tolerant scores, for the probe report
+    static u32 PackPowerHint(const BattlePowerHint &h)
+    {
+        return (h.megaStone ? 1u : 0) | (h.burstReady ? 2u : 0) | (h.zListed ? 4u : 0) | ((u32)(h.zMask & 0x0F) << 8);
+    }
+    static BattlePowerHint UnpackPowerHint(u32 v)
+    {
+        BattlePowerHint h;
+        h.megaStone = v & 1;
+        h.burstReady = v & 2;
+        h.zListed = v & 4;
+        h.zMask = (u8)((v >> 8) & 0x0F);
+        return h;
+    }
     static volatile bool s_partyListSeen = false;
     static volatile bool s_page2Seen = false;
+    // Which probes the OSD callback runs ([perf] probe_gate, PerfGate.hpp); set by the plugin
+    // thread each frame. All of them until the first update, and whenever the gate is off.
+    static volatile u32 s_probeWant = PerfGate::WantAll;
+    // The battle screen's word on the game's move list (ActionMoveListUp), and when it was up.
+    static u32 s_moveListSaid = 0, s_moveListUp = 0;
+    static bool s_moveListKnown = false;
 
     static ActionRunner s_runner;
     static ActionWorld s_world;
@@ -144,6 +174,22 @@ namespace OneScreen
     static PelagoBottomProbe s_pelagoBottomProbe;
     static u32 s_pelagoTopCandidate = 0, s_pelagoTopHits = 0;
 
+    // [display] tolerant_checks, copied by the plugin thread (ReadWorld) for
+    // the OSD callback's checks; and the framebuffer as a ScreenMatch source.
+    static volatile bool s_tolerantChecks = true;
+    struct FbSource
+    {
+        FbLayout fb;
+        s32 width;
+    };
+    static bool ReadFb(const void *ctx, s32 x, s32 y, Sample &out)
+    {
+        const FbSource &f = *(const FbSource *)ctx;
+        if (x < 0 || y < 0 || x >= f.width || y >= (s32)ScreenHeight) return false;
+        DecodePixel(f.fb.origin + x * f.fb.stepX + y * f.fb.stepY, f.fb.format, out.r, out.g, out.b);
+        return true;
+    }
+
     static void WatchPelago(u32 sceneManager, const std::string &scene)
     {
         const bool pelago = PelagoDetected(sceneManager, scene);
@@ -169,30 +215,22 @@ namespace OneScreen
             s_pelagoLock.Unlock();
             return;
         }
-        const FbLayout fb = GetLayout(screen);
-        const auto &points = screen.IsTop ? PelagoMessagePoints() : PelagoSamplePoints();
-        Sample samples[PelagoBottomSampleCount];
         // In widescreen the game's top-screen 2D is squeezed about x=200 (Widescreen.cpp), so
         // points measured at 5:3 move toward the centre. Without this the leave question was
         // never recognised at 16:9 and Poké Pelago could not be left.
         const float squeeze = screen.IsTop ? WidescreenSqueeze() : 1.0f;
-        for (u32 i = 0; i < points.size(); ++i)
-        {
-            s32 x = points[i].x;
-            if (squeeze > 1.0f)
-                x = (s32)(200.0f + (x - 200) / squeeze + 0.5f);
-            DecodePixel(fb.origin + x * fb.stepX + points[i].y * fb.stepY,
-                        fb.format, samples[i].r, samples[i].g, samples[i].b);
-        }
+        // Read through ScreenMatch, tolerant unless [display] tolerant_checks = off.
+        const FbSource src = { GetLayout(screen), (s32)(screen.IsTop ? TopWidth : BottomWidth) };
+        const Match::Source match = { &src, ReadFb };
         if (screen.IsTop)
         {
-            const u32 flags = PelagoMessage(samples) ? WorldPelagoMessage : 0;
+            const u32 flags = PelagoMessageAt(match, squeeze, s_tolerantChecks) ? WorldPelagoMessage : 0;
             s_pelagoTopHits = flags == s_pelagoTopCandidate ? (s_pelagoTopHits < 3 ? s_pelagoTopHits + 1 : 3) : 1;
             s_pelagoTopCandidate = flags;
             s_pelagoTop = s_pelagoTopHits >= 3 ? flags : 0;
         }
         else
-            s_pelagoBottom = s_pelagoBottomProbe.Update(PelagoBottomFlags(samples));
+            s_pelagoBottom = s_pelagoBottomProbe.Update(PelagoBottomFlagsAt(match, s_tolerantChecks));
         s_pelagoLock.Unlock();
     }
 
@@ -221,13 +259,10 @@ namespace OneScreen
         if (screen.IsTop || s_festivalLock.TryLock()) return;
         if (s_festivalWatching)
         {
-            const FbLayout fb = GetLayout(screen);
-            const auto &points = FestivalPlazaSamplePoints();
-            Sample samples[FestivalSampleCount];
-            for (u32 i = 0; i < points.size(); ++i)
-                DecodePixel(fb.origin + points[i].x*fb.stepX + points[i].y*fb.stepY,
-                            fb.format,samples[i].r,samples[i].g,samples[i].b);
-            s_festivalBottom = s_festivalProbe.Update(DecodeFestivalPlaza(samples));
+            // Tolerant unless [display] tolerant_checks = off.
+            const FbSource src = { GetLayout(screen), (s32)BottomWidth };
+            const Match::Source match = { &src, ReadFb };
+            s_festivalBottom = s_festivalProbe.Update(DecodeFestivalPlazaAt(match, s_tolerantChecks));
         }
         s_festivalLock.Unlock();
     }
@@ -451,66 +486,82 @@ namespace OneScreen
         SampleFestival(screen);
         if (screen.IsTop)
             return false;
-        const FbLayout fb = GetLayout(screen);
-        bool all = true;
-        for (const PixelProbe &p : XMenuProbe)
-            all = all && Matches(fb, p);
-        bool background = false;
-        for (const PixelProbe &p : XMenuBackground)
-            background = background || Matches(fb, p);
-        all = all && background;
-        s_xmenuSeen = all;
-        s_page2Seen = all && Matches(fb, XMenuPage2Probe);
-        bool party = true;
-        for (const PixelProbe &p : PartyListProbe)
-            party = party && Matches(fb, p);
-        int textBox = 0;
-        for (const PixelProbe &p : PartyTextBoxProbe)
-            textBox += Matches(fb, p) ? 1 : 0;
-        party = party && textBox < 2;
-        s_partyListSeen = party;
-        BattlePowerPixel pixels[16];
-        for (unsigned i = 0; i < 16; ++i) {
-            const auto &p = BattlePowerPoints[i / 8][i % 8];
-            DecodePixel(fb.origin + p.x * fb.stepX + p.y * fb.stepY, fb.format,
-                        pixels[i].r, pixels[i].g, pixels[i].b);
+        // Each read below makes the emulator download the bottom screen from the GPU and wait for
+        // it, every frame (docs/PERF.md). With [perf] probe_gate only the probes the scene uses run;
+        // a probe that doesn't run reads as not seen.
+        const u32 want = s_probeWant;
+        if (want == 0)
+        {
+            s_xmenuSeen = s_page2Seen = s_partyListSeen = false;
+            return false;
         }
+        const FbLayout fb = GetLayout(screen);
+        if (want & PerfGate::WantXMenu)
+        {
+            bool all = true;
+            for (const PixelProbe &p : XMenuProbe)
+                all = all && Matches(fb, p);
+            bool background = false;
+            for (const PixelProbe &p : XMenuBackground)
+                background = background || Matches(fb, p);
+            all = all && background;
+            s_xmenuSeen = all;
+            s_page2Seen = all && Matches(fb, XMenuPage2Probe);
+        }
+        else
+            s_xmenuSeen = s_page2Seen = false;
+        if (want & PerfGate::WantParty)
+        {
+            bool party = true;
+            for (const PixelProbe &p : PartyListProbe)
+                party = party && Matches(fb, p);
+            int textBox = 0;
+            for (const PixelProbe &p : PartyTextBoxProbe)
+                textBox += Matches(fb, p) ? 1 : 0;
+            party = party && textBox < 2;
+            s_partyListSeen = party;
+        }
+        else
+            s_partyListSeen = false;
+        if (!(want & PerfGate::WantBattle))
+            return false;   // the battle results go stale (ActionProbeFlags: older than 2 frames reads none)
+        // one read for the power button, Z rows from the game's Z list when it
+        // is there, tolerant pixel checks unless [display] tolerant_checks = off (BattlePowerProbe).
         static BattlePower candidate = BattlePower::None;
+        static unsigned count = 0;
+        // Not run for a while (battle_gate): what it saw then is no head start now.
+        if (s_frames - s_powerFrame > PerfGate::MovesLinger)
+        {
+            candidate = BattlePower::None;
+            count = 0;
+        }
+        const FbSource fbSrc = { fb, (s32)BottomWidth };
+        const Match::Source fbMatch = { &fbSrc, ReadFb };
+        const BattlePowerRead read = ReadBattlePower(fbMatch, UnpackPowerHint(s_powerHint), s_tolerantChecks,
+                                                     candidate, s_burstAllowed);
         // The Z button's shine can take a few frames down to 2 of 8 points: a Z seen clearly
         // (6+) in the last 30 frames still counts, so the HD Z-Power chip does not flicker.
         static u32 zClear = 0;
-        if (BattleZScore(pixels) >= 6) zClear = s_frames;
-        BattlePowerPixel burst[12];
-        for (unsigned i = 0; i < 12; ++i)
-            DecodePixel(fb.origin + BattleBurstPoints[i].x * fb.stepX + BattleBurstPoints[i].y * fb.stepY, fb.format,
-                        burst[i].r, burst[i].g, burst[i].b);
-        BattlePower probed = ProbeBattlePower(pixels, candidate);
+        if (read.zStrong) zClear = s_frames;
+        BattlePower probed = read.power;
         // The loose shape (BattleRules.hpp) only while Necrozma is the player's battler.
         // Like Z: the button's shine and sparkles can miss a frame, so Burst seen in the last 30 frames
         // still counts (a tap on a missed frame said "Power button not confirmed").
         static u32 burstClear = 0;
-        if (probed == BattlePower::None && (ProbeBattleBurst(burst) || (s_burstAllowed && ProbeBattleBurstLoose(burst)))) {
-            probed = BattlePower::Burst;
+        if (probed == BattlePower::Burst)
             burstClear = s_frames;
-        }
         const BattlePower power = probed == BattlePower::None && candidate == BattlePower::Z && s_frames - zClear < 30
                                   ? BattlePower::Z
                                   : probed == BattlePower::None && candidate == BattlePower::Burst && s_frames - burstClear < 30
                                   ? BattlePower::Burst : probed;
-        for (unsigned i = 0; i < 16; ++i) s_powerPixels[i] = pixels[i];
-        for (unsigned i = 0; i < 12; ++i) s_burstPixels[i] = burst[i];
-        s_burstLoose = ProbeBattleBurstLoose(burst);
-        static unsigned count = 0;
+        for (unsigned i = 0; i < 16; ++i) s_powerPixels[i] = read.pixels[i];
+        for (unsigned i = 0; i < 12; ++i) s_burstPixels[i] = read.burst[i];
+        s_burstLoose = ProbeBattleBurstLoose(read.burst);
+        s_powerScores = read.megaScore | (read.zScore << 8) | (read.burstScore << 16) | (read.zRowsFromState ? 1u << 24 : 0);
         count = power == candidate ? (count < 3 ? count + 1 : 3) : 1;
         candidate = power;
         s_powerSeen = count >= 3 ? power : BattlePower::None;
-        BattlePowerPixel rows[12];
-        for (unsigned i = 0; i < 12; ++i) {
-            const auto &p = BattleZPoints[i / 3][i % 3];
-            DecodePixel(fb.origin + p.x * fb.stepX + p.y * fb.stepY, fb.format,
-                        rows[i].r, rows[i].g, rows[i].b);
-        }
-        s_zSlotsSeen = ProbeBattleZSlots(rows);
+        s_zSlotsSeen = read.zRows;
         s_powerFrame = s_frames;
         return false;
     }
@@ -529,13 +580,15 @@ namespace OneScreen
     static void ReadWorld(u32 sceneManager, bool now)
     {
         s_world.scene = SceneModule(sceneManager);
+        s_tolerantChecks = GetSettings().tolerantChecks;
         if (now || QuickSaveRunning() || s_frames % 5 == 0)
         {
             s_world.flags &= ~(WorldBattleCommand | WorldBattleMoves | WorldLearnAsk | WorldLearnList | WorldLearnConfirm
                                | WorldTrainerBattle | WorldRoyalBattle);
             const BattleState battle = s_world.scene == SceneBattle ? ReadBattle(sceneManager) : BattleState();
             const BattleMenu menu = battle.menu;
-            if (!BattleCanRun(battle.kind)) s_world.flags |= WorldTrainerBattle;
+            // A link battle's Run is the game's forfeit question (BattleMenu.cpp RunAllowed).
+            if (!BattleCanRun(battle.kind) && !OnlineSessionActive()) s_world.flags |= WorldTrainerBattle;
             if (!BattleHasBag(battle.kind, battle.battleType)) s_world.flags |= WorldRoyalBattle;
             if (menu == BattleMenu::Command)
                 s_world.flags |= WorldBattleCommand;
@@ -550,8 +603,11 @@ namespace OneScreen
             s_refreshTray = s_refreshCase = s_refreshBack = s_refreshChange = s_refreshPicker = false;
         const bool festival = WatchFestival(sceneManager, s_world.scene);
         s_festivalLock.Lock();
+        // The quit view also from the text read (OnlineFlow), for Select's leave action where the
+        // pixel check misses.
+        const u32 bottom = festival && OnlineFlowPlazaQuitAsked() ? (u32)WorldFestivalQuit : s_festivalBottom;
         s_world.flags = (s_world.flags & ~WorldFestivalMask)
-            | (festival ? WorldFestivalActive | s_festivalBottom : 0);
+            | (festival ? WorldFestivalActive | bottom : 0);
         s_festivalLock.Unlock();
         if (!festival && s_world.scene == SceneField && FieldState(sceneManager) == 0)
             s_world.flags |= WorldFestivalField;
@@ -573,6 +629,12 @@ namespace OneScreen
         for (unsigned i = 0; i < 16; ++i)
             out += Utils::Format(" %u,%u,%u", s_powerPixels[i].r, s_powerPixels[i].g, s_powerPixels[i].b);
         out += Utils::Format(" | burst%s%s", s_burstLoose ? " (shape ok)" : "", s_burstAllowed ? " (necrozma)" : "");
+        const u32 scores = s_powerScores, hint = s_powerHint;
+        out += Utils::Format(" | tolerant %s: mega %lu/8, z %lu/8, burst %lu/12, z rows %s | hint%s%s%s %lX",
+                             s_tolerantChecks ? "on" : "off", scores & 0xFF, (scores >> 8) & 0xFF, (scores >> 16) & 0xFF,
+                             (scores >> 24) & 1 ? "from the game's list" : "from pixels",
+                             (hint & 1) ? " mega-stone" : "", (hint & 2) ? " burst-ready" : "",
+                             (hint & 4) ? " z-listed" : "", (hint >> 8) & 0x0F);
         for (unsigned i = 0; i < 12; ++i)
             out += Utils::Format(" %u,%u,%u", s_burstPixels[i].r, s_burstPixels[i].g, s_burstPixels[i].b);
         return out;
@@ -581,6 +643,21 @@ namespace OneScreen
     void ActionSetBurstAllowed(bool necrozma)   // the loose Ultra Burst probe counts only then
     {
         s_burstAllowed = necrozma;
+    }
+
+    void ActionSetPowerHint(const BattlePowerHint &hint)
+    {
+        s_powerHint = PackPowerHint(hint);
+    }
+
+    void ActionMoveListUp(bool up)
+    {
+        s_moveListKnown = true;
+        s_moveListSaid = s_frames;
+        if (!up) return;
+        s_moveListUp = s_frames;
+        // This pass' word is out already (UpdateProbeWant): the probe need not wait for the next.
+        s_probeWant = s_probeWant | PerfGate::WantBattle;
     }
 
     bool ActionPowerIsBurst(void)   // the Mega flag is Ultra Burst's button
@@ -637,9 +714,47 @@ namespace OneScreen
         s_capturing = false;
     }
 
+    // [perf] probe_gate: which bottom-screen probes ActionsOnScreen runs this frame. The scene is
+    // cached per frame (Scene.cpp); the field state is read only in the field.
+    static void UpdateProbeWant(u32 sceneManager)
+    {
+        static u32 s_activeFrame = 0, s_xPresses = 0, s_xFrame = 0, s_fieldFrame = 0;
+        static bool s_wasField = false;
+        PerfGate::ProbeInputs in;
+        in.gate = (PerfGate::Get() & PerfGate::ProbeGate) != 0;
+        if (!in.gate)
+        {
+            s_probeWant = PerfGate::WantAll;
+            return;
+        }
+        const std::string scene = SceneModule(sceneManager);
+        in.scene = scene == SceneField ? PerfGate::ProbeScene::Field
+                   : scene == SceneParty ? PerfGate::ProbeScene::Party
+                   : scene == SceneBattle ? PerfGate::ProbeScene::Battle : PerfGate::ProbeScene::Other;
+        in.busy = s_runner.Running() || QuickSaveRunning();
+        in.xmenuSeen = s_xmenuSeen;
+        const u32 presses = ButtonsXPresses();
+        if (presses != s_xPresses) { s_xPresses = presses; s_xFrame = s_frames; }
+        in.framesSinceXPress = s_frames - s_xFrame;
+        const bool field = in.scene == PerfGate::ProbeScene::Field;
+        if (field && !s_wasField) s_fieldFrame = s_frames;
+        s_wasField = field;
+        in.framesInField = s_frames - s_fieldFrame;
+        // Said every second pass in battle; silent for more than 4 (the native battle menus are off): probe as before.
+        in.battleGate = (PerfGate::Get() & PerfGate::BattleGate) != 0 && s_moveListKnown && s_frames - s_moveListSaid <= 4;
+        in.framesSinceMoves = s_frames - s_moveListUp;
+        if (in.scene == PerfGate::ProbeScene::Field)
+            in.fieldState = FieldState(sceneManager);
+        if (PerfGate::FieldActive(in))
+            s_activeFrame = s_frames;
+        in.framesSinceActive = s_frames - s_activeFrame;
+        s_probeWant = PerfGate::ProbeWant(in);
+    }
+
     void ActionsUpdate(u32 sceneManager, std::vector<std::string> &log)
     {
         s_frames++;
+        UpdateProbeWant(sceneManager);
         if (!s_runner.Running())
         {
             if (s_frames % 15 == 0)
@@ -666,6 +781,12 @@ namespace OneScreen
         }
         ButtonsActionSet(out.keys);
         CursorActionTouch(out.touching, out.x, out.y);
+    }
+
+    void ActionsCatchUp(u32 sceneManager, std::vector<std::string> &log)
+    {
+        // Started after this frame's ActionsUpdate, and not updated since.
+        if (s_runner.Running() && s_startFrame == s_frames) ActionsUpdate(sceneManager, log);
     }
 
     bool ActionCommand(const std::string &args, u32 sceneManager, std::vector<std::string> &log)

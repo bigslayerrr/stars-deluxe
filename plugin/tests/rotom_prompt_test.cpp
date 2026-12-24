@@ -73,7 +73,7 @@ static void TestTable(void)
     CHECK(RotoLotoStepFrom(0x00010008) == RotoLotoStep::Fading);     // as the u32 read showed it
     CHECK(RotoLotoStepFrom(9) == RotoLotoStep::Power);
     CHECK(RotoLotoStepFrom(1) == RotoLotoStep::None);
-    // Job 21: the loose mapping keeps every known state and calls the rest Waiting.
+    // The loose mapping keeps every known state and calls the rest Waiting.
     CHECK(RotoLotoStepLoose(0) == RotoLotoStep::None);
     CHECK(RotoLotoStepLoose(0x00010000) == RotoLotoStep::None);      // low byte 0: no Roto Loto
     CHECK(RotoLotoStepLoose(3) == RotoLotoStep::Intro);
@@ -255,7 +255,7 @@ static void TestTap(void)
     CHECK(RotomTap(none, 200, 120, answer) == RotomKey::None);
 }
 
-// Job 21: taps on the "Rotom wants to talk" badge (phones: on the badge only; PC and Mac: anywhere).
+// Taps on the "Rotom wants to talk" badge (phones: on the badge only; PC and Mac: anywhere).
 static void TestBadgeTap(void)
 {
     RotomView ready;

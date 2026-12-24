@@ -107,7 +107,30 @@ namespace OneScreen
         int cursor = 0;
         int opening = -1;           // entry being opened (dimmed menu), -1 none
         unsigned enabled = ~0u;     // as for XMenuMove
+        // Alola Edge and Honeycomb (Screens/XMenuStyled.hpp): the header, and the motion's clock in
+        // seconds since the menu came up, since the cursor left `from`, and since A (-1: not pressed).
+        std::string place;
+        bool hasMoney = false;
+        u32 money = 0;
+        float shown = 100.f, moved = 100.f, press = -1.f;
+        int from = -1;
+        bool reduced = false;
     };
+
+    // Another look for the docked menu: while `on`, its places, moves and drawing replace the dock's.
+    struct XMenuStyleOps
+    {
+        bool (*on)(void);
+        UI::Rect (*area)(void);
+        UI::Rect (*cell)(int index);
+        int (*move)(int from, int dx, int dy, unsigned enabled);
+        void (*draw)(UI::Canvas &canvas, const XMenuView &view);
+    };
+    void XMenuSetStyleOps(const XMenuStyleOps *ops);
+    // Entry `index`'s name in our menus' language, on its one or two lines.
+    void XMenuNameLines(int index, std::string &line1, std::string &line2);
+    // What the footer says instead of its buttons ("Opening Bag..."), or "".
+    std::string XMenuFooterMessage(const XMenuView &view);
 
     // Screen area the menu draws in (top screen) and its corner radius.
     static constexpr UI::Rect XMenuArea = { 12, 8, 376, 224 };
@@ -129,5 +152,7 @@ namespace OneScreen
     void DrawXMenu(UI::Canvas &canvas, const XMenuView &view);
     // The X menu's white icons by entry name, plus "fight" and "run" (the battle's diamond):
     // centred at (cx, cy), about 2s across; `cut` is the colour under it, for openings.
+    // Entry `index`'s name on one line, in our menus' language.
+    std::string XMenuEntryLabel(int index);
     void XMenuDrawIcon(UI::Canvas &canvas, const std::string &name, float cx, float cy, float s, UI::Color ink, UI::Color cut);
 }

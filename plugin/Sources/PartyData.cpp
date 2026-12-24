@@ -92,6 +92,7 @@ namespace OneScreen
         mon.encryptionConstant = ec;
         mon.species = Get16(plain, 0x08);
         mon.heldItem = Get16(plain, 0x0A);
+        mon.exp = Get32(plain, 0x10);
         mon.ability = plain[0x14];
         mon.nature = plain[0x1C];
         mon.gender = (plain[0x1D] >> 1) & 3;
@@ -113,6 +114,9 @@ namespace OneScreen
         for (u32 i = 0; i < 12; i++)
             mon.nickname[i] = Get16(plain, 0x40 + i * 2);
         mon.nickname[12] = 0;
+        for (u32 i = 0; i < 12; i++)
+            mon.otName[i] = Get16(plain, 0xB0 + i * 2);
+        mon.otName[12] = 0;
         for (u32 i = 0; i < 4; i++)
         {
             mon.moves[i] = Get16(plain, 0x5A + i * 2);
@@ -122,6 +126,12 @@ namespace OneScreen
         mon.isEgg = (Get32(plain, 0x74) >> 30) & 1;
         mon.friendship = plain[0xCA];
         mon.ball = plain[0xDC];
+        mon.trainerId = Get32(plain, 0x0C);
+        mon.markings = Get16(plain, 0x16);
+        mon.eggPlace = Get16(plain, 0xD8);
+        mon.metPlace = Get16(plain, 0xDA);
+        mon.metLevel = plain[0xDD] & 0x7F;
+        mon.version = plain[0xDF];
         mon.pokerus = plain[0x2B];
 
         if (calc != nullptr)
@@ -141,6 +151,35 @@ namespace OneScreen
             mon.calcValid = mon.level >= 1 && mon.level <= 100 && mon.maxHp != 0 && mon.hp <= mon.maxHp;
         }
         return mon;
+    }
+
+    // The games keep the stats as HP, Atk, Def, Spe, SpA, SpD; shown as HP, Atk, Def, SpA, SpD, Spe.
+    static const u8 ShownStat[6] = { 0, 1, 2, 5, 3, 4 };
+
+    bool NatureStats(u8 nature, int &up, int &down)
+    {
+        if (nature > 24 || nature / 5 == nature % 5) return false;
+        up = ShownStat[1 + nature / 5];
+        down = ShownStat[1 + nature % 5];
+        return true;
+    }
+
+    int CharacteristicOf(const Pk7 &mon)
+    {
+        int best = (int)(mon.encryptionConstant % 6);
+        for (int k = 1; k < 6; k++)
+        {
+            const int i = (int)((mon.encryptionConstant % 6 + (u32)k) % 6);
+            if (mon.ivs[ShownStat[i]] > mon.ivs[ShownStat[best]]) best = i;
+        }
+        return ShownStat[best] * 5 + mon.ivs[ShownStat[best]] % 5;
+    }
+
+    u32 TrainerIdShown(const Pk7 &mon, int &digits)
+    {
+        const bool gen7 = mon.version >= 30 && mon.version <= 33;
+        digits = gen7 ? 6 : 5;
+        return gen7 ? mon.trainerId % 1000000 : mon.trainerId & 0xFFFF;
     }
 
     void EncodePk7(u8 *core, u8 *calc)

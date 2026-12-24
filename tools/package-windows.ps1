@@ -51,6 +51,11 @@ if (-not (Get-ChildItem "$Out/multimedia", "$Out/plugins/multimedia" -Filter *.d
 Copy-Item art/logo/stars-deluxe-logo.png "$Out/title-logo.png"
 Copy-Item art/music/stars-deluxe-title.m4a "$Out/title-theme.m4a"
 Copy-Item "$Src/src/android/app/src/main/assets/fonts/Nunito.ttf" "$Out/Nunito.ttf"
+# The UI styles' pre-rendered panels (OP_ASSET), as the Android app carries them in assets/ui.
+Copy-Item -Recurse -Force "$Src/src/android/app/src/main/assets/ui" "$Out/ui"
+# The battle screens' D / E slices (OP_SLICE; the host sets flag 32 and draws them from here).
+New-Item -ItemType Directory -Force "$Out/stars-ui" | Out-Null
+Copy-Item plugin/art/ui/battle-d/*.png, plugin/art/ui/battle-e/*.png, plugin/art/ui/menu-d/*.png, plugin/art/ui/menu-e/*.png, plugin/art/ui/common-d/*.png "$Out/stars-ui/"
 Copy-Item $Plugin "$Out/usum-onescreen.3gx"
 Copy-Item emulator/known-files.txt "$Out/"   # every plugin and translation we released (InstallCarriedFile)
 # The menu translations (but en.json: English is built into the plugin); the app installs them
@@ -60,6 +65,12 @@ Get-ChildItem plugin/lang/*.json -ErrorAction SilentlyContinue | Where-Object { 
 
 Copy-Item LICENSE "$Out/LICENSE-StarsDeluxe.txt"
 Copy-Item docs/PLAYING.md "$Out/PLAYING.md"
+# README.md as the Android zip has it (credits, licence, privacy), its links pointed at where things are in this zip.
+$readme = [System.IO.File]::ReadAllText("$R/README.md")
+$readme = $readme.Replace('docs/PLAYING.md', 'PLAYING.md').Replace('`plugin/THIRD-PARTY.md`', '`licenses/THIRD-PARTY.md`').Replace('(`LICENSE`;', '(`LICENSE-StarsDeluxe.txt`;')
+# What isn't in this zip (docs/ARCHITECTURE.md, docs/PROTOTYPE.md): on GitHub, not a link to nothing.
+$readme = $readme.Replace('](docs/', '](https://github.com/bigslayerrr/stars-deluxe/blob/main/docs/')
+[System.IO.File]::WriteAllText("$R/$Out/README.md", $readme)
 New-Item -ItemType Directory -Force "$Out/licenses" | Out-Null
 Copy-Item licenses/* "$Out/licenses/"
 Copy-Item plugin/THIRD-PARTY.md "$Out/licenses/THIRD-PARTY.md"

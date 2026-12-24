@@ -15,11 +15,18 @@
 #include "Panel.hpp"
 #include "Party.hpp"
 #include "Scene.hpp"
+#include "Screens/DexStyled.hpp"
+#include "Screens/DrawnTaps.hpp"
+#include "SpeciesData.hpp"
 #include "Screens/PokedexList.hpp"
+#include "Screens/ListDrag.hpp"
+#include "Screens/PressLead.hpp"
 #include "UI/Assets.hpp"
+#include "UI/Design.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/ScreenBuffer.hpp"
+#include "UI/StyleD.hpp"
 #include "UI/Theme.hpp"
 
 namespace OneScreen
@@ -71,6 +78,9 @@ namespace OneScreen
     static const char *const Owner = "pokedex"; // UI::ScreenBuffer
     static UI::Layer s_layer;
     static UI::Rect s_layerArea = {};
+    // Alola Edge and Hau'oli Honeycomb: when things happened, osGetTime (0: long ago).
+    static u64 s_enterAt = 0, s_cursorAt = 0, s_infoAt = 0;
+    static int s_cursorFrom = -1;
 
     // --- Plugin thread ---
     static bool s_enabled = true;
@@ -86,7 +96,9 @@ namespace OneScreen
         u32 contents = 0;
         std::vector<DexRecord> records;
         u32 alolaRows = 0;
+        bool whole = false;     // the Alola list is all of it by number, not a search's results
         u32 listKey = 0;                    // ListKey() when loaded: a search changes it
+        bool cached = false;                // records from the cache: the game's aren't filled yet
         std::vector<DexRow> rows[DexKinds];
         DexCounts counts[DexKinds];
         bool open[DexKinds] = {};
@@ -130,6 +142,77 @@ namespace OneScreen
 
     // --- OSD callback ---
 
+    // Under s_drawLock: what the Current look's islands' lists and entry page drew, for taps.
+    static TapSheet s_sheet, s_gridSheet;
+    static UI::Layer s_gridHints;
+
+    static bool Styled(const DexView &v) { return v.look != PartyLook::Current; }
+    static float Since(u64 ms, u64 now) { return ms != 0 && now >= ms ? (float)(now - ms) / 1000.f : 100.f; }
+    // The two looks take the whole picture. Under s_drawLock, as the two below.
+    // The list leaves the game's model free: 359 wide, because the apps darken the game's picture behind
+    // a layer from 360 on (its drawing goes past the box anyway, OpWide). The first page has its own background.
+    static UI::Rect LayerArea(const DexView &v)
+    {
+        return Styled(v) ? UI::Rect{ 0, 0, v.screen == DexScreen::Top ? 400 : 359, 240 } : PokedexArea(v.screen);
+    }
+    static DexClock StyledClock(u64 now)
+    {
+        DexClock c;
+        c.rest = MenuRestNow();
+        c.still = UI::StyleD::CurrentMotion() != UI::Entrance::Motion::Full;
+        c.shown = Since(s_enterAt, now);
+        c.cursor = Pressed(Since(s_cursorAt, now));
+        c.from = s_cursorFrom;
+        c.info = Since(s_infoAt, now);
+        return c;
+    }
+    // What changed from `o` to `v` starts its motion.
+    static void StartMotion(const DexView &o, const DexView &v, bool wasUp)
+    {
+        if (!Styled(v)) return;
+        const u64 now = osGetTime();
+        if (!wasUp || !Styled(o) || o.screen != v.screen || o.dex != v.dex)
+        {
+            s_enterAt = now;
+            s_cursorAt = s_infoAt = 0;
+            s_cursorFrom = -1;
+            return;
+        }
+        if (o.infoHidden != v.infoHidden) s_infoAt = now;
+        const bool top = v.screen == DexScreen::Top;
+        const int from = top ? o.topCursor : o.window.cursor, to = top ? v.topCursor : v.window.cursor;
+        if (from == to || v.screen == DexScreen::Entry) return;
+        // A list that moves on under the cursor changes at once.
+        const bool stands = top || (o.window.first == v.window.first && o.window.count == v.window.count);
+        s_cursorFrom = stands ? from : -1;
+        s_cursorAt = stands ? now : 0;
+    }
+
+    static void ShowGridHints(const UI::Surface &fb)    // under s_drawLock
+    {
+        static bool s_font = false;
+        if (Styled(s_drawView) || s_drawView.screen != DexScreen::Grid || !UI::Record::HostActive() || !UI::Record::HostTapsOnPicture())
+        {
+            s_gridHints.Hide();
+            s_gridSheet.Clear();
+            return;
+        }
+        bool fresh = s_dirty || s_gridSheet.hints.empty() || s_font != UI::Theme::UsingGameFont();
+        s_font = UI::Theme::UsingGameFont();
+        if (!s_gridHints.Matches(fb))
+        {
+            s_gridHints.Setup(fb, DexGridHintsArea(), 0, nullptr, 0);
+            fresh = true;
+        }
+        if (fresh)
+        {
+            UI::Canvas canvas = s_gridHints.Begin();
+            const TapSheet::Pen pen(s_gridSheet);
+            if (canvas.Recording()) DrawDexGridHints(canvas);
+        }
+        s_gridHints.Present(fb);
+    }
+
     static bool PokedexOnScreen(const Screen &screen)
     {
         if (!screen.IsTop)
@@ -137,6 +220,8 @@ namespace OneScreen
         if (!s_visible)
         {
             s_layer.Hide();
+            s_gridHints.Hide();
+            s_gridSheet.Clear();        // its "B Back / A Open" could be tapped when the Pokédex came back, before the first drawing
             UI::ScreenBuffer::GiveBack(Owner);
             return false;
         }
@@ -145,6 +230,7 @@ namespace OneScreen
         if (pixels == nullptr)
         {
             s_layer.Hide();
+            s_gridHints.Hide();
             return false;
         }
         if (fresh)
@@ -156,17 +242,26 @@ namespace OneScreen
         // returns true on failure.)
         if (!s_drawLock.TryLock())
         {
-            const UI::Rect area = PokedexArea(s_drawView.screen);
+            const UI::Rect area = LayerArea(s_drawView);
             if (!s_layer.Matches(fb) || area.x != s_layerArea.x || area.y != s_layerArea.y
                 || area.w != s_layerArea.w || area.h != s_layerArea.h)
             {
-                s_layerArea = s_layer.SetupHiRes(fb, area, PokedexRadius, UI::MenuSlot, pixels, UI::ScreenBuffer::Bytes) ? area : UI::Rect{};
+                s_layerArea = s_layer.SetupHiRes(fb, area, Styled(s_drawView) ? 0 : PokedexRadius, UI::MenuSlot, pixels, UI::ScreenBuffer::Bytes) ? area : UI::Rect{};
                 s_dirty = true;
             }
+            // The two looks draw every frame while something moves, and once more at rest.
+            static bool s_moving = false;
+            const DexClock clock = Styled(s_drawView) ? StyledClock(osGetTime()) : DexClock();
+            const bool moving = DexStyledMoving(s_drawView, clock);
+            s_dirty = s_dirty || moving || s_moving;
+            ShowGridHints(fb);
             if (s_dirty && s_layerArea.w > 0)
             {
                 UI::Canvas canvas = s_layer.Begin();
-                DrawPokedex(canvas, s_drawView);
+                const TapSheet::Pen pen(s_sheet);
+                if (Styled(s_drawView)) DrawDexStyled(canvas, s_drawView, clock);
+                else DrawPokedex(canvas, s_drawView);
+                s_moving = moving;
                 s_dirty = false;
             }
             s_drawLock.Unlock();
@@ -215,6 +310,82 @@ namespace OneScreen
         return key;
     }
 
+    // The dex order (species and regional numbers) is the same game data on every visit, but the
+    // app fills it in only ~3 s after it opens, behind its Rotom animation (Thor, 13 Dec: the HD
+    // Pokedex came up 4.4 s after A). It is kept from the last visit, and on the SD card for the
+    // first visit after a boot, so the HD screen can come up as soon as the app is there.
+    static const char *const DexCachePath = "/usum-dexorder.bin";
+    static std::vector<DexRecord> s_recordCache;
+    static u32 s_alolaRowsCache = 0;
+    static bool s_cacheFileTried = false;
+
+    static bool RecordsCheckOut(const std::vector<DexRecord> &records)
+    {
+        if (records.empty() || records.size() > MaxRecords)
+            return false;
+        for (u32 i = 0; i < records.size(); i++)
+            if (records[i].species == 0 || records[i].species > MaxRecords || records[i].number[0] != i + 1)
+                return false;
+        return true;
+    }
+
+    static void LoadRecordCache(void)
+    {
+        if (s_cacheFileTried || !s_recordCache.empty())
+            return;
+        s_cacheFileTried = true;
+        File file;
+        if (File::Open(file, DexCachePath, File::READ) != File::SUCCESS)
+            return;
+        u32 head[2] = {};   // count, Alola rows
+        std::vector<DexRecord> records;
+        if (file.Read(head, sizeof(head)) == 0 && head[0] > 0 && head[0] <= MaxRecords)
+        {
+            records.resize(head[0]);
+            if (file.Read(records.data(), records.size() * sizeof(DexRecord)) != 0)
+                records.clear();
+        }
+        file.Close();
+        if (RecordsCheckOut(records) && head[1] > 0 && head[1] <= records.size())
+        {
+            s_recordCache = records;
+            s_alolaRowsCache = head[1];
+        }
+    }
+
+    u16 PokedexNumberOf(u16 species, bool &alola)
+    {
+        LoadRecordCache();
+        // Every record is an Alola one (RecordsCheckOut); the row count is only how far the list goes.
+        for (size_t i = 0; i < s_recordCache.size(); i++)
+            if (s_recordCache[i].species == species)
+            {
+                alola = true;
+                return s_recordCache[i].number[0];
+            }
+        alola = false;
+        return species;
+    }
+
+    static void StoreRecordCache(const DexData &data)
+    {
+        // A search's result count is not how long the list is at the next visit.
+        const u32 rows = data.whole || s_alolaRowsCache == 0 ? data.alolaRows : s_alolaRowsCache;
+        const bool same = s_recordCache.size() == data.records.size() && s_alolaRowsCache == rows
+            && std::memcmp(s_recordCache.data(), data.records.data(), data.records.size() * sizeof(DexRecord)) == 0;
+        if (same)
+            return;
+        s_recordCache = data.records;
+        s_alolaRowsCache = rows;
+        File file;
+        if (File::Open(file, DexCachePath, File::WRITE | File::CREATE | File::TRUNCATE) != File::SUCCESS)
+            return;
+        const u32 head[2] = { (u32)data.records.size(), rows };
+        file.Write(head, sizeof(head));
+        file.Write(data.records.data(), data.records.size() * sizeof(DexRecord));
+        file.Close();
+    }
+
     // The app's records and the save's flags; false (and why) if anything
     // doesn't check out.
     static bool LoadData(u32 contents, DexData &out, std::string &why)
@@ -222,35 +393,49 @@ namespace OneScreen
         out = DexData();
         const u32 count = Read16(contents + ContentsCount);
         const u32 records = Read32(contents + ContentsRecords);
-        if (count == 0 || count > MaxRecords || !Readable(records, count * RecordSize))
+        bool ready = count != 0 && count <= MaxRecords && Readable(records, count * RecordSize);
+        if (ready)
         {
+            out.records.resize(count);
+            for (u32 i = 0; i < count; i++)
+            {
+                const u16 *r = (const u16 *)(records + i * RecordSize);
+                DexRecord &rec = out.records[i];
+                rec.species = r[0];
+                for (int d = 0; d < DexKinds; d++)
+                    rec.number[d] = r[1 + d];
+                // The app fills its records over the first frames after it opens.
+                if (rec.species == 0)
+                {
+                    why = "records not ready";
+                    ready = false;
+                    break;
+                }
+                if (rec.species > MaxRecords || rec.number[0] != i + 1)
+                {
+                    why = Utils::Format("record %lu doesn't check out (species %u, Alola %u)", i, rec.species,
+                                        rec.number[0]);
+                    return false;
+                }
+            }
+        }
+        else
             why = Utils::Format("records %08lX x%lu not readable", records, count);
-            return false;
-        }
-        out.records.resize(count);
-        for (u32 i = 0; i < count; i++)
+        if (ready)
         {
-            const u16 *r = (const u16 *)(records + i * RecordSize);
-            DexRecord &rec = out.records[i];
-            rec.species = r[0];
-            for (int d = 0; d < DexKinds; d++)
-                rec.number[d] = r[1 + d];
-            // The app fills its records over the first frames after it opens.
-            if (rec.species == 0)
-            {
-                why = "records not ready";
-                return false;
-            }
-            if (rec.species > MaxRecords || rec.number[0] != i + 1)
-            {
-                why = Utils::Format("record %lu doesn't check out (species %u, Alola %u)", i, rec.species,
-                                    rec.number[0]);
-                return false;
-            }
+            out.alolaRows = Read32(contents + ContentsAlolaRows);
+            if (out.alolaRows == 0 || out.alolaRows > count)
+                out.alolaRows = count;
         }
-        out.alolaRows = Read32(contents + ContentsAlolaRows);
-        if (out.alolaRows == 0 || out.alolaRows > count)
-            out.alolaRows = count;
+        else
+        {
+            LoadRecordCache();
+            if (s_recordCache.empty())
+                return false;
+            out.records = s_recordCache;
+            out.alolaRows = s_alolaRowsCache;
+            out.cached = true;
+        }
 
         const u32 save = SaveData();
         const u32 zukan = save ? save + SaveZukan : 0;
@@ -277,18 +462,20 @@ namespace OneScreen
             // The Alola list in the game's own order: after a search, only the results, sorted
             // as asked (by number, A-Z, weight, height). Before, the HD list kept every entry by
             // number while the game showed the results (7 Dec).
-            const u32 order = d == 0 ? Read32(contents + ContentsListOrder) : 0;
+            const u32 order = d == 0 && !out.cached ? Read32(contents + ContentsListOrder) : 0;
             if (order != 0 && Readable(order, out.alolaRows * 2))
             {
                 std::vector<DexRow> listed;
+                out.whole = true;
                 for (u32 i = 0; i < out.alolaRows; i++)
                 {
                     const u16 index = Read16(order + 2 * i);
-                    if (index >= count)
+                    if (index >= out.records.size())
                     {
                         listed.clear();
                         break;
                     }
+                    if (index != i) out.whole = false;
                     DexRow row;
                     row.number = out.records[index].number[0];
                     row.species = out.records[index].species;
@@ -301,7 +488,11 @@ namespace OneScreen
             {
                 row.state = DexStateOf(flags, row.species, forms, FormTableCount);
                 if (row.state != DexState::Unseen)
+                {
                     row.name = CachedName(row.species);
+                    if (row.state == DexState::Caught && GetSettings().uiStyle != UiStyle::Current)
+                        row.form = DexFormOf(flags, row.species, forms, FormTableCount);
+                }
             }
             // Counts over the whole dex, not only the rows listed.
             std::vector<DexRow> all = d == 0 ? DexRows(out.records, DexKind::Alola, 0) : rows;
@@ -314,6 +505,8 @@ namespace OneScreen
         out.contents = contents;
         out.listKey = ListKey(contents);
         out.valid = true;
+        if (!out.cached)
+            StoreRecordCache(out);
         return true;
     }
 
@@ -379,16 +572,24 @@ namespace OneScreen
             view.counts[d] = s_data.counts[d];
         }
         view.evaluation = s_data.evaluation;
+        view.look = DexLookFor(GetSettings().uiStyle, UI::Record::HostActive() && UI::Record::HostDrawsSlices());
+        if (Styled(view)) view.drawn = UI::Design::FontEpoch() * 31u + (UI::GetGameAssets() != nullptr ? 7u : 0u) + (u32)UI::StyleD::CurrentMotion();
 
         if (f.screen == DexScreen::Top)
         {
             const u8 state = Read8(f.frame + FrameTopState);
-            if (state != DexTopMenuState)
+            // Before 7 the app plays its opening (the Rotom face, ~2.4 s on the Thor, 13 Dec): the
+            // HD menu is shown through it instead of the blown-up low-res animation. It takes keys
+            // only from 7 on, as before. After 7 it is closing: hidden, as before.
+            const bool opening = state >= 1 && state < DexTopMenuState;
+            if (state != DexTopMenuState && !opening)
             {
                 why = Utils::Format("top level busy (state %u)", state);
                 return false;
             }
             view.topCursor = (int)Read32(f.frame + FrameTopCursor);
+            if (opening && (view.topCursor < 0 || view.topCursor >= DexTopRows))
+                view.topCursor = 0;
             if (view.topCursor < 0 || view.topCursor >= DexTopRows)
             {
                 why = Utils::Format("top cursor %d", view.topCursor);
@@ -418,8 +619,11 @@ namespace OneScreen
             why = Utils::Format("cursor %d of %u rows", cursor, (unsigned)rows.size());
             return false;
         }
-        const int visible = f.screen == DexScreen::List ? DexListRows : f.screen == DexScreen::Grid ? DexGridRows : 1;
+        const int visible = f.screen == DexScreen::List ? (Styled(view) ? DexStyledRows : DexListRows) : f.screen == DexScreen::Grid ? DexGridRows : 1;
         view.window = MakeDexWindow(rows, cursor, visible);
+        if (Styled(view))
+            for (DexRow &row : view.window.rows)
+                if (row.state == DexState::Caught) SpeciesTypes(row.species, row.form, row.types);
         key = Utils::Format("pokedex: %s %s %d/%u %s", DexScreenName(f.screen), DexId(view.dex), cursor,
                             (unsigned)rows.size(), DescribeDexRow(rows[cursor]).c_str());
         return true;
@@ -430,6 +634,7 @@ namespace OneScreen
         s_drawLock.Lock();
         if (visible)
         {
+            StartMotion(s_drawView, s_view, s_visible);
             s_drawView = s_view;
             s_dirty = true;
         }
@@ -466,6 +671,20 @@ namespace OneScreen
         }
     }
 
+    static DexTap DrawnHit(int x, int y)
+    {
+        DexTap t;
+        s_drawLock.Lock();
+        TapSheet all = s_sheet;
+        all.Add(s_gridSheet);
+        s_drawLock.Unlock();
+        UI::Theme::Button b;
+        const int row = UI::Theme::HitRow(all.rows, x, y);
+        if (UI::Theme::HitPrompt(all.hints, x, y, b)) { t.kind = DexTap::Key; t.index = (int)DrawnTaps::KeyOf(b); }
+        else if (row >= 0) { t.kind = DexTap::Row; t.index = row; }
+        return t;
+    }
+
     void PokedexUpdate(u32 sceneManager, const std::string &scene, std::vector<std::string> &log)
     {
         // Transitions (empty scene) don't count as leaving.
@@ -499,7 +718,7 @@ namespace OneScreen
         // Records and flags: once per visit, and again whenever the screen
         // changes (a catch or a new sighting is registered between visits).
         static DexScreen s_lastScreen = DexScreen::None;
-        if (f.contents != 0 && (!s_data.valid || s_data.contents != f.contents || f.screen != s_lastScreen
+        if (f.contents != 0 && (!s_data.valid || s_data.cached || s_data.contents != f.contents || f.screen != s_lastScreen
                                 || s_data.listKey != ListKey(f.contents)))
         {
             DexData data;
@@ -558,42 +777,81 @@ namespace OneScreen
         // Taps (phones, Mac; testers found the lists dead): a tap on a row walks the game's cursor
         // there, a tap on the chosen row opens it (A); B Back / A Open press their buttons.
         {
-            static bool s_was = false;
-            static int s_target = -1;
-            static u32 s_nextPress = 0;
-            const bool take = show && UI::Record::HostTapsOnPicture() && GetPanelMode() == PanelMode::Off
-                              && (view.screen == DexScreen::Top || view.screen == DexScreen::List);
+            static ListDrag s_drag;
+            static int s_target = -1, s_dragTop = -1;       // s_dragTop: a drag's walk, and the first row it is after
+            static u32 s_nextPress = 0, s_presses = 0, s_walked = 0;
+            static TapGuard s_guard;
+            const bool styled = Styled(view);
+            const bool take = show && UI::Record::HostTapsOnPicture() && GetPanelMode() == PanelMode::Off;
             s_takesTaps = take;
             CursorHideTouch(512, take);
             u32 tx = 0, ty = 0;
             const bool touching = CaptureRealTouch(tx, ty);
-            const bool began = touching && !s_was;
-            s_was = touching;
-            if (!take)
-                s_target = -1;
+            float fx = 0.f, fy = 0.f;
+            TouchToLayer(tx, ty, fx, fy);
+            if (!s_visible)
+                s_drag.Reset();
             const int cur = view.screen == DexScreen::Top ? view.topCursor : view.window.cursor;
-            if (take && began)
+            const u32 which = (u32)view.screen | (u32)view.dex << 4 | (u32)view.window.count << 8;
+            const ListDrag::Touch finger = s_drag.Step(take && !InputModalBlocks(), touching, fx, fy, which, (u32)cur);
+            const bool other = which != s_walked;       // a walk ends with its list
+            s_walked = which;
+            if (!take || other)
+                s_target = s_dragTop = -1;
+            if (!take) s_guard.Forget();
+            // The second half of a double tap is not for the page that has just come up.
+            const bool settled = take && s_guard.Settled((u32)view.screen << 8 | (view.screen == DexScreen::Top ? 0u : (u32)view.dex), (u32)osGetTime());
+            const auto hit = [&](float x, float y) {
+                return styled ? DexStyledHitTest(view, (int)x, (int)y)
+                       : view.screen == DexScreen::Grid || view.screen == DexScreen::Entry ? DrawnHit((int)x, (int)y) : PokedexHitTest(view, (int)x, (int)y);
+            };
+            const bool list = view.screen == DexScreen::List || view.screen == DexScreen::Grid;
+            if (finger.began)
             {
-                float fx, fy;
-                TouchToLayer(tx, ty, fx, fy);
-                const DexTap t = PokedexHitTest(view, (int)fx, (int)fy);
-                if (t.kind == DexTap::PromptA) ButtonsPress(Key::A, 3);
+                const DexTap::Kind on = list ? hit(fx, fy).kind : DexTap::Key;
+                if (on == DexTap::None || on == DexTap::Row) s_drag.Rows(DexRowPitch(styled));
+                // The list still moves after the last drag: this touch stops it.
+                if (s_dragTop >= 0 && s_target >= 0) { s_target = -1; s_drag.NoTap(); }
+                s_dragTop = -1;
+            }
+            if (finger.rows != 0 && list)
+            {
+                // The game has the cursor and our list stands around it: the walk below takes it to where the
+                // rows are as far as the finger went.
+                const int rows = view.screen == DexScreen::Grid ? DexGridRows : styled ? DexStyledRows : DexListRows;
+                const int from = s_dragTop >= 0 ? s_dragTop : view.window.first;
+                const int to = std::max(0, std::min(from + finger.rows, view.window.count - rows));
+                if (to == from) s_drag.AtEnd();
+                else
+                {
+                    s_dragTop = to;
+                    s_target = DragCursor(cur, to, view.window.count, rows, (rows - 1) / 2);
+                    s_presses = 0;
+                }
+            }
+            if (settled && finger.tap)
+            {
+                const DexTap t = hit(finger.x, finger.y);
+                if (t.kind != DexTap::None) s_target = -1, s_presses = 0;
+                if (t.kind == DexTap::Key) ButtonsPress((u32)t.index, 3);
+                else if (t.kind == DexTap::PromptA) ButtonsPress(Key::A, 3);
                 else if (t.kind == DexTap::PromptB) ButtonsPress(Key::B, 3);
                 else if (t.kind == DexTap::Row)
                 {
-                    if (t.index == cur) ButtonsPress(Key::A, 3);
-                    else s_target = t.index;
+                    if (t.index != cur) s_target = t.index;
+                    else if (finger.sure) ButtonsPress(Key::A, 3);
                 }
                 if (t.kind != DexTap::None)
                     log.push_back(Utils::Format("pokedex: tap kind %d row %d (cursor %d)", (int)t.kind, t.index, cur));
             }
             if (take && s_target >= 0 && s_frames >= s_nextPress)
             {
-                if (cur == s_target)
+                // Gives up if the game's cursor doesn't get there.
+                if (cur == s_target || ++s_presses > 24)
                     s_target = -1;
                 else
                 {
-                    ButtonsPress(cur < s_target ? Key::DPadDown : Key::DPadUp, 3);
+                    ButtonsPress(view.screen == DexScreen::Grid ? DexGridStep(cur, s_target) : cur < s_target ? (u32)Key::DPadDown : (u32)Key::DPadUp, 3);
                     s_nextPress = s_frames + 8;
                 }
             }
@@ -602,7 +860,7 @@ namespace OneScreen
 
         if (show)
         {
-            if (!s_visible || key != s_viewKey)
+            if (!s_visible || key != s_viewKey || view.look != s_view.look || view.drawn != s_view.drawn)
             {
                 if (!s_visible)
                 {
@@ -686,7 +944,7 @@ namespace OneScreen
         return s_enabled;
     }
 
-    bool PokedexTakesTaps(void) { return s_takesTaps; }
+    bool PokedexTakesTaps(void) { return s_takesTaps || DexSearchTakesTaps(); }
     bool PokedexEntryShown(void) { return s_visible && s_view.screen == DexScreen::Entry; }
     bool PokedexInfoHidden(void) { return s_infoHidden; }
 

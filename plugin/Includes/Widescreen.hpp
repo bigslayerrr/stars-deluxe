@@ -65,7 +65,7 @@ namespace OneScreen
     // Capture unique culled panes until the next plugin frame callback (max 32).
     void RequestWidescreenCullNames(void);
     // Stars Deluxe: hide the game's own 2D panes whose names start with these (max 8).
-    // Two independent lists: group 0 the battle HUD, group 1 the field dialogue.
+    // Three independent lists: group 0 the battle HUD, group 1 the field dialogue, group 2 the clothing shops.
     void SetHiddenPanes(const char *const *names, unsigned count, unsigned group = 0);
     // The field dialogue window's lines and speaker, if it is showing now.
     bool FieldDialogueLines(std::string &line1, std::string &line2, std::string &name);
@@ -111,7 +111,8 @@ namespace OneScreen
     bool DexHabitatShown(void);    // the Pokedex habitat page (its map on the bottom screen)
     bool PhotoStudioCamera(void);  // the Photo Club's camera page (scene main:00647758)
     // The Bag's party pick: the game's "Able!" / "Unable!" for party slot `slot` (0-5).
-    bool BagAbleLabel(int slot, std::string &out);
+    // `accents`: with its accented letters ("Möglich").
+    bool BagAbleLabel(int slot, std::string &out, bool accents = false);
     bool ShopMoney(std::string &money);
     // A button list (Button_00..03, e.g. the nickname question after a catch) and its cursor.
     bool ButtonChoices(std::vector<std::string> &labels, int &cursor);
@@ -146,7 +147,8 @@ namespace OneScreen
         bool dimY = false, dimX = false;          // greyed out (nothing to change yet)
         std::vector<std::string> help;            // the mirror's key help (bottom screen), line by line
         std::string empty;                        // an empty category's sign ("No socks available.")
-        bool above = false, below = false;
+        bool above = false, below = false;        // by the game's slider: roughly, see Screens/ClothesEnds.hpp
+        bool first = false, last = false;         // rows[0] is the list's first row, rows.back() its last: the place next to it is one past the end
     };
     void SetKisekaeCapture(bool on);
     bool KisekaeScreenText(KisekaeText &out);
@@ -225,6 +227,27 @@ namespace OneScreen
     // A two-line question (Null_Pos > Null_Text1 > TextBox_1a / 1b) with its command list
     // (All < Command_0N > TextBox_00, e.g. Yes / No) and the cursor on it (-1 unknown).
     bool CommandQuestion(std::string &line1, std::string &line2, std::vector<std::string> &labels, int &cursor);
+    // Stars Deluxe (17 Dec): text panes picked by name while a screen asks for
+    // them, so a screen can read a game layout without its own capture code here. Two
+    // groups of up to 12 keys each; a key is the pane's name, its
+    // parent's and optionally its grandparent's (the pane dumps' "in Main < ButtonS_00": parent
+    // Main, grandparent ButtonS_00). Empty or nullptr: any; a named one must be shown too. A
+    // name starting with '@' matches any pane (a cursor, a picture) and gives only its height.
+    // Placeholder text (full-width digits, "ああ", "ここに") is skipped. Count 0 turns the group
+    // off; with both off the layout pass costs nothing extra. The names are copied.
+    struct PaneKey { const char *name; const char *parent; const char *grand; };
+    static constexpr unsigned PaneWatchGroups = 2, PaneWatchKeys = 12;
+    void SetPaneWatch(unsigned group, const PaneKey *keys, unsigned count);
+    // The text of key `key` of `group` if a visible pane (its own alpha > 0) matched it in the
+    // last 3 frames; `y` its height on screen (up is +y). False otherwise.
+    bool PaneWatchText(unsigned group, unsigned key, std::string &text, float *y = nullptr);
+    // The Trainer Passport's page: `watch` while it is up; `move`: the game's photo of the player goes to (x, y) (the
+    // layout's units from the picture's centre, y up) and what the game draws over it there goes away.
+    void SetPassportPhoto(bool watch, bool move = false, float x = 0.f, float y = 0.f);
+    bool PassportPhotoThere(void);          // drawn in the last frames, and no waiting sign
+    // The photo screen (scene TrainerPhoto): the texts it shows now, in no order.
+    void SetPhotoScreenCapture(bool on);
+    void PhotoScreenTexts(std::vector<std::string> &out);
     // Debug: log every text pane that says "later" or "day" (the story captions), once each.
     void SetTextWatch(bool on, const char *word = nullptr);   // word: any text containing it
     std::string TextWatchReport(void);

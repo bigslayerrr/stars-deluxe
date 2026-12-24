@@ -12,4 +12,6 @@ namespace OneScreen
     // Resolves the module once per battle; retries discovery until known.
     std::string FastTextFrame(uint32_t sceneManager);
     std::string FastTextStatus();
+    // Cutscene skip: instant text while on (the setting is restored when off).
+    void FastTextSkipInstant(bool on);
 }

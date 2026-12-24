@@ -35,6 +35,7 @@ namespace OneScreen
         u32 personality = 0;        // PID, plain core +0x18
         u16 species = 0;            // national dex number
         u16 heldItem = 0;
+        u32 exp = 0;                // EXP points (0x10): a stored Pokémon's level comes from it
         u8  ability = 0;            // ability ID (0x14)
         u8  nature = 0;             // nature (0x1C)
         u8  gender = 0;             // 0 male, 1 female, 2 genderless (0x1D bits 1-2)
@@ -44,11 +45,19 @@ namespace OneScreen
         bool hyperTrained[6] = {};
         bool shiny = false, hiddenAbility = false;
         u16 nickname[13] = {};      // UTF-16, 0-terminated (12 chars max)
+        u16 otName[13] = {};        // original trainer, UTF-16 (0xB0), 0-terminated (cards that show the OT)
         u16 moves[4] = {};
         u8  pp[4] = {};
         u8  ppUps[4] = {};          // PP Ups used on each move (0x66), 0-3
         bool isEgg = false;
         u8  friendship = 0;         // OT friendship (0xCA); an egg's hatch counter (egg cycles left)
+        // The Summary's Info page.
+        u32 trainerId = 0;          // TID | SID << 16 (0x0C)
+        u16 markings = 0;           // 0x16: two bits each, circle triangle square heart star diamond (1 blue, 2 red)
+        u16 metPlace = 0;           // 0xDA: a line of the place names (message file 72) under 30000
+        u16 eggPlace = 0;           // 0xD8: where its Egg came from, 0 if it wasn't one
+        u8  metLevel = 0;           // 0xDD bits 0-6
+        u8  version = 0;            // 0xDF: the game it is from (30-33: Sun, Moon, Ultra Sun, Ultra Moon)
         u8  ball = 0;               // PokÃ© Ball it was caught in (0xDC; 1-16 = item ID)
         bool calcValid = false;     // the party stats decoded to something plausible
         u32 status = 0;             // status condition word, raw
@@ -66,6 +75,15 @@ namespace OneScreen
     // a plain sum, so it cannot tell block orders apart; the game never keeps
     // the blocks unshuffled in RAM.)
     Pk7 DecodePk7(const u8 *core, const u8 *calc);
+
+    // The nature's raised and lowered stat in display order (1-5: Atk, Def, SpA, SpD, Spe); false for
+    // the five that change nothing.
+    bool NatureStats(u8 nature, int &up, int &down);
+    // The characteristic: stat (display order) * 5 + its IV modulo 5. The highest IV decides; the
+    // encryption constant says where the game starts looking when two are the same.
+    int CharacteristicOf(const Pk7 &mon);
+    // The ID No. as the game writes it: six digits from Sun and Moon on, five before.
+    u32 TrainerIdShown(const Pk7 &mon, int &digits);
 
     // Match field-party metadata to a battle identity. PID 0 is valid when
     // havePid is true. Without a PID only a unique species match is safe.

@@ -18,6 +18,21 @@ namespace OneScreen
 
     // The large window (Full) centred instead of at the right edge (host panel value 3).
     void PanelSetCenterLarge(bool on);
+    // The flying map in Alola Edge and Honeycomb: a little smaller, at the top right, for our frame round it (host panel
+    // value 4). An app that doesn't know the place keeps showing it centred.
+    void PanelSetFlyingMap(bool on);
+    // Poké Pelago: the large window at the right a little smaller, so it ends above Mohn's speech bubble (host panel
+    // value 5). An app that doesn't know the place keeps showing it as before (2).
+    void PanelSetPelago(bool on);
+
+    // With a host, from an OSD callback on the top screen that runs before the panel's: what its panel shows this frame
+    // (0 nothing, 1 corner, 2 large at the right, 3 large and centred, 4 the flying map, 5 Poké Pelago), and
+    // telling the host now instead of later in the frame. For a drawing that has to come and go with it. `centred`: a
+    // large page is the centred one.
+    u8   PanelHostDecide(bool centred);
+    void PanelHostSend(void);
+    // Before it, on the top screen: the flying map's frame goes in the same frame as the game's picture turns black.
+    void PanelNoteTop(const CTRPluginFramework::Screen &screen);
 
     // Registers the OSD callback that copies the bottom screen onto the top.
     // `displayTransfer` and `textureCopy` are the game's gx library calls
@@ -57,7 +72,7 @@ namespace OneScreen
     std::string PanelStatus(void);
     // The plugin menu is opening: the game's bottom screen leaves the picture until the game
     // runs again (CTRPF draws its own pane on the bottom screen, which covered the menu while a
-    // full-size bottom screen such as Pokemon Refresh was up; tester, test.6).
+    // full-size bottom screen such as Pokemon Refresh was up; tester).
     void PanelPluginMenuOpening(void);
 
     // Frame timing for the `perf` command (off by default). Enabling starts a

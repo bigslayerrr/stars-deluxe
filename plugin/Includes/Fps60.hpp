@@ -6,7 +6,7 @@ namespace OneScreen
     // Stars Deluxe, experimental: 60 frames per second while free-roaming in the overworld
     // ([display] fps60 = field). The engine's own 60 mode only shortens the frame; this
     // also halves the model animation step and the player's movement speed so the game
-    // keeps its normal pace. Research and limits: docs/research/60fps-notes.md.
+    // keeps its normal pace.
     // Call every plugin frame; returns a log line when the state changes ("" otherwise).
     std::string Fps60Update(bool enabled, const std::string &scene, int fieldState);
     std::string Fps60Status(void);
@@ -16,5 +16,6 @@ namespace OneScreen
     std::string Fps60StepMode(const std::string &mode);
     // fps60_player = steady: whole animation steps for everyone, the player included.
     void Fps60SetPlayerSteady(bool steady);
+    bool Fps60EnsurePatch(void);
     bool Fps60Active(void);   // the field runs at 60 now
 }

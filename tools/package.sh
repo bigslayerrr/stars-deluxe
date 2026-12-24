@@ -22,7 +22,7 @@ if [ -n "$SIGNER" ] && "$SIGNER" verify --print-certs "$APK" 2>/dev/null | grep 
   [ "$ALLOW_DEBUG_SIGNED" = 1 ] || die "the APK is debug-signed: build with ANDROID_KEYSTORE_FILE/PASS and ANDROID_KEY_ALIAS (or ALLOW_DEBUG_SIGNED=1 for a test package)"
   echo "package: WARNING: debug-signed APK (test package only)" >&2
 fi
-[ -z "$(git status --porcelain -- plugin emulator docs tools ':!docs/GROWTH-PLAN.md' ':!tools/trailer/edit_v3.py')" ] || die "uncommitted changes in plugin/emulator/docs/tools: commit first"
+[ -z "$(git status --porcelain -- plugin emulator docs tools ':!docs')$(git status --porcelain -uno -- docs)" ] || die "uncommitted changes in plugin/emulator/docs/tools: commit first"
 
 echo "building the plugin"
 tools/build-plugin.sh > .local/package-build.log 2>&1 || die "plugin build failed (.local/package-build.log)"
@@ -58,14 +58,16 @@ stars-deluxe.patch applied (and dynarmic.patch in externals/dynarmic); build ste
 plugin-source.tar.gz (commit $(git rev-parse --short HEAD)).
 EOF
 # Only what is meant for everyone: the plugin, the emulator patches, and the docs and tools named here. A new file in
-# docs/ or tools/ stays out until it is added.
-SOURCE_DOCS="ARCHITECTURE BETA-CHECKLIST BUG-HUNT FAQ PLAYING PROTOTYPE ROADMAP TRANSLATING"
+# docs/, tools/ or emulator/ stays out until it is added.
+SOURCE_DOCS="ARCHITECTURE FAQ PLAYING PROTOTYPE TRANSLATING"
+SOURCE_APP="known-files.txt README.md dynarmic.patch stars-deluxe.patch stars-deluxe-windows.patch stars-deluxe-21x9.patch ui"
 SOURCE_TOOLS="fixtures maps bar.swift boot.sh boxtest.py build-plugin.sh check-apk-resources.py clip.sh ctl.py frames.swift
-  frames2mp4.swift hunt_after.py hunt_battle.py hunt_ini.py hunt_lang.py hunt_multilevel.py hunt_supervisor.sh lang-extract.py
+  frames2mp4.swift known-plugins.sh hunt_after.py hunt_battle.py hunt_ini.py hunt_lang.py hunt_multilevel.py hunt_supervisor.sh lang-extract.py
   logscan.py mac_suite.py make-release-key.sh mash.sh motion.swift nudge.swift package-mac.sh package-windows.ps1 package.sh
   playtest.py png2h.py psd.py release.sh sclip.sh sheet.swift sos.py sos_hunt.py test-plugin.sh thor.sh thor_suite.py
   track.swift ui.py"
-set -- plugin emulator README.md
+set -- plugin README.md
+for e in ${=SOURCE_APP}; do [ -z "$(git ls-files "emulator/$e")" ] || set -- "$@" "emulator/$e"; done
 for d in ${=SOURCE_DOCS}; do [ -z "$(git ls-files "docs/$d.md")" ] || set -- "$@" "docs/$d.md"; done
 for d in docs/design docs/i18n; do [ -z "$(git ls-files "$d")" ] || set -- "$@" "$d"; done
 for t in ${=SOURCE_TOOLS}; do [ -z "$(git ls-files "tools/$t")" ] || set -- "$@" "tools/$t"; done

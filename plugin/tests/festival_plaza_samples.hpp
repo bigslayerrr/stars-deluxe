@@ -1,6 +1,6 @@
 #pragma once
 #include "Screens/NativeScreen.hpp"
-// Actual RGB from analysis/private/research/remaining-screens/.
+// Actual RGB of the game's own screens.
 namespace FestivalCaptures {
 using OneScreen::Sample;
 // rs-fp-battle-bottom.png

@@ -1,4 +1,5 @@
 #include "BoxData.hpp"
+#include "Lang.hpp"
 
 #include <cstdio>
 
@@ -19,7 +20,7 @@ namespace OneScreen
 
     // Lands on `target` with one move the game makes the same way from anywhere: a step along
     // a box row or along a party row (30-31, 32-33, 34-35), or down from the last box slot
-    // onto the Box List button.
+    // onto the Box List button, or up from the first row's middle onto the box name.
     static BoxNavMove StepOnto(u32 target)
     {
         BoxNavMove m;
@@ -29,6 +30,11 @@ namespace OneScreen
         {
             m.from = BoxSlots - 1;
             m.dir = BoxNavDown;
+        }
+        else if (target == BoxCursorName)
+        {
+            m.from = 2;
+            m.dir = BoxNavUp;
         }
         else if (target >= BoxCursorParty)
         {
@@ -82,6 +88,61 @@ namespace OneScreen
             break;
         }
         return BoxNavMove();
+    }
+
+    BoxNavMove BoxNavForStyled(u32 cursor, u32 dir, u32 column, u32 back)
+    {
+        const u32 last = BoxColumns - 1;
+        BoxNavMove none, turn;
+        none.none = true;
+        switch (BoxCursorKindOf(cursor))
+        {
+        case BoxCursorKind::Slot:
+        {
+            const u32 row = cursor / BoxColumns, col = cursor % BoxColumns;
+            if ((dir == BoxNavLeft && col == 0) || (dir == BoxNavRight && col == last))
+                return StepOnto(BoxCursorParty + row);
+            if (dir == BoxNavUp && row == 0)
+                return StepOnto(BoxCursorName);
+            if (dir == BoxNavDown && row == BoxRows - 1)
+                return StepOnto(BoxCursorBoxList);
+            return BoxNavMove();
+        }
+        case BoxCursorKind::Party:
+        {
+            const u32 i = cursor - BoxCursorParty, row = i < BoxRows ? i : BoxRows - 1;
+            if (dir == BoxNavLeft)
+                return StepOnto(row * BoxColumns + last);
+            if (dir == BoxNavRight)
+                return StepOnto(row * BoxColumns);
+            if (dir == BoxNavUp)
+                return StepOnto(i == 0 ? BoxCursorName : cursor - 1);
+            return StepOnto(i == BoxPartySlots - 1 ? BoxCursorBoxList : cursor + 1);
+        }
+        case BoxCursorKind::Name:
+            if (dir == BoxNavLeft || dir == BoxNavRight)
+            {
+                turn.turn = dir == BoxNavRight ? 1 : -1;
+                return turn;
+            }
+            return dir == BoxNavDown ? StepOnto(column < BoxColumns ? column : 0) : none;
+        case BoxCursorKind::BoxList:
+            if (dir == BoxNavUp)
+                return StepOnto(back < BoxCursorParty + BoxPartySlots ? back : BoxCursorParty + BoxPartySlots - 1);
+            return none;
+        default:
+            return BoxNavMove();
+        }
+    }
+
+    u32 BoxMarkStep(int from, int to)
+    {
+        if (from == to || from < 0 || from > 7 || to < 0 || to > 7)
+            return 0;
+        const auto row = [](int i) { return i < 6 ? i / 2 : i - 3; };
+        if (row(from) != row(to))
+            return row(to) > row(from) ? BoxNavDown : BoxNavUp;
+        return to > from ? BoxNavRight : BoxNavLeft;
     }
 
     BoxNavMove BoxNavTo(u32 target)
@@ -150,11 +211,30 @@ namespace OneScreen
     {
         if (mon.form == Pk7Form::Invalid || mon.species == 0)
             return "";
-        if (mon.isEgg)
-            return "Egg";
+        if (mon.isEgg)      // the player's language's word, as the party, the Bag and the styled PC have it
+            return TR("mon.egg", "Egg", "Name shown for an Egg. Max 10");
         char utf8[3 * 13 + 1];
         Utf16ToUtf8(mon.nickname, 13, utf8, sizeof(utf8));
         return utf8;
+    }
+
+    u8 BoxWallpaperOf(u8 stored)
+    {
+        return stored < BoxWallpapers ? stored : BoxNoWallpaper;
+    }
+
+    bool BoxNameIsExtra(const std::string &name)
+    {
+        // The names, as FNV-1a hashes of their UTF-8 (lower case, no spaces around): one word in several languages.
+        static const u32 names[] = { 0x97E29B7Du, 0x6E6F9109u, 0x646F814Bu, 0x5988749Au, 0x57A2095Au, 0xC8B54632u, 0x40E4956Bu, 0x85F3FAADu, 0xBA743ED5u };
+        std::string low;
+        for (char c : name) low += c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+        while (!low.empty() && low.back() == ' ') low.pop_back();
+        low.erase(0, low.find_first_not_of(' ') == std::string::npos ? low.size() : low.find_first_not_of(' '));
+        u32 h = 0x811C9DC5u;
+        for (char c : low) h = (h ^ (u8)c) * 0x01000193u;
+        for (u32 n : names) if (h == n) return true;
+        return false;
     }
 
     u32 BoxUnlockedCount(u8 stored)

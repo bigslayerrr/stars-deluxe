@@ -6,6 +6,72 @@ All notable changes to Stars Deluxe, one section per release
 
 ## [Unreleased]
 
+## [0.2.0]
+
+Two new looks for menus and battles, a cutscene skip, Following Pokémon and much more by touch, for Android, Mac and Windows.
+Install over the old version: your saves and settings stay.
+
+### Added
+
+- Two new looks, Alola Edge and Hau'oli Honeycomb, for battles, the X menu, Party, Summary, Bag, PC boxes, Pokédex, title menu,
+  name keyboard, map, Ride Pager, Poké Mart, clothing shops, Trainer Passport, Rotom, Battle Tree, Battle Royal, Battle Video,
+  Festival Plaza, Poké Pelago, text boxes and notices. X menu > Options > Display > Battle/UI Style. The look until now is
+  called Classic.
+- A new Options menu (X menu > Options) and a new Stars menu (Select), in every look, with tabs and a help text for each
+  setting.
+- First-time setup: language, look, font, the size of the battle menus and, on wide screens, the picture's shape. It comes
+  once: on the title if you have a save, or at the start of a new game. START skips it.
+- Cutscene Skip: hold Y in a cutscene. It stops at every choice; B stops it. Hold, Press or Off in Options > Gameplay.
+- Following Pokémon (experimental, off by default): the first Pokémon in your party walks behind you. X menu > Options >
+  Experimental > Following Pokémon. Where the game has no memory left for it, it stays in its Ball.
+- Extra Wild Pokémon (off by default): Pokémon that Ultra Sun never put in the wild turn up now and then, and every area has
+  its own. X menu > Options > Gameplay > Extra Wild Pokémon.
+- Stars Deluxe Online: Festival Plaza's Link Trade and Link Battle over the internet, with new screens. Join in the app
+  (Android: Stars Deluxe Online; Mac and Windows: Multiplayer > Join Stars Deluxe Online), with a friend by typing the same
+  word, or with anyone. Both players need the same version.
+- Font: Nunito or the game's own, for the redesigned screens.
+- Menu Motion: Full, Reduced or Off, for how screens open from the X menu.
+- Trainer Passport: your own photo is on it in the new looks; A or a tap takes a new one.
+- Touch: lists scroll with your finger (Bag, Options, Stars menu, Pokédex lists, Poké Mart, the Party's items).
+- Touch: a way out by tap in clothing shops, Poké Mart, the PC, the Pokédex, the Stars menu and the map, and for the cutscene
+  skip.
+- Save copies: the app keeps copies of your save in the folder `save-copies` (the last five, and one for each of the last
+  seven days you played). The README.txt there says how to go back to one.
+- Shiny Odds: 1 in 100.
+- Mac and Windows: Screen Shape in Options and in the Stars menu, for wide monitors.
+- Android: installing the v1.2 update shows its progress and its result. An encrypted file is named as such.
+- Android: new players have ZL, ZR and the C-stick on the screen from the start.
+- Android: when a controller disconnects, the on-screen buttons come back.
+- Android: the setup pages in German, Spanish, Italian and Brazilian Portuguese.
+- Starting another game than Ultra Sun brings up a question that says what to expect.
+- The new texts in Spanish, German, Italian, Brazilian Portuguese and French.
+
+### Changed
+
+- Alola Edge is the default look. The first-time setup asks once, also after an update; choose Classic there to keep the old
+  menus.
+- Android with Vulkan: the game starts much faster. On an AYN Thor with many hours of play, "Press Start" was there in about 12
+  seconds instead of 25.
+- Mac and Windows: the menus redraw only what has changed.
+- Quick Reset Now (Stars menu) needs a second press.
+
+### Fixed
+
+- Battle by touch: a tap near the end of a wide button could pick the one beside it, a tap on the lower edge of a move could
+  count as Back, and a quick second tap on another target moved the highlight there, although the first one was used.
+- Battle: after the game refused a move chosen with Mega Evolution or Ultra Burst, R turned it off on the screen only, and it
+  happened anyway.
+- Battle with the game in another language: "Can't run" and similar notes, "Caught!" and the level-up names were in English,
+  and "What will ... do?" stayed up as a message.
+- SOS battles: the caught mark on the first Pokémon could be that of the Pokémon it had called.
+- When a page asks for the bottom screen, the first L + R opens it.
+- Bag: the list was empty for a moment after a change of pocket.
+- Scaled or filtered pictures: Festival Plaza, Poké Pelago, the Ride Pager and the Mega and Z buttons weren't always recognised.
+- Japanese, Chinese and Korean: long texts ran out of their boxes.
+- Android: after a call or a notification the character could keep walking.
+- Android: another game started after Ultra Sun didn't react to taps.
+- Installing a damaged .cia could close the app. It now says that the file isn't valid.
+
 ## [0.1.0-beta.40]
 
 A fixes-only release for Android, Mac and Windows. Install over the old version: your saves and settings stay.

@@ -34,12 +34,15 @@ namespace OneScreen
         // closes. Empty slots are at the end.
         bool partyValid = false;
         u32 party[BoxPartySlots] = {};  // pml::pokepara::PokemonParam
+        static constexpr u32 OfferSlots = 4;
+        u32 offer[OfferSlots] = {};     // a link trade: the offered Pokémon (PokemonParam), 0 if none
     };
 
     BoxStorage ReadBoxStorage(void);
     BoxView ReadBoxView(u32 sceneManager);
 
     std::string BoxName(const BoxStorage &storage, u32 tray);
+    u8 BoxWallpaper(const BoxStorage &storage, u32 tray);      // BoxNoWallpaper: not readable
     Pk7 ReadBoxMon(const BoxStorage &storage, u32 tray, u32 slot);
     // True only when every slot of every box was read and holds a Pokémon
     // (false if the save is not loaded). Decodes up to 960 Pokémon, stopping

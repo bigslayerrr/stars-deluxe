@@ -35,6 +35,48 @@ static void Rules()
         for (const char *scene : { "Battle", "Box", "", "Zukan" })
         { m.scene = scene; CHECK(!SaveFromMenuRefusal(m, true, false).empty()); }
     }
+    // The notice: a plain line for each refusal as QuickSaveRequest words it ("refused (" + why + ")"), the reason
+    // only in the log. Places (the intro's scenes, a battle, the boxes, Festival Plaza) are "not now".
+    {
+        const auto shown = [](const std::string &why) { return SaveNoticeFor("refused (" + why + ")"); };
+        PcWorld p; p.scene = "FieldRo"; p.fieldState = 0;
+        for (const char *scene : { "HeroSelect", "TitleMenu", "", "Battle", "Box", "JoinFesta" })
+        {
+            p.scene = scene;
+            CHECK(shown(SaveRefusal(p, false)) == SaveNotice::NotNow);
+            CHECK(shown(SaveFromMenuRefusal(p, true, false)) == SaveNotice::NotNow);
+        }
+        p.scene = "FieldRo";
+        p.festivalPlaza = true; CHECK(shown(SaveRefusal(p, false)) == SaveNotice::NotNow);
+        CHECK(shown(SaveFromMenuRefusal(p, true, false)) == SaveNotice::NotNow); p.festivalPlaza = false;
+        // Anything else is the game being busy for a moment.
+        CHECK(shown(SaveRefusal(p, true)) == SaveNotice::Busy);
+        p.pending = true; CHECK(shown(SaveRefusal(p, false)) == SaveNotice::Busy); p.pending = false;
+        p.actionRunning = true; CHECK(shown(SaveRefusal(p, false)) == SaveNotice::Busy); p.actionRunning = false;
+        for (int state : { -1, PcFieldMenu, PcFieldTalk, PcFieldEncounter, 3, 0x1E })
+        { p.fieldState = state; CHECK(shown(SaveRefusal(p, false)) == SaveNotice::Busy); }
+        p.fieldState = 0;
+        p.eventRunning = true; CHECK(shown(SaveRefusal(p, false)) == SaveNotice::Busy); p.eventRunning = false;
+        CHECK(shown(SaveFromMenuRefusal(p, false, false)) == SaveNotice::Busy);
+        CHECK(shown("the field changed before starting") == SaveNotice::Busy);
+        CHECK(shown("the game did not offer save confirmation") == SaveNotice::Busy);
+        // A save that started and didn't end: wait before another.
+        for (const char *problem : { "the scene changed", "the game reported a save error", "save observer signature mismatch",
+                                     "save completion was not confirmed; do not retry until the game is idle" })
+            CHECK(SaveNoticeFor(std::string("failed (") + problem + ")") == SaveNotice::Failed);
+        // A quick save that ran and wasn't confirmed, as QuickSaveUpdate ends it (SaveEndNotice; its progress as
+        // QuickSaveWorldFlags observes the game's save report). Nothing written: busy.
+        SaveProgress none;
+        CHECK(SaveEndNotice(none, false) == SaveNotice::Busy);              // the prompt never came
+        SaveProgress no;
+        no.Observe(3, 255); no.Observe(3, 1); no.Observe(-1, -1);          // B on the game's prompt
+        CHECK(no.asked && !no.writing && SaveEndNotice(no, false) == SaveNotice::Busy);
+        // A problem, or the game began writing: failed.
+        CHECK(SaveEndNotice(none, true) == SaveNotice::Failed && SaveEndNotice(no, true) == SaveNotice::Failed);
+        SaveProgress began;
+        began.Observe(3, 255); began.Observe(3, 0); began.Observe(5, 0); began.Observe(-1, -1);
+        CHECK(began.writing && !began.done && SaveEndNotice(began, false) == SaveNotice::Failed);
+    }
     SaveProgress progress;
     progress.Observe(6, 0); CHECK(!progress.done);
     progress.Observe(5, 0); progress.Observe(7, 0); CHECK(!progress.done);
@@ -49,6 +91,9 @@ static void Rules()
         CHECK(SaveAsk(state, 255) == (state == 3));
         CHECK(!SaveAsk(state, 0)); CHECK(!SaveAsk(state, -1));
         CHECK(SaveDone(state) == (state == 6 || state == 7));
+        // No reset from the Yes until it is done or has failed; the open question, a No and no save at all don't hold it up.
+        CHECK(SaveUnderWay(state, 0) == (state >= 3 && state <= 5));
+        CHECK(SaveUnderWay(state, 255) == (state == 4 || state == 5) && SaveUnderWay(state, 1) == (state == 4 || state == 5));
         CHECK(SaveError(state) == (state == 8 || state == 9));
     }
 }

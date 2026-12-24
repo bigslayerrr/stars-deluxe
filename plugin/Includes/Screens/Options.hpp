@@ -15,6 +15,7 @@
 
 #include "Screens/NativeScreen.hpp"
 #include "Settings.hpp"
+#include "SettingsMenu.hpp"
 
 namespace OneScreen
 {
@@ -72,13 +73,19 @@ namespace OneScreen
     extern void (*g_optionsSetShinyLook)(int look, bool on);
     // Options > Screen Shape (Android): false the 16:9 picture, true fill a wider screen.
     extern void (*g_optionsSetScreenShape)(bool fill);
+    extern void (*g_optionsSetMenuMotion)(int mode);   // 0 full, 1 reduced, 2 off
+    extern void (*g_optionsSetFollower)(bool on);
+    extern void (*g_optionsSetGameFont)(bool original);
+    // Options > Cutscene Skip: 0 hold Y, 1 press Y, 2 off.
+    extern void (*g_optionsSetCutsceneSkip)(int mode);
 
     class OptionsScreen : public NativeScreen
     {
     public:
         const char *Name(void) const override { return "options"; }
         const char *Scene(void) const override { return "Config"; }
-        UI::Rect Area(void) const override { return OptionsArea; }
+        // SD_SETTINGS_MENU: the tabbed menu covers the whole top screen.
+        UI::Rect Area(void) const override;
         u32 CaptureKeys(void) const override;
         const std::vector<SamplePoint> &Samples(void) const override { return OptionsSamplePoints(); }
 
@@ -95,9 +102,13 @@ namespace OneScreen
         void Sampled(const Sample *samples, std::vector<std::string> &log) override;
         bool Ready(void) const override { return m_shown.valid; }
         const ActionDef *Key(u32 key, std::vector<std::string> &log) override;
-        bool TakesTaps(void) const override { return m_shown.valid && !m_confirming && !m_shown.dialog; }
+        // The question's Yes / No take taps in the tabbed menu; the old look leaves them to the game's keys.
+        bool TakesTaps(void) const override { return m_shown.valid && !m_confirming && (SD_SETTINGS_MENU || !m_shown.dialog); }
         u32 Tap(s32 x, s32 y, std::vector<std::string> &log) override;
         u32 PendingKey(void) override;
+        bool Drags(void) const override { return SD_SETTINGS_MENU; }
+        float DragPitch(s32 x, s32 y) override;
+        bool Drag(int rows) override;
         void ActionDone(std::vector<std::string> &log) override;
 
         u32 DrawKey(void) const override;
@@ -115,8 +126,10 @@ namespace OneScreen
         OptionsShown m_shown;           // last stable reading
         OptionsShown m_candidate;
         u32 m_candidateCount = 0;
+        bool m_walk = false;        // the key PendingKey gave last is for the game's list
         int m_tapRow = -1;              // a tapped row the cursor walks to (OptionRows: Battle Size)
         u32 m_tapKey = 0;               // then this key there (Left / Right on the value), or none
+        int m_tapAnswer = -1;           // the question: a tapped answer (0 Yes, 1 No) the cursor walks to, then A
         u32 m_saveWord = 0;
         bool m_saveValid = false;
         bool m_confirming = false;
@@ -124,5 +137,19 @@ namespace OneScreen
         bool m_loggedSave = false;
         std::string m_desc1, m_desc2;
         int  m_extra = 0;               // the cursor is on our own row 1 (Battle Size) or 2 (Menu Size); the game's stays on its last row
+        // SD_SETTINGS_MENU: the tabbed menu's tab, row and scroll. A change on one of the game's
+        // rows walks the game's cursor there (m_tapRow, PendingKey) and presses Left / Right.
+        SettingsMenu::State m_menu;
+        // Style D Edge Bloom: frames since Begin (Sampled counts them) and when the cursor or
+        // tab last moved, for the entrance and the cursor bloom; DrawKey notes the move.
+        u32 m_frames = 0;
+        mutable u32 m_cursorFrame = 0;
+        mutable int m_lastSel = -1, m_lastTab = -1;
+        float MenuOpenS(void) const { return m_frames / 60.f; }
+        float MenuCursorS(void) const { return (m_frames - m_cursorFrame) / 60.f; }
+        void MenuValues(int values[SettingsMenu::RowCount]) const;
+        std::vector<SettingsMenu::Item> MenuItems(void) const;
+        bool OnLanguageTab(void) const;
+        const ActionDef *MenuResult(const SettingsMenu::Result &r, std::vector<std::string> &log);
     };
 }

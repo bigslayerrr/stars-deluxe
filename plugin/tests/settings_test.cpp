@@ -235,6 +235,21 @@ static void TestKeyNames(void)
     CHECK(s.touchKey == (KeyBits::Start | KeyBits::DUp));
 }
 
+// [battle] opponent_party (the one Opponent Party switch) is off by default and
+// parses; foe_rail is not a key any more.
+static void TestOpponentParty(void)
+{
+    std::vector<std::string> warnings;
+    CHECK(!Settings{}.opponentParty);
+    Settings s = Parse("[battle]\nopponent_party = on\n", warnings);
+    CHECK(warnings.empty() && s.opponentParty);
+    s = Parse(DefaultSettingsText(), warnings);
+    CHECK(warnings.empty() && !s.opponentParty);
+    s = Parse("[battle]\nfoe_rail = on\n", warnings);
+    CHECK(warnings.size() == 1 && warnings[0].find("unknown key 'foe_rail'") != std::string::npos);
+    CHECK(SameSettings(s, Settings{}) && !s.opponentParty);
+}
+
 static void TestDescribe(void)
 {
     const std::string d = DescribeSettings(Settings{});
@@ -442,8 +457,40 @@ static void TestGlyphs(void)
     SetSettings(Settings{});
 }
 
+// The follower switches.
+static void TestFollowerSwitches(void)
+{
+    std::vector<std::string> warnings;
+    const Settings d{};
+    CHECK(d.followerSafety && !d.followerBall && !d.followerSkipFainted);
+    const Settings f = Parse(DefaultSettingsText(), warnings);
+    CHECK(warnings.empty());
+    CHECK(f.followerSafety && !f.followerBall && !f.followerSkipFainted);
+    const Settings s = Parse("[display]\nfollower_safety = off\nfollower_ball = on\nfollower_fainted = Skip", warnings);
+    CHECK(warnings.empty());
+    CHECK(!s.followerSafety && s.followerBall && s.followerSkipFainted);
+    CHECK(DescribeSettings(s).find("(safety off, ball on, fainted skip)") != std::string::npos);
+    const Settings b = Parse("[display]\nfollower_ball = on\nfollower_ball = maybe\nfollower_fainted = run", warnings);
+    CHECK(warnings.size() == 2);
+    CHECK(b.followerBall && !b.followerSkipFainted);
+}
+
+// The first-time setup's mark: only a file that has it hides the setup, and writing it changes nothing else.
+static void TestSetupShown(void)
+{
+    std::vector<std::string> warnings;
+    CHECK(!Parse("", warnings).setupShown && !Parse(DefaultSettingsText(), warnings).setupShown);
+    const std::string own = "[display]\nui_style = e\nui_font = original\n";
+    const Settings before = Parse(own, warnings), after = Parse(SetIniValue(own, "display", "setup_shown", "on"), warnings);
+    CHECK(warnings.empty());
+    CHECK(!before.setupShown && after.setupShown && after.uiStyle == before.uiStyle && after.gameFont);
+    CHECK(Parse(SetIniValue(DefaultSettingsText(), "display", "setup_shown", "on"), warnings).setupShown && warnings.empty());
+    CHECK(!Parse("[display]\nsetup_shown = perhaps", warnings).setupShown && warnings.size() == 1);
+}
+
 int main(void)
 {
+    TestFollowerSwitches();
     TestDefaultsMatchOldBehaviour();
     TestMappedSceneDefaults();
     TestDefaultFileRoundTrip();
@@ -455,12 +502,14 @@ int main(void)
     TestXMenuOnlyInField();
     TestKeyNames();
     TestDescribe();
+    TestOpponentParty();
     TestBattleLayout();
     TestCurrentSettings();
     TestPillarbox();
     TestGlyphs();
     TestSpeedSettings();
     TestSpeedPatches();
+    TestSetupShown();
 
     std::printf("%d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

@@ -2,7 +2,10 @@
 
 #include <cstdio>
 
+#include "Lang.hpp"
 #include "Screens/BattleMenu.hpp"
+#include "Screens/MoveLearnStyled.hpp"
+#include "UI/Record.hpp"
 #include "UI/GameAssets.hpp"
 #include "UI/Layout.hpp"
 #include "UI/Theme.hpp"
@@ -43,6 +46,8 @@ namespace Screens
     {
         return move.name.empty() ? Number("Move %u", move.move) : move.name;
     }
+
+    static std::string BackWord(void) { return TR("prompt.back", "Back", "Button hint beside B: go back. Max 10"); }
 
     std::string LearnPowerText(u8 power)
     {
@@ -113,6 +118,13 @@ namespace Screens
 
     void MoveLearnMenu::Go(LearnPage page)
     {
+        if (page == LearnPage::Choose && m_page != LearnPage::Confirm && m_page != LearnPage::Working)
+        {
+            m_shownMs = m_now;
+            m_from = -1;
+        }
+        if (page == LearnPage::Confirm) m_askMs = m_now;
+        if (page == LearnPage::Done) m_doneMs = m_now;
         m_page = page;
         m_frames = 0;
     }
@@ -136,6 +148,10 @@ namespace Screens
     {
         LearnOutput out;
         m_field = snap.field;
+        m_style = UI::Record::HostActive() && UI::Record::HostDrawsSlices() ? snap.uiStyle : UiStyle::Current;
+        m_scale = snap.scale;
+        m_now = snap.nowMs;
+        const u8 cursorWas = m_cursor;
         if (m_frames < 0xFFFF)
             m_frames++;
         const bool asked = snap.stage == LearnStage::Ask || snap.stage == LearnStage::List;
@@ -197,11 +213,20 @@ namespace Screens
                 Go(LearnPage::Choose);
             else if (pressed & LearnKeys::A)
             {
-                // What is sent is what the check says (with no moves read it forgot the first one).
+                // What is sent is what the check says: past the moves it is "Don't learn" (with none read
+                // it forgot the first one).
                 out.action = MoveLearnAction(m_cursor < snap.moveCount ? m_cursor : LearnSkipRow);
                 m_choice = m_cursor < snap.moveCount
                     ? snap.monName + " forgot " + MoveLabel(snap.moves[m_cursor]) + " and learned " + MoveLabel(snap.newMove)
                     : snap.monName + " did not learn " + MoveLabel(snap.newMove);
+                m_forgot = m_cursor < snap.moveCount
+                    ? Lang::Fill(TR("learn.forgot", "{name} forgot {move}", "Move learning, result, first line; {name} a Pokémon, {move} a move. Max 36"), { { "name", snap.monName }, { "move", MoveLabel(snap.moves[m_cursor]) } })
+                    : Lang::Fill(TR("learn.not_learned", "{name} did not learn {move}", "Move learning, result; {name} a Pokémon, {move} a move. Max 44"), { { "name", snap.monName }, { "move", MoveLabel(snap.newMove) } }) + ".";
+                m_learned = m_cursor < snap.moveCount
+                    ? Lang::Fill(TR("learn.learned", "and learned {move}!", "Move learning, result, second line, after “X forgot Y”; {move} a move. Max 36"), { { "move", MoveLabel(snap.newMove) } }) : std::string();
+                m_doneMon = snap.monName.empty() ? std::string("Pok\xC3\xA9mon") : snap.monName;
+                m_doneOld = m_cursor < snap.moveCount ? MoveLabel(snap.moves[m_cursor]) : std::string();
+                m_doneNew = MoveLabel(snap.newMove);
                 Go(LearnPage::Working);
             }
             break;
@@ -209,7 +234,7 @@ namespace Screens
         case LearnPage::Working:
             if (m_frames > WorkingFrames)
             {
-                m_note = "No answer from the game, try again";
+                m_note = TR("learn.no_answer", "No answer from the game, try again", "Move learning note. Max 40");
                 Go(asked ? LearnPage::Choose : LearnPage::Hidden);
             }
             break;
@@ -227,12 +252,29 @@ namespace Screens
                 Go(LearnPage::Hidden);
             break;
         }
+        if (m_cursor != cursorWas && m_shownMs != m_now)
+        {
+            m_from = cursorWas;
+            m_cursorMs = m_now;
+        }
         return out;
     }
 
     u32 MoveLearnMenu::Tap(s32 x, s32 y, const LearnSnapshot &snap)
     {
         auto in = [&](const Rect &r) { return x >= r.x && x < r.Right() && y >= r.y && y < r.Bottom(); };
+        if (Styled())
+        {
+            const int at = MoveLearnHitTest(View(snap), x, y);
+            if (at < 0) return 0;
+            if (m_page == LearnPage::Choose && m_cursor != at)
+            {
+                m_from = m_cursor;
+                m_cursorMs = m_now;
+                m_cursor = (u8)at;
+            }
+            return LearnKeys::A;
+        }
         if (m_page == LearnPage::Choose)
         {
             // As DrawChoose lays it out: info line, the new move, the four, Don't learn.
@@ -255,10 +297,10 @@ namespace Screens
         {
             const Rect inner = Inset(ConfirmArea, Theme::WindowPad + 2, 6, Theme::WindowPad + 2, 6);
             const s32 yy = inner.Bottom() - Theme::OptionHeight;
-            const s32 back = Theme::PromptWidth(Theme::Button::B, "Back");
+            const s32 back = Theme::PromptWidth(Theme::Button::B, BackWord());
             // This row lies where move 4 was: a double tap there forgot it without the question being seen.
             if (in(Rect{ inner.x, yy, inner.w - back - 8, Theme::OptionHeight }))
-                return m_frames < 30 ? 0 : LearnKeys::A;
+                return HintTooSoon() ? 0 : LearnKeys::A;
             if (in(Rect{ inner.Right() - back - 4, yy - 2, back + 8, Theme::OptionHeight + 4 }))
                 return LearnKeys::B;
         }
@@ -277,13 +319,46 @@ namespace Screens
         }
         else
         {
-            m_note = "The game didn't take it, try again";
+            m_note = TR("learn.not_taken", "The game didn't take it, try again", "Move learning note. Max 40");
             Go(LearnPage::Choose);
         }
     }
 
+    LearnView MoveLearnMenu::View(const LearnSnapshot &snap) const
+    {
+        LearnView v;
+        v.page = m_page;
+        v.honey = m_style == UiStyle::Honeycomb;
+        v.scale = m_scale;
+        v.snap = &snap;
+        v.cursor = m_cursor;
+        v.note = m_note;
+        v.mon = m_doneMon;
+        v.oldMove = m_doneOld;
+        v.newMove = m_doneNew;
+        return v;
+    }
+
+    LearnClock MoveLearnMenu::ClockAt(const LearnSnapshot &snap) const
+    {
+        LearnClock c;
+        c.reduced = snap.reducedMotion;
+        c.still = snap.nowMs == 0;
+        if (c.still) return c;
+        const auto since = [&](u32 t) { return t == 0 ? 100.f : (float)(s32)(snap.nowMs - t) / 1000.f; };
+        c.shown = since(m_shownMs);
+        c.cursor = since(m_cursorMs);
+        c.from = m_from;
+        c.ask = m_page == LearnPage::Confirm || m_page == LearnPage::Working ? since(m_askMs) : 100.f;
+        c.done = m_page == LearnPage::Done ? since(m_doneMs) : 100.f;
+        return c;
+    }
+
+    bool MoveLearnMenu::Moving(const LearnSnapshot &snap) const { return Styled() && Visible() && MoveLearnMoving(ClockAt(snap)); }
+
     Rect MoveLearnMenu::Area(void) const
     {
+        if (Styled()) return MoveLearnBox(m_page, m_field, m_style == UiStyle::Honeycomb, m_scale);
         switch (m_page)
         {
         case LearnPage::Choose:  return m_field ? FieldChooseArea : BattleChooseArea;
@@ -326,7 +401,8 @@ namespace Screens
         Theme::TextStyle pp = Style(Theme::TextSize::Small, Theme::PpTextColor(move.pp, move.maxPp), Align::Right);
         pp.outline = c.lineDark;
         const s32 ppW = 50;
-        Theme::DrawText(canvas, Number("PP %u/%u", move.pp, move.maxPp), Rect{ r.Right() - 4 - ppW, r.y, ppW, r.h }, pp);
+        const std::string ppText = Number("PP %u/%u", move.pp, move.maxPp);
+        Theme::DrawText(canvas, ppText, Rect{ r.Right() - 4 - ppW, r.y, ppW, r.h }, Theme::Fitted(pp, ppText, ppW));
         s32 right = r.Right() - 4 - ppW - 4;
         if (move.type != 0xFF)
         {
@@ -354,8 +430,10 @@ namespace Screens
             Theme::DrawCategoryIcon(canvas, x, line.y + (line.h - 20) / 2, move.category);
             x += 42 + 6;
         }
-        const std::string info = "Power " + LearnPowerText(move.power) + "   Accuracy " + LearnAccuracyText(move.accuracy);
-        Theme::DrawText(canvas, info, Rect{ x, line.y, line.Right() - x, line.h }, Style(Theme::TextSize::Small, Theme::WindowText));
+        const std::string info = TR("move.power", "Power", "Move detail label. Max 12") + (" " + LearnPowerText(move.power)) + "   "
+                                 + TR("move.accuracy", "Accuracy", "Move detail label. Max 12") + " " + LearnAccuracyText(move.accuracy);
+        Theme::DrawText(canvas, info, Rect{ x, line.y, line.Right() - x, line.h },
+                        Theme::Fitted(Style(Theme::TextSize::Small, Theme::WindowText), info, line.Right() - x));
     }
 
     // Outside battle: the Pokemon, what it wants to learn, and the highlighted move's description.
@@ -366,13 +444,13 @@ namespace Screens
         Stack body(Inset(r, Theme::WindowPad + 2, 6, Theme::WindowPad, 4), Stack::Column, 0);
         Theme::TextStyle name = Style(Theme::TextSize::Body, Theme::SunGold);
         name.fit = true;
-        const std::string who = snap.monName.empty() ? std::string("Your Pokémon") : snap.monName;
-        Theme::DrawText(canvas, who + (snap.level ? Number("  Lv. %u", snap.level) : std::string()), body.Next(18), name);
+        const std::string who = snap.monName.empty() ? std::string(TR("learn.your_mon", "Your Pokémon", "Move learning, in the place of its name. Max 16")) : snap.monName;
+        Theme::DrawText(canvas, who + (snap.level ? "  " + Lang::Fill(TR("mon.level", "Lv. {level}", "Level on plates and cards; {level} a number. Max 8"), { { "level", std::to_string(snap.level) } }) : std::string()), body.Next(18), name);
         Theme::TextStyle sub = Style(Theme::TextSize::Small, Theme::WindowText);
         sub.fit = true;
         if (!compact)       // in battle the game's own message says it
         {
-            Theme::DrawText(canvas, "wants to learn " + MoveLabel(snap.newMove), body.Next(14), sub);
+            Theme::DrawText(canvas, Lang::Fill(TR("learn.wants", "wants to learn {move}", "Move learning, the line under the Pokémon's name; {move} a move. Max 34"), { { "move", MoveLabel(snap.newMove) } }), body.Next(14), sub);
             body.Next(4);
         }
         canvas.FillRect(Rect{ r.x + 8, body.Next(1).y, r.w - 16, 1 }, Theme::SurfaceEdge);
@@ -381,7 +459,9 @@ namespace Screens
         const bool skip = row >= LearnSkipRow;
         const LearnMove &move = row < snap.moveCount ? snap.moves[row] : snap.newMove;
         Theme::TextStyle head = Style(Theme::TextSize::Small, Theme::Accent(canvas));
-        Theme::DrawText(canvas, skip ? "Keep all four moves" : MoveLabel(move), body.Next(14), head);
+        const std::string heading = skip ? std::string(TR("learn.keep_all", "Keep all four moves", "Move learning, heading while “Don't learn” is chosen. Max 28")) : MoveLabel(move);
+        const Rect headBox = body.Next(14);
+        Theme::DrawText(canvas, heading, headBox, Theme::Fitted(head, heading, headBox.w));
         const std::string &text = skip ? snap.newDescription : snap.cursorDescriptions[row < 4 ? row : 4];
         const Rect box = body.Rest();
         Theme::TextStyle desc = Style(Theme::TextSize::Small, UI::Rgb(0xC8, 0xD2, 0xE4));
@@ -413,7 +493,7 @@ namespace Screens
 
         const Rect info = body.Next(18);
         if (!menu.Note().empty())
-            Theme::DrawText(canvas, menu.Note(), info, Style(Theme::TextSize::Small, NoteText));
+            Theme::DrawText(canvas, menu.Note(), info, Theme::Fitted(Style(Theme::TextSize::Small, NoteText), menu.Note(), info.w));
         else
             DrawMoveInfo(canvas, info, menu.Cursor() < snap.moveCount ? snap.moves[menu.Cursor()] : snap.newMove);
         body.Next(1);
@@ -427,7 +507,8 @@ namespace Screens
                 DrawMoveRow(canvas, line, snap.moves[row], row == menu.Cursor());
         }
         body.Next(1);
-        Theme::DrawRow(canvas, body.Next(SkipH), Theme::RowKind::Option, "Don't learn " + MoveLabel(snap.newMove),
+        Theme::DrawRow(canvas, body.Next(SkipH), Theme::RowKind::Option,
+                       Lang::Fill(TR("learn.skip", "Don't learn {move}", "Move learning, the last entry; {move} a move. Max 34"), { { "move", MoveLabel(snap.newMove) } }),
                        menu.Cursor() == LearnSkipRow);
     }
 
@@ -437,27 +518,30 @@ namespace Screens
         const Rect inner = Inset(ConfirmArea, Theme::WindowPad + 2, 6, Theme::WindowPad + 2, 6);
         const s32 line = Theme::LineHeight(Theme::TextSize::Body);
         const bool skip = menu.Cursor() >= snap.moveCount;
-        const std::string who = snap.monName.empty() ? std::string("It") : snap.monName;
-        const std::string title = skip ? "Don't learn " + MoveLabel(snap.newMove) + "?"
-                                       : "Forget " + MoveLabel(snap.moves[menu.Cursor()]) + "?";
-        Theme::DrawText(canvas, title, Rect{ inner.x, inner.y, inner.w, line }, Style(Theme::TextSize::Body, Theme::WindowText));
-        const std::string sub = skip ? who + " keeps its moves." : who + " learns " + MoveLabel(snap.newMove) + ".";
+        const std::string who = snap.monName.empty() ? std::string(TR("learn.it", "It", "Move learning, in the place of the Pokémon's name at the start of a sentence. Max 12")) : snap.monName;
+        const std::string title = skip ? Lang::Fill(TR("learn.ask_skip", "Don't learn {move}?", "Move learning, question; {move} a move. Max 34"), { { "move", MoveLabel(snap.newMove) } })
+                                       : Lang::Fill(TR("learn.ask_forget", "Forget {move}?", "Move learning, question; {move} a move. Max 34"), { { "move", MoveLabel(snap.moves[menu.Cursor()]) } });
+        Theme::DrawText(canvas, title, Rect{ inner.x, inner.y, inner.w, line },
+                        Theme::Fitted(Style(Theme::TextSize::Body, Theme::WindowText), title, inner.w));
+        const std::string sub = skip ? Lang::Fill(TR("learn.keeps", "{name} keeps its moves.", "Move learning, under the question; {name} a Pokémon. Max 40"), { { "name", who } })
+                                     : Lang::Fill(TR("learn.learns", "{name} learns {move}.", "Move learning, under the question; {name} a Pokémon, {move} a move. Max 40"), { { "name", who }, { "move", MoveLabel(snap.newMove) } });
         Theme::DrawText(canvas, sub, Rect{ inner.x, inner.y + line, inner.w, line },
-                        Style(Theme::TextSize::Body, skip ? Theme::WindowText : Theme::Accent(canvas)));
+                        Theme::Fitted(Style(Theme::TextSize::Body, skip ? Theme::WindowText : Theme::Accent(canvas)), sub, inner.w));
 
         const s32 y = inner.Bottom() - Theme::OptionHeight;
         if (menu.Page() == LearnPage::Working)
         {
-            Theme::DrawText(canvas, "Telling the game...", Rect{ inner.x, y, inner.w, Theme::OptionHeight },
+            Theme::DrawText(canvas, TR("party.busy.telling", "Telling the game...", "While the game takes the player's answer. Max 34"), Rect{ inner.x, y, inner.w, Theme::OptionHeight },
                             Style(Theme::TextSize::Small, Theme::WindowText));
             return;
         }
         // A takes the answer the cursor is on, B goes back to the list.
-        const s32 back = Theme::PromptWidth(Theme::Button::B, "Back");
+        const s32 back = Theme::PromptWidth(Theme::Button::B, BackWord());
         Theme::DrawRow(canvas, Rect{ inner.x, y, inner.w - back - 8, Theme::OptionHeight }, Theme::RowKind::Option,
-                       skip ? "Don't learn it" : "Forget it", true);
+                       skip ? TR("learn.skip_it", "Don't learn it", "Move learning, the answer's button. Max 20")
+                            : TR("learn.forget_it", "Forget it", "Move learning, the answer's button. Max 20"), true);
         Theme::DrawButtonPrompt(canvas, inner.Right() - back, y + (Theme::OptionHeight - Theme::PromptHeight) / 2,
-                                Theme::Button::B, "Back");
+                                Theme::Button::B, BackWord());
     }
 
     static void DrawDone(Canvas &canvas, const MoveLearnMenu &menu)
@@ -466,20 +550,24 @@ namespace Screens
         const Rect inner = Inset(DoneArea, Theme::WindowPad + 2, 7, Theme::WindowPad + 2, 7);
         const s32 line = Theme::LineHeight(Theme::TextSize::Body);
         // "X forgot Y" / "and learned Z!" on two lines (one is too long).
-        const std::string &result = menu.Result();
-        const size_t cut = result.find(" and learned ");
+        const std::string &first = menu.ForgotLine(), &second = menu.LearnedLine();
         const Theme::TextStyle style = Style(Theme::TextSize::Body, Theme::WindowText);
-        if (cut == std::string::npos)
+        if (second.empty())
         {
-            Theme::DrawText(canvas, result + ".", inner, style);
+            Theme::DrawText(canvas, first, inner, Theme::Fitted(style, first, inner.w));
             return;
         }
-        Theme::DrawText(canvas, result.substr(0, cut), Rect{ inner.x, inner.y, inner.w, line }, style);
-        Theme::DrawText(canvas, result.substr(cut + 1) + "!", Rect{ inner.x, inner.y + line, inner.w, line }, style);
+        Theme::DrawText(canvas, first, Rect{ inner.x, inner.y, inner.w, line }, Theme::Fitted(style, first, inner.w));
+        Theme::DrawText(canvas, second, Rect{ inner.x, inner.y + line, inner.w, line }, Theme::Fitted(style, second, inner.w));
     }
 
     void MoveLearnMenu::Draw(Canvas &canvas, const LearnSnapshot &snap) const
     {
+        if (Styled())
+        {
+            DrawMoveLearn(canvas, View(snap), ClockAt(snap));
+            return;
+        }
         if (m_field && m_page == LearnPage::Done)
             canvas.FillRect(Rect{ 0, 0, 400, 240 }, Rgb(0x0E, 0x1B, 0x2E));
         if (m_field && (m_page == LearnPage::Confirm || m_page == LearnPage::Working || m_page == LearnPage::Done))
@@ -511,6 +599,9 @@ namespace Screens
             key += "|" + MoveKey(snap.moves[i]);
         if (m_page == LearnPage::Done)
             key += "|" + m_result;
+        if (Styled())
+            key += Number("|style %u %u", (unsigned)m_style, snap.reducedMotion ? 1u : 0u) + Number(" %u %u", snap.iconReady ? snap.icon : 0u, snap.monType)
+                   + Number(" %u %u", (unsigned)(m_scale * 100.f), m_shownMs) + Number(" %u %u", m_cursorMs, m_doneMs);
         return key;
     }
 

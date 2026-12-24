@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Lang.hpp"
 #include "UI/GameAssets.hpp"
+#include "UI/LineBreak.hpp"
 #include "UI/Layout.hpp"
 
 namespace OneScreen
@@ -133,24 +135,39 @@ namespace Theme
     {
         std::vector<std::string> lines;
         std::string line, word;
+        bool glued = false;   // `word` goes on without a space: the line broke between CJK characters
+        const auto put = [&] {
+            const std::string tryLine = line.empty() ? word : line + (glued ? "" : " ") + word;
+            if (!line.empty() && MeasureText(tryLine, size) > width)
+            {
+                lines.push_back(line);
+                line = word;
+            }
+            else
+                line = tryLine;
+            word.clear();
+        };
         for (size_t i = 0; i <= text.size() && (int)lines.size() < maxLines; i++)
         {
             if (i == text.size() || text[i] == ' ')
             {
                 if (word.empty())
                     continue;
-                const std::string tryLine = line.empty() ? word : line + " " + word;
-                if (!line.empty() && MeasureText(tryLine, size) > width)
-                {
-                    lines.push_back(line);
-                    line = word;
-                }
-                else
-                    line = tryLine;
-                word.clear();
+                put();
+                glued = false;
             }
             else
+            {
+                // Chinese and Japanese may also break between two characters (Korean only at spaces) (UI/LineBreak.hpp).
+                if (!word.empty() && LineBreak::BreakAt(text, i))
+                {
+                    put();
+                    glued = true;
+                    if ((int)lines.size() >= maxLines)
+                        break;
+                }
                 word += text[i];
+            }
         }
         if (!line.empty() && (int)lines.size() < maxLines)
             lines.push_back(line);
@@ -196,6 +213,20 @@ namespace Theme
         }
     }
 
+    s32 FitWidth(const std::string &text, s32 lineH, TextSize size)
+    {
+        GameTextCache *cache = CacheFor(size);
+        if (cache == nullptr || lineH <= 0 || cache->LineHeight() <= 0) return 0x7FFF;
+        // The hosts lay a fitted text out at the box's height and count it 10 % wider (DrawShrink).
+        return (s32)std::ceil(Measure(*cache, text) * (float)lineH / (float)cache->LineHeight() * 1.12f) + 1;
+    }
+
+    TextStyle Fitted(TextStyle style, const std::string &text, s32 w)
+    {
+        style.fit = style.fit || MeasureText(text, style.size) > w;
+        return style;
+    }
+
     s32 DrawText(Canvas &canvas, const std::string &text, const Rect &box, const TextStyle &style)
     {
         const bool outlined = style.outline.a > 0;
@@ -227,13 +258,18 @@ namespace Theme
         // The host's HD font is wider than this measure says: it decides (it gets the box).
         const bool squeeze = style.fit && canvas.Recording();
         const std::string shown = squeeze ? text : Cut(*cache, text, box.w);
-        const s32 w = squeeze ? box.w : Measure(*cache, shown);
+        const s32 lineH = squeeze && style.maxHeight > 0 ? std::min(cache->LineHeight(), style.maxHeight) : cache->LineHeight();
+        s32 w = squeeze ? box.w : Measure(*cache, shown);
+        // The hosts centre a fitted text in its box whatever the align flag says (the Options
+        // rows' names sat mid-row under their badges): a left or right text gets a box its own size,
+        // from this font's measure at the drawn height plus the hosts' 10 % (UI/Theme.hpp FitWidth).
+        if (squeeze && style.align != Align::Center)
+            w = std::min(box.w, FitWidth(text, lineH, style.size));
         s32 x = box.x;
         if (style.align == Align::Center)
             x += (box.w - w) / 2;
         else if (style.align == Align::Right)
             x += box.w - w;
-        const s32 lineH = squeeze && style.maxHeight > 0 ? std::min(cache->LineHeight(), style.maxHeight) : cache->LineHeight();
         const s32 y = box.y + (box.h - lineH) / 2;
         if (canvas.Recording())
         {
@@ -725,7 +761,8 @@ namespace Theme
             TextStyle style;
             style.color = selected ? Rgb(0x0E, 0x1B, 0x2E) : WindowText;
             style.align = Align::Center;
-            DrawText(canvas, label, Inset(body, RowTextInset, 2, RowTextInset, 2), style);
+            const Rect text = Inset(body, RowTextInset, 2, RowTextInset, 2);
+            DrawText(canvas, label, text, Fitted(style, label, text.w));
             return;
         }
         DrawRowBackground(canvas, r, kind);
@@ -733,7 +770,7 @@ namespace Theme
         style.color = Modern(canvas) ? WindowText : kind == RowKind::List ? ListText : OptionText;
         style.align = kind == RowKind::List ? Align::Left : Align::Center;
         const Rect text = kind == RowKind::List ? Inset(r, RowTextInset, 2, 10, 4) : Inset(r, RowTextInset, 2, RowTextInset, 4);
-        DrawText(canvas, label, text, style);
+        DrawText(canvas, label, text, Fitted(style, label, text.w));
         if (selected)
         {
             DrawSelectionFrame(canvas, r, std::min(RowRadius, r.h / 2));
@@ -798,8 +835,32 @@ namespace Theme
         return 4 + BadgeWidth(button) + (label.empty() ? 0 : 4 + MeasureText(label, size)) + 6;
     }
 
+    std::vector<s32> PromptWidths(const PromptLabels &prompts, s32 room)
+    {
+        std::vector<s32> widths;
+        s32 fixed = 0, words = 0;       // the badges and margins, the words
+        for (const auto &p : prompts)
+        {
+            const s32 w = PromptWidth(p.first, p.second), bare = p.second.empty() ? w : PromptWidth(p.first, "") + 4;
+            widths.push_back(w);
+            fixed += bare;
+            words += w - bare;
+        }
+        if (fixed + words <= room || words == 0)
+            return widths;
+        const s32 left = std::max<s32>(room - fixed, 0);
+        for (size_t i = 0; i < prompts.size(); i++)
+            if (!prompts[i].second.empty())
+            {
+                const s32 bare = PromptWidth(prompts[i].first, "") + 4;
+                widths[i] = bare + (widths[i] - bare) * left / words;
+            }
+        return widths;
+    }
+
     static std::vector<PromptHit> *s_promptSink = nullptr;
     void CapturePrompts(std::vector<PromptHit> *sink) { s_promptSink = sink; }
+    void DropPromptHits(void) { if (s_promptSink != nullptr) s_promptSink->clear(); }
     bool HitPrompt(const std::vector<PromptHit> &hits, s32 x, s32 y, Button &out)
     {
         // Inside a prompt first (they sit 2 px apart: the slack let a tap on B pick Y), then the
@@ -838,9 +899,10 @@ namespace Theme
             s_promptSink->push_back(PromptHit{ area, button });
     }
 
-    s32 DrawButtonPrompt(Canvas &canvas, s32 x, s32 y, Button button, const std::string &label, TextSize size)
+    s32 DrawButtonPrompt(Canvas &canvas, s32 x, s32 y, Button button, const std::string &label, TextSize size, s32 maxW)
     {
-        const s32 w = PromptWidth(button, label, size);
+        const s32 whole = PromptWidth(button, label, size);
+        const s32 w = maxW > 0 && maxW < whole ? maxW : whole;
         if (s_promptSink != nullptr && s_promptSink->size() < 16)
             s_promptSink->push_back(PromptHit{ Rect{ x, y, w, PromptHeight }, button });
         canvas.FillRoundRect(Rect{ x, y, w, PromptHeight }, PromptHeight / 2, PromptFill);
@@ -866,6 +928,7 @@ namespace Theme
             TextStyle s;
             s.size = size;
             s.color = PromptText;
+            s.fit = w < whole;
             DrawText(canvas, FormatPromptText(label), Rect{ bx + BadgeWidth(button) + 4, y, w - BadgeWidth(button) - 8, PromptHeight }, s);
         }
         return w;
@@ -1061,9 +1124,21 @@ namespace Theme
         }
     }
 
+    // The pills are asked for by the English word (PAR, FNT ...), which also picks the colour.
+    static std::string StatusWord(const std::string &label)
+    {
+        if (label == "PAR") return TR("mon.status.par", "PAR", "Status pill: paralysis, as the game abbreviates it. Max 4");
+        if (label == "SLP") return TR("mon.status.slp", "SLP", "Status pill: asleep, as the game abbreviates it. Max 4");
+        if (label == "FRZ") return TR("mon.status.frz", "FRZ", "Status pill: frozen, as the game abbreviates it. Max 4");
+        if (label == "BRN") return TR("mon.status.brn", "BRN", "Status pill: burned, as the game abbreviates it. Max 4");
+        if (label == "PSN") return TR("mon.status.psn", "PSN", "Status pill: poisoned, as the game abbreviates it. Max 4");
+        if (label == "FNT") return TR("mon.status.fnt", "FNT", "Status pill: fainted, as the game abbreviates it. Max 4");
+        return label;
+    }
+
     s32 StatusPillWidth(const std::string &label)
     {
-        return label.empty() ? 0 : std::max<s32>(28, MeasureText(label, TextSize::Small) + 12);
+        return label.empty() ? 0 : std::max<s32>(28, MeasureText(StatusWord(label), TextSize::Small) + 12);
     }
 
     s32 DrawStatusPill(Canvas &canvas, const std::string &label, s32 x, s32 y, s32 h)
@@ -1083,7 +1158,7 @@ namespace Theme
         TextStyle st;
         st.size = TextSize::Small;
         st.color = fg;
-        DrawPillText(canvas, label, pill, st);
+        DrawPillText(canvas, StatusWord(label), pill, st);
         return pill.w;
     }
 
