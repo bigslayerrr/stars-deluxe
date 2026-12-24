@@ -21,7 +21,7 @@ set -e
 R="${STARS_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 LIST="${KNOWN_LIST:-$R/emulator/known-files.txt}"
 CHECK=0; [ "$1" = --check ] && { CHECK=1; shift; }
-[ $# -gt 0 ] || set -- "$R"/dist(N) "$R"/../usum-mod*/dist(N) "$R"/.local/retired-apps(N)
+[ $# -gt 0 ] || set -- "$R"/dist(N) "$R"/.local/retired-apps(N)
 exec python3 -I - "$LIST" "$CHECK" "$@" <<'EOF'
 import hashlib, os, re, sys, zipfile
 path, check, tops = sys.argv[1], sys.argv[2] == "1", sys.argv[3:]

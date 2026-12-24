@@ -64,7 +64,7 @@ SOURCE_APP="known-files.txt README.md dynarmic.patch stars-deluxe.patch stars-de
 SOURCE_TOOLS="fixtures maps bar.swift boot.sh boxtest.py build-plugin.sh check-apk-resources.py clip.sh ctl.py frames.swift
   frames2mp4.swift known-plugins.sh hunt_after.py hunt_battle.py hunt_ini.py hunt_lang.py hunt_multilevel.py hunt_supervisor.sh lang-extract.py
   logscan.py mac_suite.py make-release-key.sh mash.sh motion.swift nudge.swift package-mac.sh package-windows.ps1 package.sh
-  playtest.py png2h.py psd.py release.sh sclip.sh sheet.swift sos.py sos_hunt.py test-plugin.sh thor.sh thor_suite.py
+  playtest.py png2h.py psd.py release-guard.py release.sh sclip.sh sheet.swift sos.py sos_hunt.py test-plugin.sh thor.sh thor_suite.py
   track.swift ui.py"
 set -- plugin README.md
 for e in ${=SOURCE_APP}; do [ -z "$(git ls-files "emulator/$e")" ] || set -- "$@" "emulator/$e"; done

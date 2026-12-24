@@ -69,13 +69,18 @@ Licence.
 
 No telemetry, no analytics, no update checks: the apps make no network connections on
 their own (Azahar's update check is compiled out of the macOS app and switched off in the
-Android app). The one exception is Stars Deluxe Online: only while you are in one of its
-rooms (for Festival Plaza's Link Trade and Link Battle) does the app connect to our room
-server. The server sees your nickname, your internet address, the room's word and a hash
-of the emulated console's ID, and it passes the game's link data between the players. It
-keeps a log with nicknames, shortened internet addresses and times, to find faults and
-stop abuse; if a player is banned, it also keeps that console's hash or that internet
-address in its list of bans. Leave the room and the connection ends.
+Android app). The one exception is Stars Deluxe Online: only while you are in one of its rooms (for Festival
+Plaza's Link Trade and Link Battle) does the app connect to our room server. The server sees
+your nickname, your internet address, the room's word, a hash of the emulated console's ID and
+that console's made-up network address, and it passes the game's link data between the players.
+The other players in the room see your nickname. The room's word stays in the server's memory
+and is never written down. To find faults and stop abuse, the server keeps a log: who joined,
+left, was refused or lost the connection, in an open or a friends' room, with nicknames,
+shortened internet addresses and times. The log is deleted after 14 days. If a player is
+banned, the server also keeps that console's hash or that internet address in its list of bans.
+Leave the room and the connection ends. (An older room, which this version doesn't use, still
+runs for earlier test versions and the iPhone / iPad app. Its log holds nicknames, full internet
+addresses and times, also for 14 days.)
 
 ## Disclaimer
 

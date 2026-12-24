@@ -105,6 +105,7 @@ cp "dist/StarsDeluxe-$V.zip" "$REL/StarsDeluxe-$V-android.zip"
 cp "dist/StarsDeluxe-$V/StarsDeluxe-$V.apk" "$REL/StarsDeluxe-$V.apk"
 cp "dist/StarsDeluxe-$V-macOS.zip" "$REL/StarsDeluxe-$V-macos-arm64.zip"
 cp plugin/usum-onescreen.3gx "$REL/usum-onescreen-$V.3gx"
+# The package for the iPhone / iPad app: its script is kept outside this repository.
 [ "$STARSMOD" = 1 ] && tools/package-starsmod.sh "$V" plugin/usum-onescreen.3gx "$REL"
 (cd "$REL" && shasum -a 256 * > SHA256SUMS)
 

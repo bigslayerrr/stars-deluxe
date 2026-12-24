@@ -342,10 +342,12 @@ Delete the file to get the defaults back.
 ## Known limits
 
 - Features that used Nintendo's servers (GTS, Wonder Trade, Battle Spot) are gone. Festival
-  Plaza's Link Trade and Link Battle work over the internet through the app's rooms: both
-  players join **Stars Deluxe Online** in the app (with a friend, both type the same word),
-  then pick Link Trade or Link Battle in Festival Plaza. Both players need the same version
-  of Stars Deluxe.
+  Plaza's Link Trade and Link Battle work over the internet through Stars Deluxe Online. Both
+  players join it: on Android, tap **Stars Deluxe Online** in the app; on Mac and Windows,
+  choose **Multiplayer > Join Stars Deluxe Online**. Then pick **Play with a friend** (you both
+  type the same word) or **Play with anyone**. In the game, press X, open Festival Plaza, pick
+  Link Trade or Link Battle and choose each other. Both players need the same version of Stars
+  Deluxe. What the server sees: README, "Privacy".
 - QR Scanner: the Android app has no camera access, so the scanner sees nothing there. On Mac
   and Windows, the emulator's camera settings (System > Camera, Camera Image Source: Still Image)
   can show the scanner a QR code saved as an image file; we haven't tested it ourselves.
