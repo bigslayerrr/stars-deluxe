@@ -32,6 +32,7 @@ tools/build-plugin.sh > .local/package-build.log 2>&1 || die "plugin build faile
 bundled=$(unzip -p "$APK" assets/plugin/usum-onescreen.3gx 2>/dev/null | shasum | cut -d' ' -f1)
 built=$(shasum plugin/usum-onescreen.3gx | cut -d' ' -f1)
 [ "$bundled" = "$built" ] || die "the APK's bundled plugin isn't this build: copy plugin/usum-onescreen.3gx to the app's src/main/assets/plugin/ and rebuild the APK"
+[ "$(unzip -p "$APK" assets/plugin/known-files.txt 2>/dev/null | shasum)" = "$(shasum < emulator/known-files.txt)" ] || die "the APK does not carry emulator/known-files.txt"
 
 rm -rf "$OUT" "dist/$NAME.zip"; mkdir -p "$OUT/source" "$OUT/licenses"
 cp "$APK" "$OUT/StarsDeluxe-$V.apk"

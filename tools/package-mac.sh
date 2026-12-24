@@ -27,6 +27,7 @@ cp plugin/usum-onescreen.3gx "$APP/Contents/Resources/usum-onescreen.3gx"
 # The menu translations (plugin/lang/*.json but en.json: English is built into the plugin), which
 # the app installs into the plugin folder's lang/ (InstallBundledLang).
 mkdir -p "$APP/Contents/Resources/lang"
+cp emulator/known-files.txt "$APP/Contents/Resources/"   # every plugin and translation we released (InstallCarriedFile)
 for f in plugin/lang/*.json; do [ "$(basename "$f")" = en.json ] || cp "$f" "$APP/Contents/Resources/lang/"; done
 
 P="$APP/Contents/Info.plist"

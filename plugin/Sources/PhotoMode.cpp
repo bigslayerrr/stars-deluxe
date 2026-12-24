@@ -99,6 +99,9 @@ namespace OneScreen
 
     bool PhotoModeUpdate(uint32_t manager, void (*pollCommands)())
     {
+        // The key that ended photo mode is up again: the menu may open. Asked here, every pass: PhotoModeCanOpenMenu is only
+        // called with Select down, so there the menu stayed shut until a restart.
+        if (s_blockMenu && Controller::GetKeysDown() == 0) s_blockMenu = false;
         static u32 hits = 0;
         const u32 current = ButtonsPhotoComboHits();
         if (current != hits) { hits = current; s_requested = true; }

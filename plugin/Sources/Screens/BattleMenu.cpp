@@ -388,8 +388,33 @@ namespace Screens
         return 0;
     }
 
+    // Which four moves a list shows: a key only counts while the rows it was pressed on are up.
+    static u32 MovesDrawn(const BattleSnapshot &snap)
+    {
+        u32 sum = snap.moveCount;
+        for (u8 i = 0; i < 4; i++)
+            sum = sum * 1009 + (i < snap.moveCount ? snap.moves[i].move : 0u);
+        return sum;
+    }
+
+    bool BattleMenu::RowsAsDrawn(const BattleSnapshot &snap) const
+    {
+        return !Peeking() || m_peek != BattlePage::Moves || m_peekMoves == MovesDrawn(snap);
+    }
+
+    // Where Fight's list opens: on the move this Pokemon used last in this battle, as the game's does.
+    u8 BattleMenu::OpeningMove(const BattleSnapshot &snap) const
+    {
+        const LastUsed &last = m_lastUsed[snap.choosing & 1];
+        return last.moves == MovesDrawn(snap) && last.row < snap.moveCount ? last.row : 0;
+    }
+
     void BattleMenu::Enter(BattlePage page, const BattleSnapshot &snap)
     {
+        // Fight's list was drawn before the game's was up: it stays as it was drawn, on the row it is on.
+        m_early = page == BattlePage::Moves && Peeking() && m_peek == BattlePage::Moves && m_peekMoves == MovesDrawn(snap)
+                  && m_peekCursor < snap.moveCount;
+        m_unseen = page == BattlePage::Moves && !m_early && m_page != BattlePage::Moves;
         m_fromGame = (m_page == BattlePage::Game && m_menu != GameMenu::Other) || m_page == BattlePage::Party
                      || m_page == BattlePage::Bag;
         // The Pokémon list without the Pokémon command: the game asks for
@@ -416,7 +441,7 @@ namespace Screens
         // move pages drops it. (This was checked only on those pages, so it never ran: a kept A
         // survived the turn or the battle and picked a move the moment Fight was next chosen.
         // Kichou, PC with a controller, beta.13.)
-        if (page != BattlePage::Command && page != BattlePage::Moves)
+        if (!m_early)
             m_peekHeld = 0;
         if (page == BattlePage::Hidden && m_pending && (m_page == BattlePage::Moves || m_page == BattlePage::Command
                                                         || m_page == BattlePage::Target))
@@ -437,7 +462,7 @@ namespace Screens
         m_stepSent = false;
         // Fight first every turn; the move list starts where the game's does
         // (it remembers the last move used).
-        m_cursor = page == BattlePage::Moves && snap.gameCursor < snap.moveCount ? snap.gameCursor : 0;
+        m_cursor = m_early ? m_peekCursor : page == BattlePage::Moves && snap.gameCursor < snap.moveCount ? snap.gameCursor : 0;
         if (page == BattlePage::Party)
         {
             // The first Pokémon that could come in.
@@ -882,11 +907,66 @@ namespace Screens
             StartGoal(Goal::TargetBack, 0, "");
     }
 
+    static const u32 DirectionKeys = BattleKeys::Up | BattleKeys::Down | BattleKeys::Left | BattleKeys::Right;
+
+    // Where a direction goes from `cursor` on the move list as it is drawn (also while it is drawn ahead of the game's).
+    u8 BattleMenu::MoveStep(const BattleSnapshot &snap, u8 cursor, u32 pressed) const
+    {
+        if (m_layout == BattleLayout::Bar && !m_description && UI::Record::HostActive())
+        {
+            // Stars Deluxe HUD: the moves are on a diamond (BattleMenuDraw.cpp), so a
+            // direction goes straight to the move drawn there: up, right, down, left.
+            const u8 target = (pressed & BattleKeys::Up) ? 0 : (pressed & BattleKeys::Right) ? 1
+                            : (pressed & BattleKeys::Down) ? 2 : 3;
+            return target < snap.moveCount ? target : cursor;
+        }
+        if (m_layout == BattleLayout::Bar && !m_description && (pressed & (BattleKeys::Up | BattleKeys::Down)))
+        {
+            // Stars Deluxe: the bar layout shows the moves as a 2-column grid, so Up and
+            // Down stay in the column (wrapping between its two rows) instead of walking
+            // the list, which sent Down from the top right to the bottom left. (With a
+            // move's description open there is no grid on screen: list order.)
+            const u8 other = cursor < 2 ? cursor + 2 : cursor - 2;
+            return other < snap.moveCount ? other : cursor;
+        }
+        if (pressed & (BattleKeys::Up | BattleKeys::Down))
+            return StepCursor(cursor, snap.moveCount, (pressed & BattleKeys::Up) ? -1 : 1);
+        // Horizontal movement stays in the grid row; an odd final
+        // row with a single move stays put.
+        const u8 adjacent = cursor ^ 1;
+        return m_layout == BattleLayout::Bar && adjacent < snap.moveCount ? adjacent : cursor;
+    }
+
+    // A key on Fight's list before the game's own list can take it: a direction moves the drawn cursor, A stands for the
+    // row it is on (a direction after it is too late), B takes everything back.
+    void BattleMenu::EarlyKey(const BattleSnapshot &snap, u32 pressed, u8 &cursor)
+    {
+        const u32 keys = pressed & (DirectionKeys | BattleKeys::A | BattleKeys::B);
+        if (keys == 0)
+        {
+            if (m_peekHeld != 0 && ++m_peekHeldAge > 120)
+                m_peekHeld = 0;
+            return;
+        }
+        m_peekHeldAge = 0;
+        if (keys & BattleKeys::B)
+            m_peekHeld = BattleKeys::B;
+        else if (m_peekHeld != 0) {}        // A: for the row it was on. B: back, whatever comes after it
+        else if (keys & DirectionKeys)
+        {
+            cursor = MoveStep(snap, cursor, keys);
+            m_peekHeld = 0;
+        }
+        else if (cursor < snap.moveCount)
+            m_peekHeld = BattleKeys::A;
+    }
+
     BattleMenuOutput BattleMenu::Update(const BattleSnapshot &snap, u32 pressed)
     {
         BattleMenuOutput out;
         BattlePage page = PageFor(snap, m_moveTarget);
         if (!snap.inBattle) { m_spread = false; m_zMode = false; m_moveTarget = TargetUnknown; }
+        if (!snap.inBattle) m_lastUsed[0] = m_lastUsed[1] = LastUsed();
         if (page == BattlePage::Command)
             m_seenCommand = true;
         else if (!snap.inBattle)
@@ -996,23 +1076,29 @@ namespace Screens
 
         // The move list is drawn (peeked) as soon as Fight is chosen, but the game's own list comes
         // up a moment later; a key pressed on the drawn list meanwhile was dropped, so a move took
-        // two presses of A on a slower PC (tester, Windows beta.10). The latest such key is kept
-        // and applied once the game's list is up.
+        // two presses of A on a slower PC (tester, Windows beta.10). Then only the last key was kept and used on the
+        // row the game's list opened on: Fight, Down, A used the first move. Now the drawn list answers (EarlyKey).
+        if (m_page == BattlePage::Command && Peeking() && m_peek == BattlePage::Moves)
         {
-            const u32 heldKeys = BattleKeys::A | BattleKeys::B | BattleKeys::Up | BattleKeys::Down
-                                 | BattleKeys::Left | BattleKeys::Right;
-            if (m_page == BattlePage::Command && Peeking() && m_peek == BattlePage::Moves
-                && (m_queued != nullptr || m_pending || snap.actionRunning) && (pressed & heldKeys))
+            if (m_peekMoves != MovesDrawn(snap))
             {
-                m_peekHeld = pressed & heldKeys;
-                m_peekHeldAge = 0;
+                // Another Pokemon's moves than the ones drawn (doubles): no key so far was for these.
+                m_peekHeld = 0;
+                m_peekMoves = MovesDrawn(snap);
+                m_peekCursor = OpeningMove(snap);
             }
-            // A key of the player's own on the game's list wins over a kept one (it was a press
-            // they repeated because the first seemed lost).
-            else if (m_peekHeld != 0 && m_page == BattlePage::Moves && (pressed & heldKeys))
-                m_peekHeld = 0;
-            else if (m_peekHeld != 0 && ++m_peekHeldAge > 120)
-                m_peekHeld = 0;
+            else if (Visible())
+                EarlyKey(snap, pressed, m_peekCursor);
+        }
+        else if (m_page == BattlePage::Moves)
+        {
+            if (m_unseen) pressed &= ~BattleKeys::A;    // not for a row of a list that only came up in this frame
+            m_unseen = false;
+            if (m_early && m_queued == nullptr && !m_pending)
+            {
+                EarlyKey(snap, pressed, m_cursor);
+                pressed = 0;
+            }
         }
 
         if (m_page == BattlePage::Moves && m_zMode && !snap.actionRunning && !snap.zSlots
@@ -1055,6 +1141,7 @@ namespace Screens
             // The action gave up (it logs why); let the player choose again.
             m_pending = false;
             m_peek = BattlePage::Hidden;
+            m_peekHeld = 0;
             // Still on the move list: the game refused the move (seen with
             // Disable; a Taunt or Encore would do the same). Elsewhere the
             // taps were lost.
@@ -1064,10 +1151,11 @@ namespace Screens
         }
         if (snap.actionRunning || m_pending)
             return out;
-        if (m_peekHeld != 0 && m_page == BattlePage::Moves && m_queued == nullptr)
+        if (m_early && m_page == BattlePage::Moves && m_queued == nullptr)
         {
-            pressed |= m_peekHeld;
+            pressed = m_peekHeld;
             m_peekHeld = 0;
+            m_early = false;
         }
 
         // The game's Z list, opened by hand on the bottom screen (without the host). With the
@@ -1186,7 +1274,8 @@ namespace Screens
                         if (m_cursor == (u8)BattleCommand::Fight && snap.moveCount > 0)
                         {
                             m_peek = BattlePage::Moves;
-                            m_peekCursor = m_lastMove < snap.moveCount ? m_lastMove : 0;
+                            m_peekCursor = OpeningMove(snap);
+                            m_peekMoves = MovesDrawn(snap);
                             m_peekHeld = 0;   // only keys pressed after this Fight press are kept
                             m_peekHeldAge = 0;
                         }
@@ -1210,38 +1299,8 @@ namespace Screens
             }
             else
             {
-                if (m_layout == BattleLayout::Bar && !m_description && UI::Record::HostActive()
-                    && (pressed & (BattleKeys::Up | BattleKeys::Down | BattleKeys::Left | BattleKeys::Right)))
-                {
-                    // Stars Deluxe HUD: the moves are on a diamond (BattleMenuDraw.cpp), so a
-                    // direction goes straight to the move drawn there: up, right, down, left.
-                    const u8 target = (pressed & BattleKeys::Up) ? 0 : (pressed & BattleKeys::Right) ? 1
-                                    : (pressed & BattleKeys::Down) ? 2 : 3;
-                    if (target < snap.moveCount)
-                        m_cursor = target;
-                }
-                else if (m_layout == BattleLayout::Bar && !m_description && (pressed & (BattleKeys::Up | BattleKeys::Down)))
-                {
-                    // Stars Deluxe: the bar layout shows the moves as a 2-column grid, so Up and
-                    // Down stay in the column (wrapping between its two rows) instead of walking
-                    // the list, which sent Down from the top right to the bottom left. (With a
-                    // move's description open there is no grid on screen: list order.)
-                    const u8 other = m_cursor < 2 ? m_cursor + 2 : m_cursor - 2;
-                    if (other < snap.moveCount)
-                        m_cursor = other;
-                }
-                else if (pressed & BattleKeys::Up)
-                    m_cursor = StepCursor(m_cursor, snap.moveCount, -1);
-                else if (pressed & BattleKeys::Down)
-                    m_cursor = StepCursor(m_cursor, snap.moveCount, 1);
-                else if (m_layout == BattleLayout::Bar && (pressed & (BattleKeys::Left | BattleKeys::Right)))
-                {
-                    // Horizontal movement stays in the grid row; an odd final
-                    // row with a single move stays put.
-                    const u8 adjacent = m_cursor ^ 1;
-                    if (adjacent < snap.moveCount)
-                        m_cursor = adjacent;
-                }
+                if (pressed & DirectionKeys)
+                    m_cursor = MoveStep(snap, m_cursor, pressed);
                 else if (pressed & BattleKeys::B)
                     m_queued = MoveBack;
                 else if ((pressed & BattleKeys::A) && m_cursor < snap.moveCount)
@@ -1261,6 +1320,7 @@ namespace Screens
                         m_moveTarget = row.target;
                         m_queued = MoveActions[m_cursor];
                         m_lastMove = m_cursor;
+                        m_lastUsed[snap.choosing & 1] = LastUsed{ MovesDrawn(snap), m_cursor };
                     }
                 }
             }

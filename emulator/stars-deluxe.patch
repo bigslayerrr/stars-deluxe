@@ -14,12 +14,27 @@ index 502fafb03..b54de711f 100644
  if (MSVC)
      add_compile_options(
          /wd4711 # Suppresses `function 'xxxxx' selected for automatic inline expansion` messages
+diff --git a/CMakeModules/GenerateSCMRev.cmake b/CMakeModules/GenerateSCMRev.cmake
+index ddc6249ca..36de934fd 100644
+--- a/CMakeModules/GenerateSCMRev.cmake
++++ b/CMakeModules/GenerateSCMRev.cmake
+@@ -48,4 +48,10 @@ foreach (F IN LISTS HASH_FILES)
+     set(COMBINED "${COMBINED}${TMP}")
+ endforeach()
+ string(MD5 SHADER_CACHE_VERSION "${COMBINED}")
++# Stars Deluxe: since 0.1.0-beta.39 only the near-plane cut on OpenGL ES without GL_EXT_clip_cull_distance changed the
++# shaders, and those programs have a mark of their own (gl_shader_manager.cpp). Players keep their shaders. Any later
++# change to these files gives a new value again.
++if (SHADER_CACHE_VERSION STREQUAL "6f54e9a51197187f92a45aba455adc79")
++    set(SHADER_CACHE_VERSION "45e15dbddf7803548bfc6f938eb94db8")
++endif()
+ configure_file("${CMAKE_SOURCE_DIR}/src/common/scm_rev.cpp.in" "scm_rev.cpp" @ONLY)
 diff --git a/dist/stars-languages/stars_de.ts b/dist/stars-languages/stars_de.ts
 new file mode 100644
-index 000000000..33017a3fb
+index 000000000..7f78aad73
 --- /dev/null
 +++ b/dist/stars-languages/stars_de.ts
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,61 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!DOCTYPE TS>
 +<TS version="2.1" language="de">
@@ -63,68 +78,7 @@ index 000000000..33017a3fb
 +    </message>
 +</context>
 +<context>
-+    <name>MultiplayerState</name>
-+    <message>
-+        <source>Joining Stars Deluxe Online...</source>
-+        <translation>Verbinde mit Stars Deluxe Online...</translation>
-+    </message>
-+    <message>
-+        <source>Stars Deluxe Online</source>
-+        <translation>Stars Deluxe Online</translation>
-+    </message>
-+    <message>
-+        <source>Someone in Stars Deluxe Online is already using that nickname. Choose Join Stars Deluxe Online again to pick another one.</source>
-+        <translation>Jemand in Stars Deluxe Online benutzt diesen Spitznamen schon. Wähle erneut Stars Deluxe Online beitreten, um einen anderen auszusuchen.</translation>
-+    </message>
-+    <message>
-+        <source>Pick a nickname. Other players in the room will see it.
-+4 to 20 letters or numbers (spaces, dots, dashes and underscores are fine too).</source>
-+        <translation>Wähle einen Spitznamen. Die anderen Spieler im Raum sehen ihn.
-+4 bis 20 Buchstaben oder Ziffern (Leerzeichen, Punkte, Bindestriche und Unterstriche gehen auch).</translation>
-+    </message>
-+    <message>
-+        <source>That nickname won't work. Use 4 to 20 letters or numbers (spaces, dots, dashes and underscores are fine too).</source>
-+        <translation>Dieser Spitzname geht nicht. Verwende 4 bis 20 Buchstaben oder Ziffern (Leerzeichen, Punkte, Bindestriche und Unterstriche gehen auch).</translation>
-+    </message>
-+    <message>
-+        <source>The new nickname is used the next time you join.</source>
-+        <translation>Der neue Spitzname gilt beim nächsten Beitritt.</translation>
-+    </message>
-+    <message>
-+        <source>How to trade or battle online</source>
-+        <translation>So tauschst oder kämpfst du online</translation>
-+    </message>
-+    <message>
-+        <source>1. Both players choose Multiplayer &gt; Join Stars Deluxe Online.
-+2. In the game, press X and open Festival Plaza.
-+3. Pick Link Trade or Link Battle and choose each other.
-+
-+Want a room just for you and a friend? One of you picks Create Room, the other Direct Connect to Room with the host's address.</source>
-+        <translation>1. Beide Spieler wählen Mehrspieler &gt; Stars Deluxe Online beitreten.
-+2. Drücke im Spiel X und öffne die Festival-Plaza.
-+3. Wähle Linktausch oder Linkkampf und dann die andere Person.
-+
-+Ein Raum nur für euch zwei? Eine Person wählt Raum erstellen, die andere Direkt mit Raum verbinden mit der Adresse des Hosts.</translation>
-+    </message>
-+</context>
-+<context>
 +    <name>MainWindow</name>
-+    <message>
-+        <source>Join Stars Deluxe Online</source>
-+        <translation>Stars Deluxe Online beitreten</translation>
-+    </message>
-+    <message>
-+        <source>Join the Stars Deluxe room to trade and battle with other players</source>
-+        <translation>Tritt dem Stars-Deluxe-Raum bei, um mit anderen Spielern zu tauschen und zu kämpfen</translation>
-+    </message>
-+    <message>
-+        <source>Change Online Nickname...</source>
-+        <translation>Online-Spitznamen ändern...</translation>
-+    </message>
-+    <message>
-+        <source>How to Trade or Battle Online</source>
-+        <translation>So tauschst oder kämpfst du online</translation>
-+    </message>
 +    <message>
 +        <source>Open Stars Deluxe Folder</source>
 +        <translation>Stars-Deluxe-Ordner öffnen</translation>
@@ -144,10 +98,10 @@ index 000000000..33017a3fb
 +</TS>
 diff --git a/dist/stars-languages/stars_es.ts b/dist/stars-languages/stars_es.ts
 new file mode 100644
-index 000000000..15b098f73
+index 000000000..45f6138dd
 --- /dev/null
 +++ b/dist/stars-languages/stars_es.ts
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,61 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!DOCTYPE TS>
 +<TS version="2.1" language="es">
@@ -191,68 +145,7 @@ index 000000000..15b098f73
 +    </message>
 +</context>
 +<context>
-+    <name>MultiplayerState</name>
-+    <message>
-+        <source>Joining Stars Deluxe Online...</source>
-+        <translation>Entrando en Stars Deluxe Online...</translation>
-+    </message>
-+    <message>
-+        <source>Stars Deluxe Online</source>
-+        <translation>Stars Deluxe Online</translation>
-+    </message>
-+    <message>
-+        <source>Someone in Stars Deluxe Online is already using that nickname. Choose Join Stars Deluxe Online again to pick another one.</source>
-+        <translation>Alguien en Stars Deluxe Online ya usa ese apodo. Vuelve a elegir Entrar en Stars Deluxe Online para escoger otro.</translation>
-+    </message>
-+    <message>
-+        <source>Pick a nickname. Other players in the room will see it.
-+4 to 20 letters or numbers (spaces, dots, dashes and underscores are fine too).</source>
-+        <translation>Elige un apodo. Los demás jugadores de la sala lo verán.
-+De 4 a 20 letras o números (también valen espacios, puntos, guiones y guiones bajos).</translation>
-+    </message>
-+    <message>
-+        <source>That nickname won't work. Use 4 to 20 letters or numbers (spaces, dots, dashes and underscores are fine too).</source>
-+        <translation>Ese apodo no sirve. Usa de 4 a 20 letras o números (también valen espacios, puntos, guiones y guiones bajos).</translation>
-+    </message>
-+    <message>
-+        <source>The new nickname is used the next time you join.</source>
-+        <translation>El nuevo apodo se usará la próxima vez que entres.</translation>
-+    </message>
-+    <message>
-+        <source>How to trade or battle online</source>
-+        <translation>Cómo intercambiar o combatir en línea</translation>
-+    </message>
-+    <message>
-+        <source>1. Both players choose Multiplayer &gt; Join Stars Deluxe Online.
-+2. In the game, press X and open Festival Plaza.
-+3. Pick Link Trade or Link Battle and choose each other.
-+
-+Want a room just for you and a friend? One of you picks Create Room, the other Direct Connect to Room with the host's address.</source>
-+        <translation>1. Los dos jugadores eligen Multijugador &gt; Entrar en Stars Deluxe Online.
-+2. En el juego, pulsa X y abre la Festi Plaza.
-+3. Elige Intercambio Link o Combate Link y selecciona a la otra persona.
-+
-+¿Quieres una sala solo para ti y otra persona? Una de las dos elige Crear sala y la otra Conectar directamente a la sala con la dirección del anfitrión.</translation>
-+    </message>
-+</context>
-+<context>
 +    <name>MainWindow</name>
-+    <message>
-+        <source>Join Stars Deluxe Online</source>
-+        <translation>Entrar en Stars Deluxe Online</translation>
-+    </message>
-+    <message>
-+        <source>Join the Stars Deluxe room to trade and battle with other players</source>
-+        <translation>Entra en la sala de Stars Deluxe para intercambiar y combatir con otros jugadores</translation>
-+    </message>
-+    <message>
-+        <source>Change Online Nickname...</source>
-+        <translation>Cambiar apodo en línea...</translation>
-+    </message>
-+    <message>
-+        <source>How to Trade or Battle Online</source>
-+        <translation>Cómo intercambiar o combatir en línea</translation>
-+    </message>
 +    <message>
 +        <source>Open Stars Deluxe Folder</source>
 +        <translation>Abrir carpeta de Stars Deluxe</translation>
@@ -272,10 +165,10 @@ index 000000000..15b098f73
 +</TS>
 diff --git a/dist/stars-languages/stars_it.ts b/dist/stars-languages/stars_it.ts
 new file mode 100644
-index 000000000..e82c81326
+index 000000000..715442b91
 --- /dev/null
 +++ b/dist/stars-languages/stars_it.ts
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,61 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!DOCTYPE TS>
 +<TS version="2.1" language="it">
@@ -319,68 +212,7 @@ index 000000000..e82c81326
 +    </message>
 +</context>
 +<context>
-+    <name>MultiplayerState</name>
-+    <message>
-+        <source>Joining Stars Deluxe Online...</source>
-+        <translation>Connessione a Stars Deluxe Online...</translation>
-+    </message>
-+    <message>
-+        <source>Stars Deluxe Online</source>
-+        <translation>Stars Deluxe Online</translation>
-+    </message>
-+    <message>
-+        <source>Someone in Stars Deluxe Online is already using that nickname. Choose Join Stars Deluxe Online again to pick another one.</source>
-+        <translation>Qualcuno in Stars Deluxe Online usa già quel soprannome. Scegli di nuovo Entra in Stars Deluxe Online per sceglierne un altro.</translation>
-+    </message>
-+    <message>
-+        <source>Pick a nickname. Other players in the room will see it.
-+4 to 20 letters or numbers (spaces, dots, dashes and underscores are fine too).</source>
-+        <translation>Scegli un soprannome. Gli altri giocatori nella stanza lo vedranno.
-+Da 4 a 20 lettere o numeri (vanno bene anche spazi, punti, trattini e trattini bassi).</translation>
-+    </message>
-+    <message>
-+        <source>That nickname won't work. Use 4 to 20 letters or numbers (spaces, dots, dashes and underscores are fine too).</source>
-+        <translation>Quel soprannome non va bene. Usa da 4 a 20 lettere o numeri (vanno bene anche spazi, punti, trattini e trattini bassi).</translation>
-+    </message>
-+    <message>
-+        <source>The new nickname is used the next time you join.</source>
-+        <translation>Il nuovo soprannome verrà usato la prossima volta che entri.</translation>
-+    </message>
-+    <message>
-+        <source>How to trade or battle online</source>
-+        <translation>Come scambiare o lottare online</translation>
-+    </message>
-+    <message>
-+        <source>1. Both players choose Multiplayer &gt; Join Stars Deluxe Online.
-+2. In the game, press X and open Festival Plaza.
-+3. Pick Link Trade or Link Battle and choose each other.
-+
-+Want a room just for you and a friend? One of you picks Create Room, the other Direct Connect to Room with the host's address.</source>
-+        <translation>1. Entrambi i giocatori scelgono Multigiocatore &gt; Entra in Stars Deluxe Online.
-+2. Nel gioco, premi X e apri la Festiplaza.
-+3. Scegli Scambio Link o Lotta Link e seleziona l'altra persona.
-+
-+Vuoi una stanza solo per voi due? Una persona sceglie Crea stanza, l'altra Connetti direttamente alla stanza con l'indirizzo di chi ospita.</translation>
-+    </message>
-+</context>
-+<context>
 +    <name>MainWindow</name>
-+    <message>
-+        <source>Join Stars Deluxe Online</source>
-+        <translation>Entra in Stars Deluxe Online</translation>
-+    </message>
-+    <message>
-+        <source>Join the Stars Deluxe room to trade and battle with other players</source>
-+        <translation>Entra nella stanza di Stars Deluxe per scambiare e lottare con altri giocatori</translation>
-+    </message>
-+    <message>
-+        <source>Change Online Nickname...</source>
-+        <translation>Cambia soprannome online...</translation>
-+    </message>
-+    <message>
-+        <source>How to Trade or Battle Online</source>
-+        <translation>Come scambiare o lottare online</translation>
-+    </message>
 +    <message>
 +        <source>Open Stars Deluxe Folder</source>
 +        <translation>Apri cartella di Stars Deluxe</translation>
@@ -400,10 +232,10 @@ index 000000000..e82c81326
 +</TS>
 diff --git a/dist/stars-languages/stars_pt_BR.ts b/dist/stars-languages/stars_pt_BR.ts
 new file mode 100644
-index 000000000..ae2388d36
+index 000000000..e84770eb0
 --- /dev/null
 +++ b/dist/stars-languages/stars_pt_BR.ts
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,61 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!DOCTYPE TS>
 +<TS version="2.1" language="pt_BR">
@@ -447,68 +279,7 @@ index 000000000..ae2388d36
 +    </message>
 +</context>
 +<context>
-+    <name>MultiplayerState</name>
-+    <message>
-+        <source>Joining Stars Deluxe Online...</source>
-+        <translation>Entrando no Stars Deluxe Online...</translation>
-+    </message>
-+    <message>
-+        <source>Stars Deluxe Online</source>
-+        <translation>Stars Deluxe Online</translation>
-+    </message>
-+    <message>
-+        <source>Someone in Stars Deluxe Online is already using that nickname. Choose Join Stars Deluxe Online again to pick another one.</source>
-+        <translation>Alguém no Stars Deluxe Online já está usando esse apelido. Escolha Entrar no Stars Deluxe Online de novo para pegar outro.</translation>
-+    </message>
-+    <message>
-+        <source>Pick a nickname. Other players in the room will see it.
-+4 to 20 letters or numbers (spaces, dots, dashes and underscores are fine too).</source>
-+        <translation>Escolha um apelido. Os outros jogadores na sala vão vê-lo.
-+De 4 a 20 letras ou números (espaços, pontos, hifens e sublinhados também valem).</translation>
-+    </message>
-+    <message>
-+        <source>That nickname won't work. Use 4 to 20 letters or numbers (spaces, dots, dashes and underscores are fine too).</source>
-+        <translation>Esse apelido não serve. Use de 4 a 20 letras ou números (espaços, pontos, hifens e sublinhados também valem).</translation>
-+    </message>
-+    <message>
-+        <source>The new nickname is used the next time you join.</source>
-+        <translation>O novo apelido será usado na próxima vez que você entrar.</translation>
-+    </message>
-+    <message>
-+        <source>How to trade or battle online</source>
-+        <translation>Como trocar ou batalhar online</translation>
-+    </message>
-+    <message>
-+        <source>1. Both players choose Multiplayer &gt; Join Stars Deluxe Online.
-+2. In the game, press X and open Festival Plaza.
-+3. Pick Link Trade or Link Battle and choose each other.
-+
-+Want a room just for you and a friend? One of you picks Create Room, the other Direct Connect to Room with the host's address.</source>
-+        <translation>1. Os dois jogadores escolhem Multijogador &gt; Entrar no Stars Deluxe Online.
-+2. No jogo, aperte X e abra a Festival Plaza.
-+3. Escolha Link Trade ou Link Battle e selecione a outra pessoa.
-+
-+Quer uma sala só para vocês dois? Uma pessoa escolhe Criar sala, e a outra Conectar diretamente à sala com o endereço do anfitrião.</translation>
-+    </message>
-+</context>
-+<context>
 +    <name>MainWindow</name>
-+    <message>
-+        <source>Join Stars Deluxe Online</source>
-+        <translation>Entrar no Stars Deluxe Online</translation>
-+    </message>
-+    <message>
-+        <source>Join the Stars Deluxe room to trade and battle with other players</source>
-+        <translation>Entre na sala do Stars Deluxe para trocar e batalhar com outros jogadores</translation>
-+    </message>
-+    <message>
-+        <source>Change Online Nickname...</source>
-+        <translation>Mudar apelido online...</translation>
-+    </message>
-+    <message>
-+        <source>How to Trade or Battle Online</source>
-+        <translation>Como trocar ou batalhar online</translation>
-+    </message>
 +    <message>
 +        <source>Open Stars Deluxe Folder</source>
 +        <translation>Abrir pasta do Stars Deluxe</translation>
@@ -44619,9 +44390,27 @@ literal 0
 HcmV?d00001
 
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/CitraApplication.kt b/src/android/app/src/main/java/org/citra/citra_emu/CitraApplication.kt
-index 327717e7a..abd7cd1b5 100644
+index 327717e7a..b8272d103 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/CitraApplication.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/CitraApplication.kt
+@@ -22,7 +22,7 @@ class CitraApplication : Application() {
+         with(getSystemService(NotificationManager::class.java)) {
+             // General notification
+             val name: CharSequence = getString(R.string.app_notification_channel_name)
+-            val description = getString(R.string.app_notification_channel_description)
++            val description = getString(R.string.stars_notification_channel_description)
+             val generalChannel = NotificationChannel(
+                 getString(R.string.app_notification_channel_id),
+                 name,
+@@ -40,7 +40,7 @@ class CitraApplication : Application() {
+                 NotificationManager.IMPORTANCE_DEFAULT
+             )
+             ciaChannel.description =
+-                getString(R.string.cia_install_notification_channel_description)
++                getString(R.string.stars_cia_install_channel_description)
+             ciaChannel.setSound(null, null)
+             ciaChannel.vibrationPattern = null
+             createNotificationChannel(ciaChannel)
 @@ -49,19 +49,48 @@ class CitraApplication : Application() {
  
      override fun onCreate() {
@@ -44672,7 +44461,7 @@ index 327717e7a..abd7cd1b5 100644
          Log.info("Device Model - ${Build.MODEL}")
          if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/NativeLibrary.kt b/src/android/app/src/main/java/org/citra/citra_emu/NativeLibrary.kt
-index b72ed2453..8cb95dd24 100644
+index b72ed2453..a39562e17 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/NativeLibrary.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/NativeLibrary.kt
 @@ -98,6 +98,24 @@ object NativeLibrary {
@@ -44700,6 +44489,24 @@ index b72ed2453..8cb95dd24 100644
      external fun onTouchEvent(xAxis: Float, yAxis: Float, pressed: Boolean): Boolean
  
      /**
+@@ -328,7 +346,7 @@ object NativeLibrary {
+             CoreError.ErrorSavestateBuildMismatch -> {
+                 title = emulationActivity.getString(R.string.core_error_savestate_build_mismatch)
+                 message =
+-                    emulationActivity.getString(R.string.savestate_build_mismatch_message, details)
++                    emulationActivity.getString(R.string.stars_savestate_build_mismatch_message, details)
+                 canContinue = true
+             }
+ 
+@@ -487,7 +505,7 @@ object NativeLibrary {
+ 
+                 CoreError.ErrorLoaderErrorEncrypted -> {
+                     title = getString(R.string.loader_error_encrypted)
+-                    message = getString(R.string.loader_error_encrypted_description)
++                    message = getString(R.string.stars_loader_error_encrypted_description)
+                 }
+ 
+                 CoreError.ErrorArticDisconnected -> {
 @@ -662,12 +680,29 @@ object NativeLibrary {
              }
          }
@@ -44774,10 +44581,10 @@ index b72ed2453..8cb95dd24 100644
              var fileName: String? = null
              context.contentResolver.query(
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/activities/EmulationActivity.kt b/src/android/app/src/main/java/org/citra/citra_emu/activities/EmulationActivity.kt
-index 108fd3c6e..d1f737668 100644
+index 108fd3c6e..b6e5690e1 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/activities/EmulationActivity.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/activities/EmulationActivity.kt
-@@ -100,7 +100,18 @@ class EmulationActivity : AppCompatActivity() {
+@@ -100,7 +100,21 @@ class EmulationActivity : AppCompatActivity() {
              DirectoryInitialization.DirectoryInitializationState.CITRA_DIRECTORIES_INITIALIZED
      }
  
@@ -44789,22 +44596,45 @@ index 108fd3c6e..d1f737668 100644
      override fun onCreate(savedInstanceState: Bundle?) {
 +        // Stars Deluxe: every start counts (a tap on the game in the list too, not only the
 +        // auto-start): a closed app before 20 s means it closed while starting (MainActivity).
-+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(applicationContext).edit()
-+            .putBoolean(org.citra.citra_emu.ui.main.MainActivity.STARS_AUTOSTART_PENDING, true).apply()
-+        // Stars Deluxe: the game got going (20 s): the next cold start may auto-start again.
-+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ clearStarsAutoStartPending() }, 20000)
++        // Not when Android only builds the screen again around the running game (turned, folded).
++        if (savedInstanceState == null || !NativeLibrary.isRunning()) {
++            androidx.preference.PreferenceManager.getDefaultSharedPreferences(applicationContext).edit()
++                .putBoolean(org.citra.citra_emu.ui.main.MainActivity.STARS_AUTOSTART_PENDING, true).apply()
++            // Stars Deluxe: the game got going (20 s): the next cold start may auto-start again.
++            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ clearStarsAutoStartPending() }, 20000)
++        }
          requestWindowFeature(Window.FEATURE_NO_TITLE)
  
          RefreshRateUtil.enforceRefreshRate(this, sixtyHz = true)
-@@ -248,6 +259,7 @@ class EmulationActivity : AppCompatActivity() {
+@@ -218,6 +232,11 @@ class EmulationActivity : AppCompatActivity() {
+     }
+ 
+     override fun onStop() {
++        // Stars Deluxe: Android 10 can't say why the app closed, so there every close within the 20 s
++        // counts as a crash. Not one after leaving the game: that is a swipe away or a memory kill.
++        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R && !isChangingConfigurations) {
++            clearStarsAutoStartPending()
++        }
+         secondaryDisplayManager.releasePresentation()
+         super.onStop()
+     }
+@@ -243,11 +262,15 @@ class EmulationActivity : AppCompatActivity() {
+     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+         super.onRestoreInstanceState(savedInstanceState)
+         isEmulationRunning = savedInstanceState.getBoolean("isEmulationRunning", false)
++        // Stars Deluxe: after Android closed the app in the background the game starts from the
++        // beginning, so the screen does too (it hid the loading card and stayed black).
++        if (!NativeLibrary.isRunning()) return
+         isEmulationReady = savedInstanceState.getBoolean("isEmulationReady", false)
+         isRotationBlocked = savedInstanceState.getBoolean("isRotationBlocked", isRotationBlocked)
      }
  
      override fun onDestroy() {
-+        clearStarsAutoStartPending()
++        if (isFinishing) clearStarsAutoStartPending()   // Stars Deluxe: turning the phone closes nothing
          EmulationLifecycleUtil.removeHook(onShutdown)
          NativeLibrary.playTimeManagerStop()
          isEmulationRunning = false
-@@ -303,11 +315,7 @@ class EmulationActivity : AppCompatActivity() {
+@@ -303,11 +326,7 @@ class EmulationActivity : AppCompatActivity() {
              isRotationBlocked = false
              applyOrientationSettings()
          }
@@ -44817,7 +44647,7 @@ index 108fd3c6e..d1f737668 100644
      }
  
      fun displayMultiplayerDialog() {
-@@ -341,14 +349,37 @@ class EmulationActivity : AppCompatActivity() {
+@@ -341,14 +360,37 @@ class EmulationActivity : AppCompatActivity() {
      }
  
      private fun applyOrientationSettings() {
@@ -44926,7 +44756,7 @@ index b45c2706a..52e739e89 100644
      SWAP_SCREEN(SettingKeys.swap_screen(), Settings.SECTION_LAYOUT, false),
      INSTANT_DEBUG_LOG(SettingKeys.instant_debug_log(), Settings.SECTION_DEBUG, false),
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/features/settings/model/IntSetting.kt b/src/android/app/src/main/java/org/citra/citra_emu/features/settings/model/IntSetting.kt
-index f4108f34a..a0ff0631e 100644
+index f4108f34a..6b6cd8e4b 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/features/settings/model/IntSetting.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/features/settings/model/IntSetting.kt
 @@ -9,8 +9,9 @@ import org.citra.citra_emu.features.settings.SettingKeys
@@ -45015,8 +44845,64 @@ index f4108f34a..a0ff0631e 100644
      override val isRuntimeEditable: Boolean
          get() {
              for (setting in NOT_RUNTIME_EDITABLE) {
+@@ -90,6 +108,23 @@ enum class IntSetting(
+             AUDIO_INPUT_TYPE
+         )
+ 
++        // Stars Deluxe: the settings whose default depends on the graphics chip (defaultValue).
++        private val CHIP_DEFAULTS =
++            listOf(TEXTURE_FILTER, RESOLUTION_FACTOR, CPU_CLOCK_SPEED, GRAPHICS_API)
++
++        fun hasChipDefault(setting: AbstractSetting?): Boolean =
++            setting is IntSetting && setting in CHIP_DEFAULTS
++
++        // Stars Deluxe: `int` starts as defaultValue while each constant is still being built, when
++        // "this == GRAPHICS_API" compares with a constant that isn't there yet: the chip's own
++        // defaults never arrived. A Mali phone started on OpenGL ES, Settings showed Vulkan, and
++        // choosing Vulkan saved nothing (no change). Here all the constants exist.
++        init {
++            for (setting in CHIP_DEFAULTS) {
++                setting.int = setting.defaultValue
++            }
++        }
++
+         fun from(key: String): IntSetting? = IntSetting.values().firstOrNull { it.key == key }
+ 
+         fun clear() = IntSetting.values().forEach { it.int = it.defaultValue }
+diff --git a/src/android/app/src/main/java/org/citra/citra_emu/features/settings/ui/SettingsAdapter.kt b/src/android/app/src/main/java/org/citra/citra_emu/features/settings/ui/SettingsAdapter.kt
+index 7c009a04c..f23f4bb03 100644
+--- a/src/android/app/src/main/java/org/citra/citra_emu/features/settings/ui/SettingsAdapter.kt
++++ b/src/android/app/src/main/java/org/citra/citra_emu/features/settings/ui/SettingsAdapter.kt
+@@ -46,6 +46,7 @@ import org.citra.citra_emu.features.settings.model.AbstractSetting
+ import org.citra.citra_emu.features.settings.model.AbstractShortSetting
+ import org.citra.citra_emu.features.settings.model.AbstractStringSetting
+ import org.citra.citra_emu.features.settings.model.FloatSetting
++import org.citra.citra_emu.features.settings.model.IntSetting
+ import org.citra.citra_emu.features.settings.model.ScaledFloatSetting
+ import org.citra.citra_emu.features.settings.model.view.DateTimeSetting
+ import org.citra.citra_emu.features.settings.model.view.InputBindingSetting
+@@ -481,7 +482,9 @@ class SettingsAdapter(private val fragmentView: SettingsFragmentView, public val
+                     val setting = when (it.setting) {
+                         is AbstractIntSetting -> {
+                             val value = getValueForSingleChoiceSelection(it, which)
+-                            if (it.selectedValue != value) {
++                            // Stars Deluxe: a default that depends on the graphics chip may change
++                            // with a later version. Choosing the value already shown keeps it.
++                            if (it.selectedValue != value || IntSetting.hasChipDefault(it.setting)) {
+                                 fragmentView?.onSettingChanged()
+                             }
+                             it.setSelectedValue(value)
+@@ -535,7 +538,7 @@ class SettingsAdapter(private val fragmentView: SettingsFragmentView, public val
+                 val sliderSetting = clickedItem as? SliderSetting
+                 sliderSetting?.let {
+                     val sliderval = (it.selectedFloat * 100).roundToInt().toFloat() / 100
+-                    if (sliderval != sliderProgress) {
++                    if (sliderval != sliderProgress || IntSetting.hasChipDefault(it.setting)) {
+                         fragmentView?.onSettingChanged()
+                     }
+                     when (it.setting) {
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/features/settings/ui/SettingsFragmentPresenter.kt b/src/android/app/src/main/java/org/citra/citra_emu/features/settings/ui/SettingsFragmentPresenter.kt
-index 044216e6c..af4c79d8f 100644
+index 044216e6c..e8ba95265 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/features/settings/ui/SettingsFragmentPresenter.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/features/settings/ui/SettingsFragmentPresenter.kt
 @@ -168,14 +168,10 @@ class SettingsFragmentPresenter(private val fragmentView: SettingsFragmentView)
@@ -45110,6 +44996,43 @@ index 044216e6c..af4c79d8f 100644
              add(
                  SwitchSetting(
                      BooleanSetting.LLE_APPLETS,
+@@ -616,25 +576,8 @@ class SettingsFragmentPresenter(private val fragmentView: SettingsFragmentView)
+                 )
+             )
+ 
+-            add(HeaderSetting(R.string.plugin_loader))
+-            add(
+-                SwitchSetting(
+-                    BooleanSetting.PLUGIN_LOADER,
+-                    R.string.plugin_loader,
+-                    R.string.plugin_loader_description,
+-                    BooleanSetting.PLUGIN_LOADER.key,
+-                    BooleanSetting.PLUGIN_LOADER.defaultValue
+-                )
+-            )
+-            add(
+-                SwitchSetting(
+-                    BooleanSetting.ALLOW_PLUGIN_LOADER,
+-                    R.string.allow_plugin_loader,
+-                    R.string.allow_plugin_loader_description,
+-                    BooleanSetting.ALLOW_PLUGIN_LOADER.key,
+-                    BooleanSetting.ALLOW_PLUGIN_LOADER.defaultValue
+-                )
+-            )
++            // Stars Deluxe: no 3GX plugin loader switches here. The mod is a plugin, so the loader
++            // is always on (jni/config.cpp).
+             add(HeaderSetting(R.string.storage))
+             add(
+                 SwitchSetting(
+@@ -1961,7 +1904,7 @@ class SettingsFragmentPresenter(private val fragmentView: SettingsFragmentView)
+                 SwitchSetting(
+                     BooleanSetting.INSTANT_DEBUG_LOG,
+                     R.string.instant_debug_log,
+-                    R.string.instant_debug_log_description,
++                    R.string.stars_instant_debug_log_description,
+                     BooleanSetting.INSTANT_DEBUG_LOG.key,
+                     BooleanSetting.INSTANT_DEBUG_LOG.defaultValue
+                 )
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/fragments/CitraDirectoryDialogFragment.kt b/src/android/app/src/main/java/org/citra/citra_emu/fragments/CitraDirectoryDialogFragment.kt
 index e1a3bc11a..18611a83e 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/fragments/CitraDirectoryDialogFragment.kt
@@ -45132,7 +45055,7 @@ index e1a3bc11a..18611a83e 100644
  
          isCancelable = false
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/fragments/EmulationFragment.kt b/src/android/app/src/main/java/org/citra/citra_emu/fragments/EmulationFragment.kt
-index 63430daba..273a6eba2 100644
+index 63430daba..5c1ecb296 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/fragments/EmulationFragment.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/fragments/EmulationFragment.kt
 @@ -217,6 +217,16 @@ class EmulationFragment :
@@ -45205,6 +45128,15 @@ index 63430daba..273a6eba2 100644
          Choreographer.getInstance().removeFrameCallback(this)
          super.onPause()
      }
+@@ -597,7 +623,7 @@ class EmulationFragment :
+         ) {
+             Toast.makeText(
+                 context,
+-                R.string.external_storage_not_mounted,
++                R.string.stars_external_storage_not_mounted,
+                 Toast.LENGTH_SHORT
+             ).show()
+         }
 @@ -657,7 +683,7 @@ class EmulationFragment :
                              Toast.LENGTH_SHORT
                          ).show()
@@ -45365,11 +45297,24 @@ index 1b9dc8793..de6d436a7 100644
              !BuildUtil.isGooglePlayBuild &&
              BooleanSetting.CHECK_FOR_UPDATES.boolean &&
              !homeViewModel.updatePromptShown
+diff --git a/src/android/app/src/main/java/org/citra/citra_emu/fragments/GrantMissingFilesystemPermissionFragment.kt b/src/android/app/src/main/java/org/citra/citra_emu/fragments/GrantMissingFilesystemPermissionFragment.kt
+index cab59d353..ef36757c2 100644
+--- a/src/android/app/src/main/java/org/citra/citra_emu/fragments/GrantMissingFilesystemPermissionFragment.kt
++++ b/src/android/app/src/main/java/org/citra/citra_emu/fragments/GrantMissingFilesystemPermissionFragment.kt
+@@ -46,7 +46,7 @@ class GrantMissingFilesystemPermissionFragment : DialogFragment() {
+ 
+         return MaterialAlertDialogBuilder(requireContext())
+             .setTitle(R.string.filesystem_permission_warning)
+-            .setMessage(R.string.filesystem_permission_lost)
++            .setMessage(R.string.stars_filesystem_permission_lost)
+             .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int ->
+                 requestPermissionFunction()
+             }
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/fragments/HomeSettingsFragment.kt b/src/android/app/src/main/java/org/citra/citra_emu/fragments/HomeSettingsFragment.kt
-index 48904aa2f..17c3bcb8f 100644
+index 48904aa2f..3f7af0c7b 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/fragments/HomeSettingsFragment.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/fragments/HomeSettingsFragment.kt
-@@ -83,72 +83,12 @@ class HomeSettingsFragment : Fragment() {
+@@ -83,75 +83,15 @@ class HomeSettingsFragment : Fragment() {
                  R.drawable.ic_settings,
                  { SettingsActivity.launch(requireContext(), SettingsFile.FILE_NAME_CONFIG, "") }
              ),
@@ -45441,21 +45386,81 @@ index 48904aa2f..17c3bcb8f 100644
 -            ),
              HomeSetting(
                  R.string.share_log,
-                 R.string.share_log_description,
+-                R.string.share_log_description,
++                R.string.stars_share_log_description,
+                 R.drawable.ic_share,
+                 { shareLog() }
+             ),
+@@ -170,14 +110,14 @@ class HomeSettingsFragment : Fragment() {
+             ),
+             HomeSetting(
+                 R.string.select_citra_user_folder,
+-                R.string.select_citra_user_folder_home_description,
++                R.string.stars_user_folder_home_description,
+                 R.drawable.ic_home,
+                 { PermissionsHandler.compatibleSelectDirectory(mainActivity.openCitraDirectory) },
+                 details = homeViewModel.userDir
+             ),
+             HomeSetting(
+                 R.string.select_games_folder,
+-                R.string.select_games_folder_description,
++                R.string.stars_select_games_folder_description,
+                 R.drawable.ic_add,
+                 { getGamesDirectory.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).data) },
+                 details = homeViewModel.gamesDir
+diff --git a/src/android/app/src/main/java/org/citra/citra_emu/fragments/SelectUserDirectoryDialogFragment.kt b/src/android/app/src/main/java/org/citra/citra_emu/fragments/SelectUserDirectoryDialogFragment.kt
+index e89fb541a..4d2b0010e 100644
+--- a/src/android/app/src/main/java/org/citra/citra_emu/fragments/SelectUserDirectoryDialogFragment.kt
++++ b/src/android/app/src/main/java/org/citra/citra_emu/fragments/SelectUserDirectoryDialogFragment.kt
+@@ -24,7 +24,7 @@ class SelectUserDirectoryDialogFragment(
+ 
+     private val title = titleOverride ?: R.string.select_citra_user_folder
+     private val description =
+-        descriptionOverride ?: R.string.selecting_user_directory_without_write_permissions
++        descriptionOverride ?: R.string.stars_user_folder_lost
+ 
+     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+         mainActivity = requireActivity() as MainActivity
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/fragments/SetupFragment.kt b/src/android/app/src/main/java/org/citra/citra_emu/fragments/SetupFragment.kt
-index b2ae300c3..f028f7c62 100644
+index b2ae300c3..614be1647 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/fragments/SetupFragment.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/fragments/SetupFragment.kt
-@@ -109,7 +109,7 @@ class SetupFragment : Fragment() {
+@@ -109,9 +109,9 @@ class SetupFragment : Fragment() {
          pages.apply {
              add(
                  SetupPage(
 -                    R.drawable.ic_citra_full,
 +                    R.drawable.stars_deluxe_logo,
                      R.string.welcome,
-                     R.string.welcome_description,
+-                    R.string.welcome_description,
++                    R.string.stars_welcome_description,
                      0,
-@@ -194,94 +194,11 @@ class SetupFragment : Fragment() {
+                     true,
+                     R.string.get_started,
+@@ -137,7 +137,7 @@ class SetupFragment : Fragment() {
+                 SetupPage(
+                     R.drawable.ic_permission,
+                     R.string.permissions,
+-                    R.string.permissions_description,
++                    R.string.stars_permissions_description,
+                     0,
+                     false,
+                     0,
+@@ -147,7 +147,7 @@ class SetupFragment : Fragment() {
+                                 PageButton(
+                                     R.drawable.ic_folder,
+                                     R.string.filesystem_permission,
+-                                    R.string.filesystem_permission_description,
++                                    R.string.stars_filesystem_permission_description,
+                                     buttonAction = {
+                                         pageButtonCallback = it
+                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+@@ -190,98 +190,15 @@ class SetupFragment : Fragment() {
+                                     isUnskippable = true,
+                                     hasWarning = true,
+                                     R.string.filesystem_permission_warning,
+-                                    R.string.filesystem_permission_warning_description
++                                    R.string.stars_filesystem_permission_warning_description
                                  )
                              )
                          }
@@ -45553,6 +45558,33 @@ index b2ae300c3..f028f7c62 100644
                      // External Storage
                      if (!BuildUtil.isGooglePlayBuild) {
                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+@@ -336,7 +253,7 @@ class SetupFragment : Fragment() {
+                                 isUnskippable = true,
+                                 hasWarning = false,
+                                 R.string.cannot_skip,
+-                                R.string.cannot_skip_directory_description,
++                                R.string.stars_cannot_skip_directory_description,
+                                 R.string.cannot_skip_directory_help
+ 
+                             )
+@@ -345,7 +262,7 @@ class SetupFragment : Fragment() {
+                             PageButton(
+                                 R.drawable.ic_controller,
+                                 R.string.games,
+-                                R.string.games_description,
++                                R.string.stars_games_description,
+                                 buttonAction = {
+                                     pageButtonCallback = it
+                                     mainActivity.setupGetGamesDirectory.launch(
+@@ -386,7 +303,7 @@ class SetupFragment : Fragment() {
+                 SetupPage(
+                     R.drawable.ic_check,
+                     R.string.done,
+-                    R.string.done_description,
++                    R.string.stars_done_description,
+                     R.drawable.ic_arrow_forward,
+                     false,
+                     R.string.text_continue,
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/overlay/GameFontHd.kt b/src/android/app/src/main/java/org/citra/citra_emu/overlay/GameFontHd.kt
 new file mode 100644
 index 000000000..03042ef78
@@ -47434,40 +47466,115 @@ index 000000000..ca39e716c
 +}
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/overlay/StarsPlugin.kt b/src/android/app/src/main/java/org/citra/citra_emu/overlay/StarsPlugin.kt
 new file mode 100644
-index 000000000..f8464fbd7
+index 000000000..d216b6058
 --- /dev/null
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/overlay/StarsPlugin.kt
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,235 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +// Stars Deluxe: the app carries the Stars Deluxe plugin (assets/plugin/usum-onescreen.3gx, put
 +// there by tools/package.sh) and installs it into the user folder's
 +// sdmc/luma/plugins/00040000001B5000/ on start, so players never copy files by hand.
 +//
-+// It never overwrites a plugin someone put there themselves: it writes when the file is
-+// missing, or when the file is exactly the copy an earlier version of the app installed (an
-+// app update brings a newer plugin). Anything else is left alone. The menu translations
-+// (assets/lang/*.json) go to the plugin folder's lang/ the same way, file by file.
++// It never overwrites a plugin someone put there themselves. The app remembers what it wrote last,
++// but that is lost with "Clear storage" or an uninstall, and a folder copied to a new phone comes
++// without it: so every plugin we released is ours too (assets/plugin/known-files.txt).
++// What happens to the file that is there:
++//   ours, or the start of ours (a copy that broke off)  replaced
++//   not a whole plugin (it broke off: disk full, ...)   kept as NAME.old, then replaced
++//   not ours, and the app never installed one           kept as NAME.old, then replaced
++//   not ours, but the app has installed one before      put there by hand since: left alone
++// The new file is written as NAME.new and takes the old one's place only once it is whole.
++// The menu translations (assets/lang/*.json) go to the plugin folder's lang/ the same way, file by
++// file. The desktop app has the same rules (stars_overlay.cpp, InstallCarriedFile).
 +
 +package org.citra.citra_emu.overlay
 +
 +import android.content.Context
++import android.net.Uri
++import android.os.ParcelFileDescriptor
 +import org.citra.citra_emu.CitraApplication
 +import org.citra.citra_emu.utils.FileUtil
++import java.io.IOException
++import java.io.SyncFailedException
 +import java.security.MessageDigest
 +
 +object StarsPlugin {
 +    private const val ASSET = "plugin/usum-onescreen.3gx"
++    private const val KNOWN = "plugin/known-files.txt"
 +    private const val DIR = "/sdmc/luma/plugins/00040000001B5000"
 +    private const val NAME = "usum-onescreen.3gx"
 +    private const val PREFS = "stars_deluxe"
 +    private const val KEY_INSTALLED = "plugin_installed_sha1"
 +    private const val KEY_INSTALLED_AT = "plugin_installed_at"
++    private const val KEY_TOLD = "plugin_by_hand_told_sha1"
++    private const val BY_HAND = "replaced by hand, left alone"
 +
 +    private fun sha1(bytes: ByteArray): String =
 +        MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
 +
-+    /** Writes [bytes] to [dir]/[name] when the file is missing or is the copy the app wrote last
-+     *  time (its SHA-1 kept under [key]); a file someone changed is left alone. */
++    /** Whether we released a file with this sum; [what] is its name in the list. */
++    private fun released(context: Context, sha: String, what: String): Boolean = try {
++        context.assets.open(KNOWN).bufferedReader().use { list -> list.lineSequence().any { it == "$sha  $what" } }
++    } catch (e: Exception) {
++        false
++    }
++
++    private fun read(context: Context, path: String): ByteArray? =
++        context.contentResolver.openInputStream(CitraApplication.documentsTree.getUri(path))?.use { it.readBytes() }
++
++    /** Writes [bytes] as [dir]/[name] and checks what arrived. Throws if it isn't all there. */
++    private fun writeWhole(context: Context, dir: String, name: String, bytes: ByteArray) {
++        val tree = CitraApplication.documentsTree
++        val path = "$dir/$name"
++        if (!tree.exists(path) && !tree.createFile(dir, name)) throw IOException("can't create $path")
++        val file = context.contentResolver.openFileDescriptor(tree.getUri(path), "wt")
++            ?: throw IOException("can't open $path")
++        ParcelFileDescriptor.AutoCloseOutputStream(file).use {
++            it.write(bytes)
++            try {
++                it.fd.sync()
++            } catch (e: SyncFailedException) {
++                // A storage that can't: what arrived is still checked below.
++                android.util.Log.w("StarsDeluxe", "$name: no sync: ${e.message}")
++            }
++        }
++        val back = read(context, path)
++        if (back == null || back.size != bytes.size || sha1(back) != sha1(bytes)) {
++            throw IOException("$path didn't arrive whole")
++        }
++    }
++
++    /** Puts [bytes] in [dir]/[name]'s place. The old file stays as [keepAs], or goes if that is
++     *  null; when anything fails (a full disk) it stays where it was. Throws if it failed. */
++    private fun replace(context: Context, dir: String, name: String, bytes: ByteArray, keepAs: String?) {
++        val tree = CitraApplication.documentsTree
++        val fresh = "$name.new"
++        try {
++            writeWhole(context, dir, fresh, bytes)
++        } catch (t: Throwable) {
++            // Half a file is of no use, and the disk may be full.
++            runCatching { tree.deleteDocument("$dir/$fresh") }
++            throw t
++        }
++        // Android never renames onto a file that exists: the old one steps aside first. Should the
++        // app be closed in between, the next start finds no file and installs it.
++        val aside = keepAs ?: "$name.prev"
++        if (keepAs == null && tree.exists("$dir/$aside")) tree.deleteDocument("$dir/$aside")
++        val stepsAside = tree.exists("$dir/$name")
++        if (stepsAside && !tree.renameFile("$dir/$name", aside)) throw IOException("can't rename $name")
++        try {
++            if (!tree.renameFile("$dir/$fresh", name) || tree.getUri("$dir/$name") == Uri.EMPTY) {
++                throw IOException("can't rename $fresh")
++            }
++        } catch (t: Throwable) {
++            if (stepsAside) runCatching { tree.renameFile("$dir/$aside", name) }
++            throw t
++        }
++        if (keepAs == null && stepsAside) runCatching { tree.deleteDocument("$dir/$aside") }
++    }
++
++    /** Installs [bytes] as [dir]/[name] by the rules at the top of this file. The SHA-1 of what the
++     *  app wrote last is kept under [key]; [what] is the file's name in the log and in the list. */
 +    private fun installFile(context: Context, bytes: ByteArray, dir: String, name: String, key: String, what: String): String {
 +        val bundledSha = sha1(bytes)
 +        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -47475,27 +47582,55 @@ index 000000000..f8464fbd7
 +        val path = "$dir/$name"
 +        return try {
 +            tree.folderUriHelper(dir, createIfNotExists = true) ?: return "can't create $dir"
-+            val existing: ByteArray? = if (tree.exists(path)) {
-+                context.contentResolver.openInputStream(tree.getUri(path))?.use { it.readBytes() }
-+            } else null
-+            val existingSha = existing?.let { sha1(it) }
-+            val write = when {
-+                existing == null -> true
-+                existingSha == bundledSha -> false
-+                existingSha == prefs.getString(key, null) -> true   // our older copy
-+                else -> false                                        // someone else's
++            var keepAs: String? = null
++            var kept = ""
++            if (tree.exists(path)) {
++                val existing = read(context, path) ?: return "can't read $path"
++                val existingSha = sha1(existing)
++                val installed = prefs.getString(key, null)
++                val brokeOff = existing.size < bytes.size && existing.contentEquals(bytes.copyOf(existing.size))
++                val damaged = name.endsWith(".3gx") && !StarsPluginRules.isWhole3gx(existing)
++                val action = StarsPluginRules.decide(
++                    same = existingSha == bundledSha,
++                    ours = existingSha == installed || brokeOff || released(context, existingSha, what),
++                    damaged = damaged,
++                    installedBefore = installed != null
++                )
++                when (action) {
++                    StarsPluginRules.Action.UP_TO_DATE -> {
++                        prefs.edit().putString(key, bundledSha).apply()
++                        return "$what up to date"
++                    }
++                    StarsPluginRules.Action.LEAVE -> return "$what $BY_HAND"
++                    StarsPluginRules.Action.REPLACE -> {}
++                    StarsPluginRules.Action.KEEP_AND_REPLACE -> {
++                        var old = "$name.old"
++                        var n = 2
++                        while (tree.exists("$dir/$old")) old = "$name.old${n++}"
++                        keepAs = old
++                        kept = ", the ${if (damaged) "damaged " else ""}one that was there kept as $old"
++                    }
++                }
 +            }
-+            if (!write) {
-+                if (existingSha == bundledSha) prefs.edit().putString(key, bundledSha).apply()
-+                return if (existingSha == bundledSha) "$what up to date" else "$what replaced by hand, left alone"
-+            }
-+            if (!tree.exists(path) && !tree.createFile(dir, name)) return "can't create $path"
-+            context.contentResolver.openOutputStream(tree.getUri(path), "wt")?.use { it.write(bytes) }
-+                ?: return "can't write $path"
-+            prefs.edit().putString(key, bundledSha).apply()
-+            "$what installed (${bytes.size} bytes)"
-+        } catch (e: Exception) {
-+            "$what install failed: ${e.message}"
++            replace(context, dir, name, bytes, keepAs)
++            prefs.edit().putString(key, bundledSha).commit()
++            "$what installed (${bytes.size} bytes$kept)"
++        } catch (t: Throwable) {
++            "$what install failed, what was there stays: ${t.message}"
++        }
++    }
++
++    /** Says on screen, once for each version of the app, that it left a plugin put there by hand. */
++    private fun tellByHand(context: Context, bundledSha: String) {
++        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++        if (prefs.getString(KEY_TOLD, null) == bundledSha) return
++        prefs.edit().putString(KEY_TOLD, bundledSha).apply()
++        android.os.Handler(android.os.Looper.getMainLooper()).post {
++            android.widget.Toast.makeText(
++                context,
++                "Using the plugin you put in by hand. To get the app's own back, delete $NAME and restart.",
++                android.widget.Toast.LENGTH_LONG
++            ).show()
 +        }
 +    }
 +
@@ -47506,8 +47641,9 @@ index 000000000..f8464fbd7
 +        } catch (e: Exception) {
 +            return "no bundled plugin"
 +        }
-+        val result = installFile(context, bundled, DIR, NAME, KEY_INSTALLED, "plugin")
-+        if (result.startsWith("plugin installed")) {
++        val result = installFile(context, bundled, DIR, NAME, KEY_INSTALLED, NAME)
++        if (result.endsWith(BY_HAND)) tellByHand(context, sha1(bundled))
++        if (result.startsWith("$NAME installed")) {
 +            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
 +                .putLong(KEY_INSTALLED_AT, System.currentTimeMillis()).apply()
 +        }
@@ -47568,6 +47704,73 @@ index 000000000..f8464fbd7
 +        for (line in installLang(context)) android.util.Log.i("StarsDeluxe", line)
 +        android.util.Log.i("StarsDeluxe", markLightDevice())
 +    }
++}
+diff --git a/src/android/app/src/main/java/org/citra/citra_emu/overlay/StarsPluginRules.kt b/src/android/app/src/main/java/org/citra/citra_emu/overlay/StarsPluginRules.kt
+new file mode 100644
+index 000000000..58f633833
+--- /dev/null
++++ b/src/android/app/src/main/java/org/citra/citra_emu/overlay/StarsPluginRules.kt
+@@ -0,0 +1,61 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// Stars Deluxe: what StarsPlugin does with a file that is already where one of ours belongs. No
++// Android types in here: StarsPluginRulesTest runs in a plain JVM. The desktop app has the same
++// rules (stars_overlay.cpp, IsWhole3gx and InstallCarriedFile).
++
++package org.citra.citra_emu.overlay
++
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++
++object StarsPluginRules {
++    enum class Action { UP_TO_DATE, REPLACE, KEEP_AND_REPLACE, LEAVE }
++
++    /**
++     * [same]: it is the file we carry. [ours]: one we released or wrote, or the start of ours.
++     * [damaged]: a plugin that isn't whole. [installedBefore]: the app has installed one here.
++     */
++    fun decide(same: Boolean, ours: Boolean, damaged: Boolean, installedBefore: Boolean): Action = when {
++        same -> Action.UP_TO_DATE
++        ours -> Action.REPLACE
++        // Nobody put half a plugin there on purpose, and the game would start without any.
++        damaged -> Action.KEEP_AND_REPLACE
++        installedBefore -> Action.LEAVE
++        else -> Action.KEEP_AND_REPLACE
++    }
++
++    /**
++     * Whether [file] is a whole 3GX plugin: it has the header, and every part the header names lies
++     * inside the file. The names of the symbols come last, so a copy that broke off anywhere is
++     * found. (The header as the emulator reads it: core/file_sys/plugin_3gx.h.)
++     */
++    fun isWhole3gx(file: ByteArray): Boolean {
++        val magic = "3GX$".toByteArray(Charsets.US_ASCII)
++        if (file.size < HEADER_SIZE || !file.copyOf(magic.size).contentEquals(magic)) return false
++        val data = ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN)
++        fun u32(at: Int): Long = data.getInt(at).toLong() and 0xFFFFFFFFL
++        fun inside(offset: Long, length: Long): Boolean = offset + length <= file.size
++
++        // Author, title, summary, description: a length, then where it is.
++        for (i in 0 until 4) if (!inside(u32(0x14 + 8 * i), u32(0x10 + 8 * i))) return false
++        // Code, read-only data, data: three places, then three sizes.
++        for (i in 0 until 3) if (!inside(u32(0x58 + 4 * i), u32(0x64 + 4 * i))) return false
++        // The titles it is for.
++        if (!inside(u32(0x84), u32(0x80) * 4)) return false
++        // The symbols, 12 bytes each, the last 4 of them where the name starts.
++        val symbols = u32(0x88)
++        val table = u32(0x8C)
++        val names = u32(0x90)
++        if (symbols == 0L) return true
++        if (!inside(table, symbols * 12)) return false
++        var lastName = 0L
++        for (i in 0 until symbols.toInt()) {
++            lastName = maxOf(lastName, u32(table.toInt() + 12 * i + 8))
++        }
++        if (names + lastName >= file.size) return false
++        for (at in (names + lastName).toInt() until file.size) if (file[at] == 0.toByte()) return true
++        return false
++    }
++
++    private const val HEADER_SIZE = 0x94
 +}
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/overlay/StarsTitle.kt b/src/android/app/src/main/java/org/citra/citra_emu/overlay/StarsTitle.kt
 new file mode 100644
@@ -48855,9 +49058,18 @@ index c16b95e6c..8648a1593 100644
  
      val setupOpenCitraDirectory = registerForActivityResult(
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/utils/CiaInstallWorker.kt b/src/android/app/src/main/java/org/citra/citra_emu/utils/CiaInstallWorker.kt
-index b21ac5d97..99a33da10 100644
+index b21ac5d97..260346fae 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/utils/CiaInstallWorker.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/utils/CiaInstallWorker.kt
+@@ -84,7 +84,7 @@ class CiaInstallWorker(val context: Context, params: WorkerParameters) : Worker(
+                 )
+                 installStatusBuilder.setStyle(
+                     NotificationCompat.BigTextStyle()
+-                        .bigText(context.getString(R.string.cia_install_error_encrypted, filename))
++                        .bigText(context.getString(R.string.stars_cia_install_error_encrypted, filename))
+                 )
+             }
+ 
 @@ -146,6 +146,10 @@ class CiaInstallWorker(val context: Context, params: WorkerParameters) : Worker(
                  fileFinal = "!" + NativeLibrary.getNativePath(file.toUri())
              }
@@ -49049,10 +49261,10 @@ index 000000000..c59798914
 +}
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsCrashReport.kt b/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsCrashReport.kt
 new file mode 100644
-index 000000000..a9a506fa9
+index 000000000..4c1810da1
 --- /dev/null
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsCrashReport.kt
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,133 @@
 +// Copyright 2026 Stars Deluxe contributors
 +// Licensed under GPLv2 or any later version
 +
@@ -49115,15 +49327,16 @@ index 000000000..a9a506fa9
 +    }
 +
 +    /**
-+     * MainActivity's fallback test, unchanged in meaning: Android 10, no record, or a failed
-+     * read count as a crash (as before); otherwise StarsCrashText.countsAsCrash.
++     * MainActivity's fallback test: Android 10, no record, or a failed read count as a crash (on
++     * Android 10 EmulationActivity.onStop sorts out the closes that are none); otherwise
++     * StarsCrashText.countsAsCrash.
 +     */
 +    fun lastExitWasCrash(context: Context): Boolean {
 +        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true
 +        return try {
 +            val info = lastExitInfo(context) ?: return true
-+            Log.info("[Stars Deluxe] last exit reason ${info.reason} (${info.description})")
-+            StarsCrashText.countsAsCrash(info.reason)
++            Log.info("[Stars Deluxe] last exit reason ${info.reason}, status ${info.status} (${info.description})")
++            StarsCrashText.countsAsCrash(info.reason, info.status)
 +        } catch (e: Exception) {
 +            true
 +        }
@@ -49187,10 +49400,10 @@ index 000000000..a9a506fa9
 +}
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsCrashText.kt b/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsCrashText.kt
 new file mode 100644
-index 000000000..c97f50301
+index 000000000..67da9feab
 --- /dev/null
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsCrashText.kt
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,162 @@
 +// Copyright 2026 Stars Deluxe contributors
 +// Licensed under GPLv2 or any later version
 +
@@ -49225,6 +49438,9 @@ index 000000000..c97f50301
 +    const val REASON_USER_REQUESTED = 10
 +    const val REASON_USER_STOPPED = 11
 +
++    // android.system.OsConstants.SIGKILL
++    const val SIGKILL = 9
++
 +    class Exit(
 +        val timestamp: Long,
 +        val reason: Int,
@@ -49249,10 +49465,13 @@ index 000000000..c97f50301
 +
 +    /**
 +     * The wider set MainActivity's Vulkan -> OpenGL ES fallback has used since beta.2
-+     * (starsLastExitWasCrash): a signal, a failed start and an unknown reason count too.
++     * (starsLastExitWasCrash): a signal, a failed start and an unknown reason count too. Not SIGKILL:
++     * no crash sends it, and phones that can't report REASON_LOW_MEMORY report a kill for memory
++     * that way (ActivityManager.isLowMemoryKillReportSupported).
 +     */
-+    fun countsAsCrash(reason: Int): Boolean = reportable(reason) ||
-+        reason == REASON_SIGNALED || reason == REASON_INITIALIZATION_FAILURE || reason == REASON_UNKNOWN
++    fun countsAsCrash(reason: Int, status: Int): Boolean = reportable(reason) ||
++        (reason == REASON_SIGNALED && status != SIGKILL) ||
++        reason == REASON_INITIALIZATION_FAILURE || reason == REASON_UNKNOWN
 +
 +    fun reasonName(reason: Int): String = when (reason) {
 +        REASON_UNKNOWN -> "UNKNOWN"
@@ -49451,7 +49670,7 @@ index 0256c3d18..c525b39ef 100644
  
      fun clearCopyInfo() {
 diff --git a/src/android/app/src/main/jni/config.cpp b/src/android/app/src/main/jni/config.cpp
-index f5f80bf95..ea3794f3a 100644
+index f5f80bf95..a84f36969 100644
 --- a/src/android/app/src/main/jni/config.cpp
 +++ b/src/android/app/src/main/jni/config.cpp
 @@ -102,22 +102,40 @@ void Config::ReadSetting(const std::string& group, Settings::Setting<Type, range
@@ -49572,6 +49791,17 @@ index f5f80bf95..ea3794f3a 100644
      ReadSetting("System", Settings::values.lle_applets);
      ReadSetting("System", Settings::values.enable_required_online_lle_modules);
      ReadSetting("System", Settings::values.region_value);
+@@ -272,6 +313,10 @@ void Config::ReadValues() {
+     ReadSetting("System", Settings::values.init_ticks_override);
+     ReadSetting("System", Settings::values.plugin_loader_enabled);
+     ReadSetting("System", Settings::values.allow_plugin_loader);
++    // Stars Deluxe: the mod is a 3GX plugin. With the loader off (a config.ini shared with Azahar,
++    // or the old switch) the plain game started, without a word. Always on.
++    Settings::values.plugin_loader_enabled = true;
++    Settings::values.allow_plugin_loader = true;
+     ReadSetting("System", Settings::values.steps_per_hour);
+     ReadSetting("System", Settings::values.apply_region_free_patch);
+ 
 diff --git a/src/android/app/src/main/jni/config.h b/src/android/app/src/main/jni/config.h
 index f405d326f..d30b1f3cd 100644
 --- a/src/android/app/src/main/jni/config.h
@@ -49590,8 +49820,42 @@ index f405d326f..d30b1f3cd 100644
  class Config {
  private:
      std::unique_ptr<INIReader> android_config;
+diff --git a/src/android/app/src/main/jni/emu_window/emu_window_gl.cpp b/src/android/app/src/main/jni/emu_window/emu_window_gl.cpp
+index 8bb77f555..2c371012c 100644
+--- a/src/android/app/src/main/jni/emu_window/emu_window_gl.cpp
++++ b/src/android/app/src/main/jni/emu_window/emu_window_gl.cpp
+@@ -212,10 +212,19 @@ void EmuWindow_Android_OpenGL::TryPresenting() {
+     }
+     if (presenting_state == PresentingState::Initial) [[unlikely]] {
+         presenting_state = PresentingState::Running;
++        shown_since_start = 0;
+     }
+     if (presenting_state != PresentingState::Running) [[unlikely]] {
+         return;
+     }
++    // Stars Deluxe: this runs at the display's rate (120 Hz on many phones), the game makes at most 60 pictures a
++    // second. The same picture isn't drawn and swapped again; only a new surface gets a few in any case.
++    if (mailbox && !mailbox->HasNewFrame()) {
++        if (shown_since_start >= 8) {
++            return;
++        }
++        shown_since_start++;
++    }
+     eglMakeCurrent(egl_display, egl_surface, egl_surface, egl_context);
+     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+     eglSwapInterval(egl_display, Settings::values.use_vsync ? 1 : 0);
+diff --git a/src/android/app/src/main/jni/emu_window/emu_window_gl.h b/src/android/app/src/main/jni/emu_window/emu_window_gl.h
+index 365cdfc03..bd510da1d 100644
+--- a/src/android/app/src/main/jni/emu_window/emu_window_gl.h
++++ b/src/android/app/src/main/jni/emu_window/emu_window_gl.h
+@@ -47,4 +47,5 @@ private:
+         Stopped,
+     };
+     PresentingState presenting_state{};
++    int shown_since_start = 0;
+ };
 diff --git a/src/android/app/src/main/jni/native.cpp b/src/android/app/src/main/jni/native.cpp
-index fd52ce0d4..7b45154ee 100644
+index fd52ce0d4..7ed1df331 100644
 --- a/src/android/app/src/main/jni/native.cpp
 +++ b/src/android/app/src/main/jni/native.cpp
 @@ -3,6 +3,11 @@
@@ -50001,7 +50265,56 @@ index fd52ce0d4..7b45154ee 100644
  void Java_org_citra_citra_1emu_NativeLibrary_surfaceChanged(JNIEnv* env,
                                                              [[maybe_unused]] jobject obj,
                                                              jobject surf) {
-@@ -1238,6 +1612,33 @@ void Java_org_citra_citra_1emu_NativeLibrary_loadState([[maybe_unused]] JNIEnv*
+@@ -452,6 +826,12 @@ void Java_org_citra_citra_1emu_NativeLibrary_surfaceChanged(JNIEnv* env,
+     LOG_INFO(Frontend, "Surface changed");
+ }
+ 
++// Stars Deluxe: the second window is drawn only while it has a surface: a screen connected while playing sets the
++// flag below before its window is there. Called on the UI thread, which also sets the surface.
++static void StarsUpdateSecondShown() {
++    Frontend::stars_second_window_shown.store(g_stars_second_screen.load() && s_secondary_surface);
++}
++
+ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged(JNIEnv* env,
+                                                                      [[maybe_unused]] jobject obj,
+                                                                      jobject surf) {
+@@ -465,6 +845,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged(JNIEnv* env
+     }
+     s_secondary_surface = ANativeWindow_fromSurface(env, surf);
+     if (!s_secondary_surface) {
++        StarsUpdateSecondShown();
+         return;
+     }
+ 
+@@ -485,6 +866,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged(JNIEnv* env
+     if (notify && system.IsPoweredOn()) {
+         system.GPU().Renderer().NotifySurfaceChanged(true);
+     }
++    StarsUpdateSecondShown();   // last: the window knows its new surface now
+ 
+     LOG_INFO(Frontend, "Secondary Surface changed");
+ }
+@@ -496,6 +878,10 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceDestroyed(
+     if (s_secondary_surface != nullptr) {
+         ANativeWindow_release(s_secondary_surface);
+         s_secondary_surface = nullptr;
++        StarsUpdateSecondShown();
++        if (secondary_window) {
++            secondary_window->OnSurfaceChanged(nullptr); // as surfaceDestroyed: it may not have picked it up yet
++        }
+     }
+ 
+     LOG_INFO(Frontend, "Secondary Surface Destroyed");
+@@ -522,7 +908,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_doFrame([[maybe_unused]] JNIEnv* en
+     if (window) {
+         window->TryPresenting();
+     }
+-    if (secondary_window) {
++    if (secondary_window && Frontend::stars_second_window_shown.load()) {
+         secondary_window->TryPresenting();
+     }
+ }
+@@ -1238,6 +1624,34 @@ void Java_org_citra_citra_1emu_NativeLibrary_loadState([[maybe_unused]] JNIEnv*
      Core::System::GetInstance().SendSignal(Core::System::Signal::Load, slot);
  }
  
@@ -50009,6 +50322,7 @@ index fd52ce0d4..7b45154ee 100644
 +                                                                  [[maybe_unused]] jobject obj,
 +                                                                  jboolean second) {
 +    g_stars_second_screen.store(second == JNI_TRUE);
++    StarsUpdateSecondShown();
 +}
 +
 +void Java_org_citra_citra_1emu_NativeLibrary_setStarsDeviceHints([[maybe_unused]] JNIEnv* env,
@@ -61113,10 +61427,18 @@ index 000000000..126926589
 +    <string name="stars_start_anyway">Avvia comunque</string>
 +</resources>
 diff --git a/src/android/app/src/main/res/values/arrays.xml b/src/android/app/src/main/res/values/arrays.xml
-index 5e8aff30e..6755c15bc 100644
+index 5e8aff30e..ff2e95832 100644
 --- a/src/android/app/src/main/res/values/arrays.xml
 +++ b/src/android/app/src/main/res/values/arrays.xml
-@@ -691,7 +691,7 @@
+@@ -684,14 +684,14 @@
+     </integer-array>
+ 
+     <string-array name="screenOrientations">
+-        <item>@string/layout_screen_orientation_auto_sensor</item>
++        <item>@string/stars_orientation_auto_landscape</item>
+         <item>@string/layout_screen_orientation_landscape</item>
+         <item>@string/layout_screen_orientation_landscape_reverse</item>
+         <item>@string/layout_screen_orientation_portrait</item>
          <item>@string/layout_screen_orientation_portrait_reverse</item>
      </string-array>
      <integer-array name="screenOrientationValues">
@@ -61161,6 +61483,38 @@ index 5843e6757..2d8958625 100644
      <integer name="N3DS_BUTTON_SELECT_X">470</integer>
      <integer name="N3DS_BUTTON_SELECT_Y">850</integer>
      <integer name="N3DS_BUTTON_START_X">550</integer>
+diff --git a/src/android/app/src/main/res/values/stars_strings.xml b/src/android/app/src/main/res/values/stars_strings.xml
+new file mode 100644
+index 000000000..46ecb240c
+--- /dev/null
++++ b/src/android/app/src/main/res/values/stars_strings.xml
+@@ -0,0 +1,26 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Stars Deluxe: our wording where Azahar's own text would mislead. Under names of our own: Azahar's
++     translations (values-xx/strings.xml) still hold the old text for the old names, so a phone in
++     another language showed that. English until values-xx/stars_strings.xml has the text too. -->
++<resources>
++    <string name="stars_notification_channel_description">Stars Deluxe notifications</string>
++    <string name="stars_share_log_description">Share Stars Deluxe\'s log file to debug issues</string>
++    <string name="stars_select_games_folder_description">Allows Stars Deluxe to populate the application list</string>
++    <string name="stars_user_folder_home_description">Changes the files that Stars Deluxe uses to load applications</string>
++    <string name="stars_welcome_description">A few quick steps (file access, your folders, the v1.2 update) and &lt;b>Stars Deluxe&lt;/b> starts Pokémon Ultra Sun by itself from then on.&lt;br>&lt;br>An unofficial fan project, not affiliated with Nintendo or The Pokémon Company. You need your own copy of the game.</string>
++    <string name="stars_games_description">Select the folder that holds your own &lt;b>Pokémon Ultra Sun&lt;/b> dump.</string>
++    <string name="stars_done_description">Last step: install your Ultra Sun v1.2 update (Options … › Install CIA file).\nThen the game starts by itself, every time.</string>
++    <string name="stars_filesystem_permission_warning_description">Stars Deluxe requires permission to manage files on this device in order to store and manage its data.\n\nPlease grant the \"Filesystem\" permission before continuing.</string>
++    <string name="stars_filesystem_permission_description">Grant the filesystem permission below to allow Stars Deluxe to store files.</string>
++    <string name="stars_permissions_description">Allow file access so the app can read your game and keep your save</string>
++    <string name="stars_cannot_skip_directory_description">This step is required to allow Stars Deluxe to work. Please select a directory and then you can continue.</string>
++    <string name="stars_user_folder_lost">Stars Deluxe can\'t write to its user folder any more. Your save and settings are kept in that folder. This can happen after an app or Android update.\n\nChoose the same folder again to continue.</string>
++    <string name="stars_filesystem_permission_lost">Stars Deluxe has lost permission to manage files on this device. This can happen after some app or Android updates. Please re-grant this permission on the next screen to continue using the app.</string>
++    <string name="stars_instant_debug_log_description">Immediately commits the debug log to file. Use this if Stars Deluxe crashes and the log output is being cut.</string>
++    <string name="stars_orientation_auto_landscape">Automatic (landscape)</string>
++    <string name="stars_loader_error_encrypted_description"><![CDATA[This game file is still encrypted, so Stars Deluxe can\'t open it.<br/><br/>Decrypt it with GodMode9 on your own 3DS, or dump your game again, and put the decrypted file in your games folder.]]></string>
++    <string name="stars_external_storage_not_mounted">The external storage needs to be available in order to use Stars Deluxe</string>
++    <string name="stars_savestate_build_mismatch_message"><![CDATA[This save state was made by a different Stars Deluxe build (<b>%1$s</b>), so it can\'t be loaded here.<br/><br/>Save states are tied to the build that made them. Your in-game save is not affected; to keep progress that only exists in this save state, load it in that build and save in the game.]]></string>
++    <string name="stars_cia_install_channel_description">Stars Deluxe notifications during CIA Install</string>
++    <string name="stars_cia_install_error_encrypted">\"%s\" is still encrypted, so it wasn\'t installed.\nInstall a decrypted copy of your Ultra Sun v1.2 update. GodMode9 on your own 3DS can decrypt the file.</string>
++</resources>
 diff --git a/src/android/app/src/main/res/values/stars_styles.xml b/src/android/app/src/main/res/values/stars_styles.xml
 new file mode 100644
 index 000000000..fb865c8de
@@ -61248,10 +61602,10 @@ index 000000000..fb865c8de
 +    </style>
 +</resources>
 diff --git a/src/android/app/src/main/res/values/strings.xml b/src/android/app/src/main/res/values/strings.xml
-index 12bb68cd3..1ab69aa7e 100644
+index 12bb68cd3..57e85bfe6 100644
 --- a/src/android/app/src/main/res/values/strings.xml
 +++ b/src/android/app/src/main/res/values/strings.xml
-@@ -2,13 +2,13 @@
+@@ -2,9 +2,9 @@
  <resources>
  
      <!-- General application strings -->
@@ -61261,30 +61615,10 @@ index 12bb68cd3..1ab69aa7e 100644
 -    <string name="app_notification_channel_name" translatable="false">Azahar</string>
 +    <string name="app_notification_channel_name" translatable="false">Stars Deluxe</string>
      <string name="app_notification_channel_id" translatable="false">Azahar</string>
--    <string name="app_notification_channel_description">Azahar 3DS emulator notifications</string>
--    <string name="app_notification_running">Azahar is Running</string>
--    <string name="app_game_install_description">Next, you will need to select an Applications Folder. Azahar will display all of the 3DS ROMs inside of the selected folder in the app.\n\nCIA ROMs, updates and DLC will need to be installed separately by clicking on the folder icon and selecting Install CIA.</string>
-+    <string name="app_notification_channel_description">Stars Deluxe notifications</string>
-+    <string name="app_notification_running">Stars Deluxe is running</string>
-+    <string name="app_game_install_description">Next, you will need to select an Applications Folder. Stars Deluxe will display all of the 3DS ROMs inside of the selected folder in the app.\n\nCIA ROMs, updates and DLC will need to be installed separately by clicking on the folder icon and selecting Install CIA.</string>
- 
-     <!-- Home Strings -->
-     <string name="grid_menu_core_settings">Settings</string>
-@@ -19,7 +19,7 @@
-     <string name="install_game_content">Install CIA file</string>
-     <string name="install_game_content_description">Install applications, updates or DLC</string>
-     <string name="share_log">Share Log</string>
--    <string name="share_log_description">Share Azahar\'s log file to debug issues</string>
-+    <string name="share_log_description">Share Stars Deluxe\'s log file to debug issues</string>
-     <string name="gpu_driver_manager">GPU Driver Manager</string>
-     <string name="install_gpu_driver">Install GPU driver</string>
-     <string name="install_gpu_driver_description">Install alternative drivers for potentially better performance or accuracy</string>
-@@ -28,12 +28,16 @@
-     <string name="custom_driver_not_supported_description">Custom driver loading isn\'t currently supported for this device.\nCheck this option again in the future to see if support was added!</string>
-     <string name="share_log_not_found">No log file found</string>
-     <string name="select_games_folder">Select Applications Folder</string>
--    <string name="select_games_folder_description">Allows Azahar to populate the application list</string>
-+    <string name="select_games_folder_description">Allows Stars Deluxe to populate the application list</string>
+     <string name="app_notification_channel_description">Azahar 3DS emulator notifications</string>
+     <string name="app_notification_running">Azahar is Running</string>
+@@ -31,6 +31,10 @@
+     <string name="select_games_folder_description">Allows Azahar to populate the application list</string>
      <string name="about">About</string>
      <string name="citra_description">An open-source 3DS emulator</string>
 +    <string name="stars_export_logs">Export logs</string>
@@ -61293,90 +61627,7 @@ index 12bb68cd3..1ab69aa7e 100644
 +    <string name="stars_about">Built on Azahar, an open-source 3DS emulator.\n\nStars Deluxe is an unofficial, non-commercial fan project. It is not affiliated with or endorsed by Nintendo, The Pokémon Company, Creatures Inc., GAME FREAK inc. or the Azahar project. Pokémon and Pokémon Ultra Sun are trademarks of their owners. No game code, data or assets are included; you must use your own legally obtained copy.\n\nReport problems on Stars Deluxe\'s GitHub Issues page, not to Azahar: its developers don\'t support this modified build.</string>
      <string name="about_description">Build version, credits, and more</string>
      <string name="games_dir_selected">Application directory selected</string>
--    <string name="select_citra_user_folder_home_description">Changes the files that Azahar uses to load applications</string>
-+    <string name="select_citra_user_folder_home_description">Changes the files that Stars Deluxe uses to load applications</string>
-     <string name="theme_and_color_description">Modify the look of the app</string>
-     <string name="install_cia_title">Install CIA</string>
- 
-@@ -71,27 +75,27 @@
- 
-     <!-- Setup strings -->
-     <string name="welcome">Welcome!</string>
--    <string name="welcome_description">Learn how to set up &lt;b>Azahar&lt;/b> and jump into emulation.</string>
-+    <string name="welcome_description">A few quick steps (file access, your folders, the v1.2 update) and &lt;b>Stars Deluxe&lt;/b> starts Pokémon Ultra Sun by itself from then on.&lt;br>&lt;br>An unofficial fan project, not affiliated with Nintendo or The Pokémon Company. You need your own copy of the game.</string>
-     <string name="get_started">Get started</string>
-     <string name="step_complete">Complete!</string>
-     <string name="games">Applications</string>
--    <string name="games_description">Select your &lt;b>Applications&lt;/b> folder with the button below.</string>
-+    <string name="games_description">Select the folder that holds your own &lt;b>Pokémon Ultra Sun&lt;/b> dump.</string>
-     <string name="done">Done</string>
--    <string name="done_description">You\'re all set.\nEnjoy using the emulator!</string>
-+    <string name="done_description">Last step: install your Ultra Sun v1.2 update (Options … › Install CIA file).\nThen the game starts by itself, every time.</string>
-     <string name="text_continue">Continue</string>
-     <string name="notifications">Notifications</string>
-     <string name="notifications_description">Grant the notification permission with the button below.</string>
-     <string name="give_permission">Grant permission</string>
-     <string name="notification_warning">Skip granting the notification permission?</string>
--    <string name="notification_warning_description">Azahar won\'t be able to notify you of important information.</string>
-+    <string name="notification_warning_description">Stars Deluxe won\'t be able to notify you of important information.</string>
-     <string name="filesystem_permission_warning">Missing Permissions</string>
--    <string name="filesystem_permission_warning_description">Azahar requires permission to manage files on this device in order to store and manage its data.\n\nPlease grant the \"Filesystem\" permission before continuing.</string>
-+    <string name="filesystem_permission_warning_description">Stars Deluxe requires permission to manage files on this device in order to store and manage its data.\n\nPlease grant the \"Filesystem\" permission before continuing.</string>
-     <string name="camera_permission">Camera</string>
-     <string name="camera_permission_description">Grant the camera permission below to emulate the 3DS camera.</string>
-     <string name="microphone_permission">Microphone</string>
-     <string name="microphone_permission_description">Grant the microphone permission below to emulate the 3DS microphone.</string>
-     <string name="filesystem_permission">Filesystem</string>
--    <string name="filesystem_permission_description">Grant the filesystem permission below to allow Azahar to store files.</string>
-+    <string name="filesystem_permission_description">Grant the filesystem permission below to allow Stars Deluxe to store files.</string>
-     <string name="permission_denied">Permission denied</string>
-     <string name="add_games_warning">Skip selecting applications folder?</string>
-     <string name="add_games_warning_description">Software won\'t be displayed in the Applications list if a folder isn\'t selected.</string>
-@@ -99,7 +103,7 @@
-     <string name="permissions">Permissions</string>
-     <string name="select_emulator_data_folders">Data Folders</string>
-     <string name="select_emulator_data_folders_description"><![CDATA[Select data folders<br/>(User folder is required)]]></string>
--    <string name="permissions_description">Grant optional permissions to use specific features of the emulator</string>
-+    <string name="permissions_description">Allow file access so the app can read your game and keep your save</string>
-     <string name="warning_help">Help</string>
-     <string name="warning_skip">Skip</string>
-     <string name="warning_cancel">Cancel</string>
-@@ -110,14 +114,14 @@
-     <string name="use_prior_lime3ds_directory">Use Prior Lime3DS Directory</string>
-     <string name="select">Select</string>
-     <string name="cannot_skip">You can\'t skip setting up the user folder</string>
--    <string name="cannot_skip_directory_description">This step is required to allow Azahar to work. Please select a directory and then you can continue.</string>
-+    <string name="cannot_skip_directory_description">This step is required to allow Stars Deluxe to work. Please select a directory and then you can continue.</string>
-     <string name="selecting_user_directory_without_write_permissions">You have lost write permissions on your <a href="https://github.com/azahar-emu/azahar/wiki/Android-User-Data-and-Storage">user data</a> directory, where saves and other information are stored. This can happen after some app or Android updates. Please re-select the directory to regain permissions so you can continue.</string>
-     <string name="invalid_selection">Invalid Selection</string>
-     <string name="invalid_user_directory">The user directory selection was invalid.\nPlease re-select the user directory, ensuring that you navigate to it from the root of your device\'s storage.</string>
--    <string name="filesystem_permission_lost">Azahar has lost permission to manage files on this device. This can happen after some app or Android updates. Please re-grant this permission on the next screen to continue using the app.</string>
-+    <string name="filesystem_permission_lost">Stars Deluxe has lost permission to manage files on this device. This can happen after some app or Android updates. Please re-grant this permission on the next screen to continue using the app.</string>
-     <string name="cannot_skip_directory_help" translatable="false">https://github.com/azahar-emu/azahar/wiki/Android-User-Data-and-Storage</string>
-     <string name="set_up_theme_settings">Theme Settings</string>
--    <string name="setup_theme_settings_description">Configure your theme preferences for Azahar.</string>
-+    <string name="setup_theme_settings_description">Configure your theme preferences for Stars Deluxe.</string>
-     <string name="setup_set_theme">Set Theme</string>
- 
-     <!-- Search Strings -->
-@@ -378,7 +382,7 @@
-     <string name="renderer_debug">Debug Renderer</string>
-     <string name="renderer_debug_description">Log additional graphics related debug information. When enabled, game performance will be significantly reduced.</string>
-     <string name="instant_debug_log">Flush Log Output on Every Message</string>
--    <string name="instant_debug_log_description">Immediately commits the debug log to file. Use this if Azahar crashes and the log output is being cut.</string>
-+    <string name="instant_debug_log_description">Immediately commits the debug log to file. Use this if Stars Deluxe crashes and the log output is being cut.</string>
-     <string name="delay_start_lle_modules">Delay Start With LLE Modules</string>
-     <string name="delay_start_lle_modules_description">Delays the start of the app when LLE modules are enabled.</string>
-     <string name="deterministic_async_operations">Deterministic Async Operations</string>
-@@ -392,7 +396,7 @@
- 
-   <!-- Layout settings strings -->
-     <string name="layout_screen_orientation">Screen Orientation</string>
--    <string name="layout_screen_orientation_auto_sensor">Automatic</string>
-+    <string name="layout_screen_orientation_auto_sensor">Automatic (landscape)</string>
-     <string name="layout_screen_orientation_landscape">Landscape</string>
-     <string name="layout_screen_orientation_landscape_reverse">Reverse Landscape</string>
-     <string name="layout_screen_orientation_portrait">Portrait</string>
+     <string name="select_citra_user_folder_home_description">Changes the files that Azahar uses to load applications</string>
 @@ -414,6 +418,7 @@
      <string name="error_saving">Error saving %1$s.ini: %2$s</string>
      <string name="saving">Saving…</string>
@@ -61393,24 +61644,15 @@ index 12bb68cd3..1ab69aa7e 100644
      <string name="emulation_close_game">Close Game</string>
      <string name="emulation_toggle_pause">Toggle Pause</string>
      <string name="miscellaneous">Miscellaneous</string>
-@@ -594,7 +600,7 @@
-     <string name="write_permission_needed">You need to allow write access to external storage for the emulator to work</string>
-     <string name="load_settings">Loading Settings…</string>
- 
--    <string name="external_storage_not_mounted">The external storage needs to be available in order to use Azahar</string>
-+    <string name="external_storage_not_mounted">The external storage needs to be available in order to use Stars Deluxe</string>
- 
-     <string name="select_dir">Select This Directory</string>
-     <string name="empty_gamelist">No files were found or no game directory has been selected yet.</string>
-@@ -643,7 +649,7 @@
-     <string name="unsupported_encrypted">Unsupported encrypted application</string>
-     <string name="invalid_system_mode">Invalid system mode</string>
-     <string name="invalid_system_mode_message">New 3DS exclusive applications cannot be loaded without enabling the New 3DS mode.</string>
--    <string name="savestate_build_mismatch_message"><![CDATA[Could not load savestate because it was created on a different Azahar version:<br/><b>Azahar %1$s</b>.<br/><br/>Please read our blog entry <a href="https://azahar-emu.org/blog/understanding-save-states/">understanding savestates</a> for more information.<br/><br/>To recover your progress, downgrade to <b>Azahar %1$s</b>, load this savestate and use the application\'s built-in save functionality.]]></string>
-+    <string name="savestate_build_mismatch_message"><![CDATA[This save state was made by a different Stars Deluxe build (<b>%1$s</b>), so it can\'t be loaded here.<br/><br/>Save states are tied to the build that made them. Your in-game save is not affected; to keep progress that only exists in this save state, load it in that build and save in the game.]]></string>
- 
-     <!-- Disk Shader Cache -->
-     <string name="preparing_shaders">Preparing Shaders</string>
+@@ -726,7 +732,7 @@
+         <item quantity="one">Installing %d file. See notification for more details.</item>
+         <item quantity="other">Installing %d files. See notification for more details.</item>
+     </plurals>
+-    <string name="cia_install_notification_channel_name" translatable="false">Azahar CIA Install</string>
++    <string name="cia_install_notification_channel_name" translatable="false">Stars Deluxe CIA Install</string>
+     <string name="cia_install_notification_channel_id" translatable="false">citra-cia</string>
+     <string name="cia_install_notification_channel_description">Azahar notifications during CIA Install</string>
+     <string name="cia_install_notification_title">Installing CIA</string>
 @@ -1120,4 +1126,18 @@
      <string name="update_check_channel_stable">Stable</string>
      <string name="update_check_channel_prerelease">Prerelease</string>
@@ -61446,6 +61688,92 @@ index 719a5e8cd..697a0afd1 100644
          <item name="postSplashScreenTheme">@style/Theme.Citra.Blue</item>
      </style>
  
+diff --git a/src/android/app/src/test/java/org/citra/citra_emu/overlay/StarsPluginRulesTest.kt b/src/android/app/src/test/java/org/citra/citra_emu/overlay/StarsPluginRulesTest.kt
+new file mode 100644
+index 000000000..779529828
+--- /dev/null
++++ b/src/android/app/src/test/java/org/citra/citra_emu/overlay/StarsPluginRulesTest.kt
+@@ -0,0 +1,80 @@
++// Copyright 2026 Stars Deluxe contributors
++// Licensed under GPLv2 or any later version
++
++package org.citra.citra_emu.overlay
++
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import org.citra.citra_emu.overlay.StarsPluginRules.Action
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class StarsPluginRulesTest {
++    // A small plugin laid out as the real ones are: header, texts, code, data, symbols, their names.
++    private fun plugin(symbols: Int = 2): ByteArray {
++        val names = "first\u0000second\u0000".toByteArray(Charsets.US_ASCII)
++        val size = 0x140 + 12 * symbols + if (symbols > 0) names.size else 0
++        val data = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
++        data.put("3GX$0002".toByteArray(Charsets.US_ASCII))
++        fun set(at: Int, value: Int) = data.putInt(at, value)
++        set(0x10, 8); set(0x14, 0x94) // author
++        set(0x18, 4); set(0x1C, 0x9C) // title
++        set(0x58, 0x100); set(0x5C, 0x120); set(0x60, 0x130) // code, read-only data, data
++        set(0x64, 0x20); set(0x68, 0x10); set(0x6C, 0x10)
++        for (at in 0x94 until 0x140) data.put(at, 0x55)
++        if (symbols > 0) {
++            set(0x88, symbols); set(0x8C, 0x140); set(0x90, 0x140 + 12 * symbols)
++            for (i in 0 until symbols) set(0x140 + 12 * i + 8, if (i == 0) 0 else 6)
++            names.forEachIndexed { i, b -> data.put(0x140 + 12 * symbols + i, b) }
++        }
++        return data.array()
++    }
++
++    @Test
++    fun aWholePluginIsWhole() {
++        assertTrue(StarsPluginRules.isWhole3gx(plugin()))
++        assertTrue(StarsPluginRules.isWhole3gx(plugin(symbols = 0)))
++    }
++
++    @Test
++    fun cutOffAnywhereItIsNot() {
++        for (whole in listOf(plugin(), plugin(symbols = 0))) {
++            for (size in whole.indices) {
++                assertFalse("$size of ${whole.size} bytes", StarsPluginRules.isWhole3gx(whole.copyOf(size)))
++            }
++        }
++    }
++
++    @Test
++    fun somethingElseIsNot() {
++        assertFalse(StarsPluginRules.isWhole3gx(ByteArray(0)))
++        assertFalse(StarsPluginRules.isWhole3gx(ByteArray(4096)))
++        assertFalse(StarsPluginRules.isWhole3gx(plugin().also { it[0] = 'X'.code.toByte() }))
++        // Sizes that don't fit into 31 bits.
++        assertFalse(StarsPluginRules.isWhole3gx(plugin().also { it[0x67] = 0xFF.toByte() }))
++        assertFalse(StarsPluginRules.isWhole3gx(plugin().also { it[0x8B] = 0xFF.toByte() }))
++    }
++
++    @Test
++    fun aDamagedFileIsReplacedAlsoAfterAnInstall() {
++        for (installed in listOf(false, true)) {
++            assertEquals(Action.KEEP_AND_REPLACE, StarsPluginRules.decide(false, false, true, installed))
++        }
++    }
++
++    @Test
++    fun aWholeFilePutThereByHandStaysAfterAnInstall() {
++        assertEquals(Action.LEAVE, StarsPluginRules.decide(false, false, false, true))
++        assertEquals(Action.KEEP_AND_REPLACE, StarsPluginRules.decide(false, false, false, false))
++    }
++
++    @Test
++    fun oursIsReplacedAndTheSameFileStays() {
++        for (damaged in listOf(false, true)) {
++            assertEquals(Action.REPLACE, StarsPluginRules.decide(false, true, damaged, true))
++            assertEquals(Action.UP_TO_DATE, StarsPluginRules.decide(true, true, damaged, true))
++        }
++    }
++}
 diff --git a/src/android/app/src/test/java/org/citra/citra_emu/utils/StarsAutoStartTest.kt b/src/android/app/src/test/java/org/citra/citra_emu/utils/StarsAutoStartTest.kt
 new file mode 100644
 index 000000000..4e8ad2a3e
@@ -61541,10 +61869,10 @@ index 000000000..4e8ad2a3e
 +}
 diff --git a/src/android/app/src/test/java/org/citra/citra_emu/utils/StarsCrashTextTest.kt b/src/android/app/src/test/java/org/citra/citra_emu/utils/StarsCrashTextTest.kt
 new file mode 100644
-index 000000000..3be6dae48
+index 000000000..fbef77b0c
 --- /dev/null
 +++ b/src/android/app/src/test/java/org/citra/citra_emu/utils/StarsCrashTextTest.kt
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,98 @@
 +// Copyright 2026 Stars Deluxe contributors
 +// Licensed under GPLv2 or any later version
 +
@@ -61572,9 +61900,12 @@ index 000000000..3be6dae48
 +        assertTrue(StarsCrashText.reportable(StarsCrashText.REASON_ANR))
 +        assertFalse(StarsCrashText.reportable(StarsCrashText.REASON_SIGNALED))
 +        assertFalse(StarsCrashText.reportable(StarsCrashText.REASON_USER_REQUESTED))
-+        // The fallback's set is the old starsLastExitWasCrash() set, unchanged.
-+        for (r in listOf(4, 5, 2, 6, 7, 0)) assertTrue("reason $r", StarsCrashText.countsAsCrash(r))
-+        for (r in listOf(1, 3, 10, 11, 13)) assertFalse("reason $r", StarsCrashText.countsAsCrash(r))
++        // The fallback's set is the old starsLastExitWasCrash() set, less a kill for memory.
++        for (r in listOf(4, 5, 2, 6, 7, 0)) assertTrue("reason $r", StarsCrashText.countsAsCrash(r, 11))
++        for (r in listOf(1, 3, 10, 11, 13)) assertFalse("reason $r", StarsCrashText.countsAsCrash(r, 0))
++        assertTrue(StarsCrashText.countsAsCrash(StarsCrashText.REASON_SIGNALED, 6))
++        assertFalse(StarsCrashText.countsAsCrash(StarsCrashText.REASON_SIGNALED, 9))
++        assertTrue(StarsCrashText.countsAsCrash(StarsCrashText.REASON_CRASH_NATIVE, 9))
 +    }
 +
 +    @Test
@@ -61799,10 +62130,10 @@ index 9bd922e5f..b08e28950 100644
      ~GRenderWindow() override;
  
 diff --git a/src/citra_qt/citra_qt.cpp b/src/citra_qt/citra_qt.cpp
-index f75e16f81..5a99f0118 100644
+index f75e16f81..23f9344e4 100644
 --- a/src/citra_qt/citra_qt.cpp
 +++ b/src/citra_qt/citra_qt.cpp
-@@ -2,6 +2,8 @@
+@@ -2,12 +2,16 @@
  // Licensed under GPLv2 or any later version
  // Refer to the license.txt file included.
  
@@ -61811,7 +62142,15 @@ index f75e16f81..5a99f0118 100644
  #include <clocale>
  #include <iostream>
  #include <memory>
-@@ -42,6 +44,7 @@
+ #include <optional>
+ #include <thread>
+ #include <unordered_map>
++#include <QSettings>
++#include <QCheckBox>
+ #include <QFileDialog>
+ #include <QFutureWatcher>
+ #include <QIcon>
+@@ -42,6 +46,7 @@
  #include "citra_qt/applets/mii_selector.h"
  #include "citra_qt/applets/swkbd.h"
  #include "citra_qt/bootmanager.h"
@@ -61819,7 +62158,7 @@ index f75e16f81..5a99f0118 100644
  #include "citra_qt/camera/qt_multimedia_camera.h"
  #include "citra_qt/camera/still_image_camera.h"
  #include "citra_qt/citra_qt.h"
-@@ -539,6 +542,14 @@ GMainWindow::GMainWindow(Core::System& system_)
+@@ -539,6 +544,14 @@ GMainWindow::GMainWindow(Core::System& system_)
  #ifdef ENABLE_VULKAN
      physical_devices = GetVulkanPhysicalDevices();
  #endif
@@ -61834,7 +62173,7 @@ index f75e16f81..5a99f0118 100644
  
      if (!game_path.isEmpty()) {
          BootGame(game_path);
-@@ -559,6 +570,42 @@ void GMainWindow::InitializeWidgets() {
+@@ -559,6 +572,42 @@ void GMainWindow::InitializeWidgets() {
      render_window = new GRenderWindow(this, emu_thread.get(), system, false);
      secondary_window = new GRenderWindow(this, emu_thread.get(), system, true);
      render_window->hide();
@@ -61877,26 +62216,43 @@ index f75e16f81..5a99f0118 100644
      secondary_window->hide();
      secondary_window->setParent(nullptr);
  
-@@ -1511,6 +1558,35 @@ void GMainWindow::BootGame(const QString& filename) {
+@@ -1308,7 +1357,7 @@ static std::optional<QDBusObjectPath> HoldWakeLockLinux(u32 window_id = 0) {
+     //: TRANSLATORS: This string is shown to the user to explain why Citra needs to prevent the
+     //: computer from sleeping
+     options.insert(QString::fromLatin1("reason"),
+-                   QCoreApplication::translate("GMainWindow", "Azahar is running an application"));
++                   QCoreApplication::translate("GMainWindow", "Stars Deluxe is running an application"));
+     // 0x4: Suspend lock; 0x8: Idle lock
+     QDBusReply<QDBusObjectPath> reply =
+         xdp.call(QString::fromLatin1("Inhibit"),
+@@ -1413,7 +1462,7 @@ bool GMainWindow::LoadROM(const QString& filename) {
+ 
+         case Core::System::ResultStatus::ErrorLoader_ErrorGbaTitle:
+             QMessageBox::critical(this, tr("Unsupported application"),
+-                                  tr("GBA Virtual Console is not supported by Azahar."));
++                                  tr("GBA Virtual Console is not supported by Stars Deluxe."));
+             break;
+ 
+         case Core::System::ResultStatus::ErrorArticDisconnected:
+@@ -1511,6 +1560,60 @@ void GMainWindow::BootGame(const QString& filename) {
      Loader::ResultStatus res =
          loader ? loader->ReadProgramId(title_id) : Loader::ResultStatus::Error;
  
 +    // Stars Deluxe: a half-installed v1.2 update (its content folder without the .tmd or a whole
 +    // .app) made the game close at load (tester, 1 Dec). Say so instead of booting into that.
 +    if (Loader::ResultStatus::Success == res && title_id == 0x00040000001B5000ULL) {
-+        const std::string content = FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir) +
-+                                    "Nintendo 3DS/00000000000000000000000000000000/"
-+                                    "00000000000000000000000000000000/title/0004000e/001b5000/content";
-+        std::error_code ec;
-+        if (std::filesystem::is_directory(content, ec)) {
++        // Qt, not std::filesystem: on Windows that takes the path in the PC's own code page and
++        // throws when it doesn't fit (a Korean user name), which closed the app here.
++        const QDir content(QString::fromStdString(
++            FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir) +
++            "Nintendo 3DS/00000000000000000000000000000000/"
++            "00000000000000000000000000000000/title/0004000e/001b5000/content"));
++        if (content.exists()) {
 +            bool tmd = false, app = false;
-+            for (const auto& entry : std::filesystem::directory_iterator(content, ec)) {
-+                const std::string ext = entry.path().extension().string();
-+                if (ext == ".tmd")
-+                    tmd = true;
-+                if (ext == ".app" && entry.is_regular_file(ec) &&
-+                    entry.file_size(ec) > 10ULL * 1024 * 1024)
-+                    app = true;
++            for (const QFileInfo& entry :
++                 content.entryInfoList(QDir::Files | QDir::Hidden | QDir::System)) {
++                tmd |= entry.suffix() == QStringLiteral("tmd");
++                app |= entry.suffix() == QStringLiteral("app") && entry.size() > 10 * 1024 * 1024;
 +            }
 +            if (!tmd || !app) {
 +                LOG_WARNING(Frontend, "Stars Deluxe: v1.2 update incomplete (tmd {}, app {})", tmd, app);
@@ -61907,13 +62263,39 @@ index f75e16f81..5a99f0118 100644
 +                       "Update...</b>, keep about 1 GB free and wait until it finishes."));
 +                return;
 +            }
++        } else if (QSettings().value(QStringLiteral("stars/startWithoutUpdate")).toString() != filename) {
++            // No update at all: the game would run as v1.0, without Stars Deluxe (about 40 players sent us its "not
++            // active" card). A game file with the update built in has no such folder either, so it can go on.
++            LOG_WARNING(Frontend, "Stars Deluxe: v1.2 update not installed, asking");
++            QMessageBox box(QMessageBox::Information, tr("The v1.2 update is missing"),
++                            tr("Stars Deluxe needs the Ultra Sun v1.2 update, and it isn't installed yet. "
++                               "Without it the game runs as v1.0 and Stars Deluxe stays off.<br/><br/>"
++                               "Choose your update file (a decrypted .cia, about 67 MB) to install it."),
++                            QMessageBox::NoButton, this);
++            auto* install = box.addButton(tr("Install Game Update..."), QMessageBox::AcceptRole);
++            auto* anyway = box.addButton(tr("Start anyway"), QMessageBox::DestructiveRole);
++            box.addButton(QMessageBox::Cancel);
++            auto* never = new QCheckBox(tr("Don't ask again for this game file"), &box);
++            box.setCheckBox(never);
++            box.setDefaultButton(install);
++            box.exec();
++            if (box.clickedButton() == install) {
++                OnMenuInstallCIA();
++                return;
++            }
++            if (box.clickedButton() != anyway) {
++                return;
++            }
++            if (never->isChecked()) {
++                QSettings().setValue(QStringLiteral("stars/startWithoutUpdate"), filename);
++            }
 +        }
 +    }
 +
      if (Loader::ResultStatus::Success == res) {
          // Load per game settings
          const std::string name{is_artic ? "" : FileUtil::GetFilename(filename.toStdString())};
-@@ -1578,6 +1654,7 @@ void GMainWindow::BootGame(const QString& filename) {
+@@ -1578,6 +1681,7 @@ void GMainWindow::BootGame(const QString& filename) {
      emu_thread = std::make_unique<EmuThread>(system, *render_window);
      emit EmulationStarting(emu_thread.get());
      emu_thread->start();
@@ -61921,7 +62303,7 @@ index f75e16f81..5a99f0118 100644
  
      connect(render_window, &GRenderWindow::Closed, this, &GMainWindow::OnStopGame);
      connect(render_window, &GRenderWindow::MouseActivity, this, &GMainWindow::OnMouseActivity);
-@@ -1630,6 +1707,7 @@ void GMainWindow::ShutdownGame() {
+@@ -1630,6 +1734,7 @@ void GMainWindow::ShutdownGame() {
      if (!emulation_running) {
          return;
      }
@@ -61929,7 +62311,29 @@ index f75e16f81..5a99f0118 100644
  
      if (ui->action_Fullscreen->isChecked()) {
          HideFullscreen();
-@@ -2801,6 +2879,7 @@ void GMainWindow::UpdateSecondaryWindowVisibility() {
+@@ -2225,7 +2330,7 @@ void GMainWindow::OnGameListDumpRomFS(QString game_path, u64 program_id) {
+                 const auto& [base, update] = future_watcher->result();
+                 if (base != Loader::ResultStatus::Success) {
+                     QMessageBox::critical(
+-                        this, QStringLiteral("Azahar"),
++                        this, QStringLiteral("Stars Deluxe"),
+                         tr("Could not dump base RomFS.\nRefer to the log for details."));
+                     return;
+                 }
+@@ -2577,10 +2682,10 @@ void GMainWindow::UninstallTitles(
+     future_watcher.waitForFinished();
+ 
+     if (failed) {
+-        QMessageBox::critical(this, QStringLiteral("Azahar"),
++        QMessageBox::critical(this, QStringLiteral("Stars Deluxe"),
+                               tr("Failed to uninstall '%1'.").arg(failed_name));
+     } else if (!future_watcher.isCanceled()) {
+-        QMessageBox::information(this, QStringLiteral("Azahar"),
++        QMessageBox::information(this, QStringLiteral("Stars Deluxe"),
+                                  tr("Successfully uninstalled '%1'.").arg(first_name));
+         emit InstalledTitlesChanged();
+     }
+@@ -2801,6 +2906,7 @@ void GMainWindow::UpdateSecondaryWindowVisibility() {
  }
  
  void GMainWindow::ChangeScreenLayout() {
@@ -61937,7 +62341,7 @@ index f75e16f81..5a99f0118 100644
      Settings::LayoutOption new_layout = Settings::LayoutOption::Default;
      if (ui->action_Screen_Layout_Default->isChecked()) {
          new_layout = Settings::LayoutOption::Default;
-@@ -2826,6 +2905,7 @@ void GMainWindow::ChangeScreenLayout() {
+@@ -2826,6 +2932,7 @@ void GMainWindow::ChangeScreenLayout() {
  }
  
  void GMainWindow::ChangeSmallScreenPosition() {
@@ -61945,7 +62349,7 @@ index f75e16f81..5a99f0118 100644
      Settings::SmallScreenPosition new_position = Settings::SmallScreenPosition::BottomRight;
  
      if (ui->action_Small_Screen_TopRight->isChecked()) {
-@@ -2897,6 +2977,7 @@ void GMainWindow::AdjustSpeedLimit(bool increase) {
+@@ -2897,6 +3004,7 @@ void GMainWindow::AdjustSpeedLimit(bool increase) {
  }
  
  void GMainWindow::ToggleScreenLayout() {
@@ -61953,7 +62357,7 @@ index f75e16f81..5a99f0118 100644
      const Settings::LayoutOption new_layout = []() {
          const Settings::LayoutOption current_layout = Settings::values.layout_option.GetValue();
          std::vector<Settings::LayoutOption> layouts_to_cycle =
-@@ -2924,11 +3005,17 @@ void GMainWindow::ToggleScreenLayout() {
+@@ -2924,11 +3032,17 @@ void GMainWindow::ToggleScreenLayout() {
  }
  
  void GMainWindow::OnSwapScreens() {
@@ -61971,7 +62375,7 @@ index f75e16f81..5a99f0118 100644
      Settings::values.upright_screen = ui->action_Screen_Layout_Upright_Screens->isChecked();
      system.ApplySettings();
  }
-@@ -2971,8 +3058,31 @@ void GMainWindow::OnLoadState() {
+@@ -2971,8 +3085,31 @@ void GMainWindow::OnLoadState() {
          config->Save();
      }
  
@@ -62004,7 +62408,74 @@ index f75e16f81..5a99f0118 100644
  }
  
  void GMainWindow::OnConfigure() {
-@@ -4060,8 +4170,8 @@ static bool IsSingleFileDropEvent(const QMimeData* mime) {
+@@ -3257,7 +3394,7 @@ void GMainWindow::ShowFFmpegErrorMessage() {
+     message_box.setText(
+         tr("FFmpeg could not be loaded. Make sure you have a compatible version installed."
+ #ifdef _WIN32
+-           "\n\nTo install FFmpeg to Azahar, press Open and select your FFmpeg directory."
++           "\n\nTo install FFmpeg to Stars Deluxe, press Open and select your FFmpeg directory."
+ #endif
+            "\n\nTo view a guide on how to install FFmpeg, press Help."));
+     message_box.setStandardButtons(QMessageBox::Ok | QMessageBox::Help
+@@ -3504,7 +3641,7 @@ void GMainWindow::OnOpenFFmpeg() {
+ 
+     for (auto& library_name : library_names) {
+         if (!FileUtil::Exists(bin_dir + DIR_SEP + library_name)) {
+-            QMessageBox::critical(this, QStringLiteral("Azahar"),
++            QMessageBox::critical(this, QStringLiteral("Stars Deluxe"),
+                                   tr("The provided FFmpeg directory is missing %1. Please make "
+                                      "sure the correct directory was selected.")
+                                       .arg(QString::fromStdString(library_name)));
+@@ -3528,10 +3665,10 @@ void GMainWindow::OnOpenFFmpeg() {
+     FileUtil::ForeachDirectoryEntry(nullptr, bin_dir, process_file);
+ 
+     if (success.load()) {
+-        QMessageBox::information(this, QStringLiteral("Azahar"),
++        QMessageBox::information(this, QStringLiteral("Stars Deluxe"),
+                                  tr("FFmpeg has been sucessfully installed."));
+     } else {
+-        QMessageBox::critical(this, QStringLiteral("Azahar"),
++        QMessageBox::critical(this, QStringLiteral("Stars Deluxe"),
+                               tr("Installation of FFmpeg failed. Check the log file for details."));
+     }
+ }
+@@ -3561,7 +3698,7 @@ void GMainWindow::StartVideoDumping(const QString& path) {
+         system.RegisterVideoDumper(dumper);
+     } else {
+         QMessageBox::critical(
+-            this, QStringLiteral("Azahar"),
++            this, QStringLiteral("Stars Deluxe"),
+             tr("Could not start video dumping.<br>Please ensure that the video encoder is "
+                "configured correctly.<br>Refer to the log for details."));
+         ui->action_Dump_Video->setChecked(false);
+@@ -3962,13 +4099,10 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
+         can_continue = false;
+     } else if (result == Core::System::ResultStatus::ErrorSavestateBuildMismatch) {
+         title = tr("Savestate version mismatch");
+-        message = tr("Could not load savestate because it was created on a different Azahar "
+-                     "version:<br/>"
+-                     "<b>Azahar %1</b>.<br/><br/>Please read our blog entry <a "
+-                     "href='https://azahar-emu.org/blog/understanding-save-states/'>understanding "
+-                     "savestates</a> for more information.<br/><br/>To recover your progress, "
+-                     "downgrade to <b>Azahar %1</b>, load this savestate and use the application's "
+-                     "built-in save functionality.")
++        message = tr("This save state was made by a different Stars Deluxe build (<b>%1</b>), so "
++                     "it can't be loaded here.<br/><br/>Save states are tied to the build that "
++                     "made them. Your in-game save is not affected; to keep progress that only "
++                     "exists in this save state, load it in that build and save in the game.")
+                       .arg(QString::fromStdString(details));
+         error_severity_icon = QMessageBox::Icon::Critical;
+     } else {
+@@ -4026,7 +4160,7 @@ bool GMainWindow::ConfirmClose() {
+     }
+ 
+     QMessageBox::StandardButton answer =
+-        QMessageBox::question(this, QStringLiteral("Azahar"), tr("Would you like to exit now?"),
++        QMessageBox::question(this, QStringLiteral("Stars Deluxe"), tr("Would you like to exit now?"),
+                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+     return answer != QMessageBox::No;
+ }
+@@ -4060,8 +4194,8 @@ static bool IsSingleFileDropEvent(const QMimeData* mime) {
      return mime->hasUrls() && mime->urls().length() == 1;
  }
  
@@ -62015,7 +62486,7 @@ index f75e16f81..5a99f0118 100644
  
  static bool IsCorrectFileExtension(const QMimeData* mime) {
      const QString& filename = mime->urls().at(0).toLocalFile();
-@@ -4088,9 +4198,13 @@ bool GMainWindow::DropAction(QDropEvent* event) {
+@@ -4088,9 +4222,13 @@ bool GMainWindow::DropAction(QDropEvent* event) {
      const QMimeData* mime_data = event->mimeData();
      const QString& filename = mime_data->urls().at(0).toLocalFile();
  
@@ -62030,7 +62501,16 @@ index f75e16f81..5a99f0118 100644
      } else {
          // Game
          if (ConfirmChangeGame()) {
-@@ -4342,14 +4456,14 @@ void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std:
+@@ -4122,7 +4260,7 @@ bool GMainWindow::ConfirmChangeGame() {
+     }
+ 
+     auto answer = QMessageBox::question(
+-        this, QStringLiteral("Azahar"),
++        this, QStringLiteral("Stars Deluxe"),
+         tr("The application is still running. Would you like to stop emulation?"),
+         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+     return answer != QMessageBox::No;
+@@ -4342,14 +4480,14 @@ void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std:
  void GMainWindow::UpdateWindowTitle() {
      const QString full_name = QString::fromUtf8(Common::g_build_fullname);
  
@@ -62064,7 +62544,7 @@ index 1179d0c74..05b9f905a 100644
  
      GameListPlaceholder* game_list_placeholder;
 diff --git a/src/citra_qt/configuration/config.cpp b/src/citra_qt/configuration/config.cpp
-index 6f2b59b0c..c7981c445 100644
+index 6f2b59b0c..45ce40c65 100644
 --- a/src/citra_qt/configuration/config.cpp
 +++ b/src/citra_qt/configuration/config.cpp
 @@ -492,6 +492,13 @@ void QtConfig::ReadDataStorageValues() {
@@ -62081,6 +62561,56 @@ index 6f2b59b0c..c7981c445 100644
      ReadBasicSetting(Settings::values.use_custom_storage);
      ReadBasicSetting(Settings::values.compress_cia_installs);
      ReadBasicSetting(Settings::values.async_fs_operations);
+@@ -783,6 +790,10 @@ void QtConfig::ReadSystemValues() {
+         ReadBasicSetting(Settings::values.steps_per_hour);
+         ReadBasicSetting(Settings::values.plugin_loader_enabled);
+         ReadBasicSetting(Settings::values.allow_plugin_loader);
++        // Stars Deluxe: the mod is a 3GX plugin. With the loader off (the old switch in Settings >
++        // System) the plain game started, without a word. Always on.
++        Settings::values.plugin_loader_enabled = true;
++        Settings::values.allow_plugin_loader = true;
+         ReadBasicSetting(Settings::values.apply_region_free_patch);
+     }
+ 
+diff --git a/src/citra_qt/configuration/configure.ui b/src/citra_qt/configuration/configure.ui
+index 0ee05969e..271b4683e 100644
+--- a/src/citra_qt/configuration/configure.ui
++++ b/src/citra_qt/configuration/configure.ui
+@@ -3,7 +3,7 @@
+  <class>ConfigureDialog</class>
+  <widget class="QDialog" name="ConfigureDialog">
+   <property name="windowTitle">
+-   <string>Azahar Configuration</string>
++   <string>Stars Deluxe Configuration</string>
+   </property>
+   <layout class="QVBoxLayout" name="verticalLayout">
+    <item>
+diff --git a/src/citra_qt/configuration/configure_debug.cpp b/src/citra_qt/configuration/configure_debug.cpp
+index 8a15e388e..b3dd29318 100644
+--- a/src/citra_qt/configuration/configure_debug.cpp
++++ b/src/citra_qt/configuration/configure_debug.cpp
+@@ -84,7 +84,7 @@ ConfigureDebug::ConfigureDebug(bool is_powered_on_, QWidget* parent)
+ 
+     connect(ui->toggle_pica_debugging, &QCheckBox::clicked, this, [this](bool checked) {
+         QMessageBox::information(this, tr("Relaunch Required"),
+-                                 tr("Please relaunch Azahar for this setting to take effect."));
++                                 tr("Please relaunch Stars Deluxe for this setting to take effect."));
+     });
+ 
+     ui->toggle_cpu_jit->setEnabled(!is_powered_on);
+diff --git a/src/citra_qt/configuration/configure_debug.ui b/src/citra_qt/configuration/configure_debug.ui
+index 5858a8b0d..cb0c543f1 100644
+--- a/src/citra_qt/configuration/configure_debug.ui
++++ b/src/citra_qt/configuration/configure_debug.ui
+@@ -127,7 +127,7 @@
+             <string>Flush log output on every message</string>
+           </property>
+           <property name="toolTip">
+-            <string>&lt;html&gt;&lt;body&gt;Immediately commits the debug log to file. Use this if Azahar crashes and the log output is being cut.&lt;br&gt;Enabling this feature will decrease performance, only use it for debugging purposes.&lt;/body&gt;&lt;/html&gt;</string>
++            <string>&lt;html&gt;&lt;body&gt;Immediately commits the debug log to file. Use this if Stars Deluxe crashes and the log output is being cut.&lt;br&gt;Enabling this feature will decrease performance, only use it for debugging purposes.&lt;/body&gt;&lt;/html&gt;</string>
+           </property>
+         </widget>
+       </item>
 diff --git a/src/citra_qt/configuration/configure_dialog.cpp b/src/citra_qt/configuration/configure_dialog.cpp
 index 633f24b60..fe124ac79 100644
 --- a/src/citra_qt/configuration/configure_dialog.cpp
@@ -62094,8 +62624,36 @@ index 633f24b60..fe124ac79 100644
           {tr("Audio"), {audio_tab.get()}},
           {tr("Controls"), {input_tab.get(), hotkeys_controller_tab.get(), hotkeys_tab.get()}}}};
  
+diff --git a/src/citra_qt/configuration/configure_general.cpp b/src/citra_qt/configuration/configure_general.cpp
+index e501a77e7..0a5791931 100644
+--- a/src/citra_qt/configuration/configure_general.cpp
++++ b/src/citra_qt/configuration/configure_general.cpp
+@@ -152,8 +152,8 @@ void ConfigureGeneral::SetConfiguration() {
+ void ConfigureGeneral::ResetDefaults() {
+     ui->button_reset_defaults->setEnabled(false);
+     QMessageBox::StandardButton answer = QMessageBox::question(
+-        this, QStringLiteral("Azahar"),
+-        tr("Are you sure you want to <b>reset your settings</b> and close Azahar?"),
++        this, QStringLiteral("Stars Deluxe"),
++        tr("Are you sure you want to <b>reset your settings</b> and close Stars Deluxe?"),
+         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+ 
+     if (answer == QMessageBox::No) {
+diff --git a/src/citra_qt/configuration/configure_motion_touch.cpp b/src/citra_qt/configuration/configure_motion_touch.cpp
+index 5666a5f6e..d1475f1e9 100644
+--- a/src/citra_qt/configuration/configure_motion_touch.cpp
++++ b/src/citra_qt/configuration/configure_motion_touch.cpp
+@@ -371,7 +371,7 @@ void ConfigureMotionTouch::OnConfigureTouchFromButton() {
+ 
+ bool ConfigureMotionTouch::CanCloseDialog() {
+     if (udp_test_in_progress) {
+-        QMessageBox::warning(this, QStringLiteral("Azahar"),
++        QMessageBox::warning(this, QStringLiteral("Stars Deluxe"),
+                              tr("UDP Test or calibration configuration is in progress.<br>Please "
+                                 "wait for them to finish."));
+         return false;
 diff --git a/src/citra_qt/configuration/configure_per_game.cpp b/src/citra_qt/configuration/configure_per_game.cpp
-index 29c0f871e..d8b159110 100644
+index 29c0f871e..888fb46c6 100644
 --- a/src/citra_qt/configuration/configure_per_game.cpp
 +++ b/src/citra_qt/configuration/configure_per_game.cpp
 @@ -54,7 +54,10 @@ ConfigurePerGame::ConfigurePerGame(QWidget* parent, u64 title_id_, const QString
@@ -62110,8 +62668,148 @@ index 29c0f871e..d8b159110 100644
      ui->tabWidget->addTab(graphics_tab.get(), tr("Graphics"));
      ui->tabWidget->addTab(audio_tab.get(), tr("Audio"));
      ui->tabWidget->addTab(debug_tab.get(), tr("Debug"));
+@@ -86,7 +89,7 @@ ConfigurePerGame::~ConfigurePerGame() = default;
+ void ConfigurePerGame::ResetDefaults() {
+     const auto config_file_name = title_id == 0 ? filename : fmt::format("{:016X}", title_id);
+     QMessageBox::StandardButton answer = QMessageBox::question(
+-        this, QStringLiteral("Azahar"),
++        this, QStringLiteral("Stars Deluxe"),
+         tr("Are you sure you want to <b>reset your settings for this application</b>?"),
+         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+ 
+diff --git a/src/citra_qt/configuration/configure_system.cpp b/src/citra_qt/configuration/configure_system.cpp
+index b8c5c2cb9..6a724ed02 100644
+--- a/src/citra_qt/configuration/configure_system.cpp
++++ b/src/citra_qt/configuration/configure_system.cpp
+@@ -353,8 +353,6 @@ void ConfigureSystem::SetConfiguration() {
+     ui->toggle_lle_applets->setChecked(Settings::values.lle_applets.GetValue());
+     ui->enable_required_online_lle_modules->setChecked(
+         Settings::values.enable_required_online_lle_modules.GetValue());
+-    ui->plugin_loader->setChecked(Settings::values.plugin_loader_enabled.GetValue());
+-    ui->allow_plugin_loader->setChecked(Settings::values.allow_plugin_loader.GetValue());
+ }
+ 
+ void ConfigureSystem::ReadSystemSettings() {
+@@ -497,9 +495,6 @@ void ConfigureSystem::ApplyConfiguration() {
+             ui->enable_required_online_lle_modules->isChecked();
+         Settings::values.apply_region_free_patch.SetValue(ui->apply_region_free_patch->isChecked());
+ 
+-        Settings::values.plugin_loader_enabled.SetValue(ui->plugin_loader->isChecked());
+-        Settings::values.allow_plugin_loader.SetValue(ui->allow_plugin_loader->isChecked());
+-
+         cfg->GetMacAddress() = mac_address;
+         cfg->SaveMacAddress();
+     }
+@@ -753,13 +748,6 @@ void ConfigureSystem::SetupPerGameUI() {
+     ui->toggle_system_setup->setVisible(false);
+     ui->button_regenerate_console_id->setVisible(false);
+     ui->button_regenerate_mac->setVisible(false);
+-    // Apps can change the state of the plugin loader, so plugins load
+-    // to a chainloaded app with specific parameters. Don't allow
+-    // the plugin loader state to be configured per-game as it may
+-    // mess things up.
+-    ui->label_plugin_loader->setVisible(false);
+-    ui->plugin_loader->setVisible(false);
+-    ui->allow_plugin_loader->setVisible(false);
+     ui->group_real_console_unique_data->setVisible(false);
+ 
+     ConfigurationShared::SetColoredTristate(ui->toggle_new_3ds, Settings::values.is_new_3ds,
+diff --git a/src/citra_qt/configuration/configure_system.ui b/src/citra_qt/configuration/configure_system.ui
+index 398e0161c..65e18a93c 100644
+--- a/src/citra_qt/configuration/configure_system.ui
++++ b/src/citra_qt/configuration/configure_system.ui
+@@ -554,27 +554,6 @@ installed applications.</string>
+                 </property>
+               </widget>
+             </item>
+-            <item row="21" column="0">
+-             <widget class="QLabel" name="label_plugin_loader">
+-              <property name="text">
+-               <string>3GX Plugin Loader</string>
+-              </property>
+-             </widget>
+-            </item>
+-            <item row="21" column="1">
+-             <widget class="QCheckBox" name="plugin_loader">
+-              <property name="text">
+-               <string>Enable 3GX plugin loader</string>
+-              </property>
+-             </widget>
+-            </item>
+-            <item row="22" column="1">
+-             <widget class="QCheckBox" name="allow_plugin_loader">
+-              <property name="text">
+-               <string>Allow applications to change plugin loader state</string>
+-              </property>
+-             </widget>
+-            </item>
+            </layout>
+           </widget>
+          </item>
+diff --git a/src/citra_qt/dumping/dumping_dialog.cpp b/src/citra_qt/dumping/dumping_dialog.cpp
+index fdfc85358..f8dd718d6 100644
+--- a/src/citra_qt/dumping/dumping_dialog.cpp
++++ b/src/citra_qt/dumping/dumping_dialog.cpp
+@@ -22,7 +22,7 @@ DumpingDialog::DumpingDialog(QWidget* parent, Core::System& system_)
+     connect(ui->pathExplore, &QToolButton::clicked, this, &DumpingDialog::OnToolButtonClicked);
+     connect(ui->buttonBox, &QDialogButtonBox::accepted, [this] {
+         if (ui->pathLineEdit->text().isEmpty()) {
+-            QMessageBox::critical(this, QStringLiteral("Azahar"),
++            QMessageBox::critical(this, QStringLiteral("Stars Deluxe"),
+                                   tr("Please specify the output path."));
+             return;
+         }
+@@ -83,7 +83,7 @@ void DumpingDialog::Populate() {
+     }
+ 
+     if (!missing.isEmpty()) {
+-        QMessageBox::critical(this, QStringLiteral("Azahar"),
++        QMessageBox::critical(this, QStringLiteral("Stars Deluxe"),
+                               tr("Could not find any available %1.\nPlease check your FFmpeg "
+                                  "installation used for compilation.")
+                                   .arg(missing));
+diff --git a/src/citra_qt/game_list.cpp b/src/citra_qt/game_list.cpp
+index d4b74fd39..935dbe033 100644
+--- a/src/citra_qt/game_list.cpp
++++ b/src/citra_qt/game_list.cpp
+@@ -848,7 +848,7 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
+ #endif
+     connect(uninstall_all, &QAction::triggered, this, [=, this] {
+         QMessageBox::StandardButton answer = QMessageBox::question(
+-            this, QStringLiteral("Azahar"),
++            this, QStringLiteral("Stars Deluxe"),
+             tr("Are you sure you want to completely uninstall '%1'?\n\nThis will "
+                "delete the application if installed, as well as any installed updates or DLC.")
+                 .arg(name),
+@@ -871,7 +871,7 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
+     });
+     connect(uninstall_game, &QAction::triggered, this, [this, name, media_type, program_id] {
+         QMessageBox::StandardButton answer =
+-            QMessageBox::question(this, QStringLiteral("Azahar"),
++            QMessageBox::question(this, QStringLiteral("Stars Deluxe"),
+                                   tr("Are you sure you want to uninstall '%1'?").arg(name),
+                                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+         if (answer == QMessageBox::Yes) {
+@@ -882,7 +882,7 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
+     });
+     connect(uninstall_update, &QAction::triggered, this, [this, name, update_program_id] {
+         QMessageBox::StandardButton answer = QMessageBox::question(
+-            this, QStringLiteral("Azahar"),
++            this, QStringLiteral("Stars Deluxe"),
+             tr("Are you sure you want to uninstall the update for '%1'?").arg(name),
+             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+         if (answer == QMessageBox::Yes) {
+@@ -894,7 +894,7 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
+     });
+     connect(uninstall_dlc, &QAction::triggered, this, [this, name, dlc_program_id] {
+         QMessageBox::StandardButton answer = QMessageBox::question(
+-            this, QStringLiteral("Azahar"),
++            this, QStringLiteral("Stars Deluxe"),
+             tr("Are you sure you want to uninstall all DLC for '%1'?").arg(name),
+             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+         if (answer == QMessageBox::Yes) {
 diff --git a/src/citra_qt/main.ui b/src/citra_qt/main.ui
-index 7aeb4bf19..afdc18f2f 100644
+index 7aeb4bf19..48ddd0603 100644
 --- a/src/citra_qt/main.ui
 +++ b/src/citra_qt/main.ui
 @@ -78,7 +78,7 @@
@@ -62132,12 +62830,21 @@ index 7aeb4bf19..afdc18f2f 100644
     </property>
     <property name="menuRole">
      <enum>QAction::AboutRole</enum>
+@@ -582,7 +582,7 @@
+     <string>Open Log Folder</string>
+    </property>
+    <property name="toolTip">
+-    <string>Opens the Azahar Log folder</string>
++    <string>Opens the Stars Deluxe Log folder</string>
+    </property>
+   </action>
+   <action name="action_Screen_Layout_Default">
 diff --git a/src/citra_qt/stars_overlay.cpp b/src/citra_qt/stars_overlay.cpp
 new file mode 100644
-index 000000000..2a1b9fd06
+index 000000000..e958b4958
 --- /dev/null
 +++ b/src/citra_qt/stars_overlay.cpp
-@@ -0,0 +1,2006 @@
+@@ -0,0 +1,2045 @@
 +// Copyright Citra Emulator Project / Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -62158,6 +62865,7 @@ index 000000000..2a1b9fd06
 +#include <thread>
 +#include <sstream>
 +#include <QCoreApplication>
++#include <QtEndian>
 +#include <QCryptographicHash>
 +#include <QDir>
 +#include <QFile>
@@ -62167,6 +62875,7 @@ index 000000000..2a1b9fd06
 +#include <QLinearGradient>
 +#include <QPainter>
 +#include <QPainterPath>
++#include <QSaveFile>
 +#include <QWindow>
 +#include "citra_qt/bootmanager.h"
 +#include "citra_qt/stars_overlay.h"
@@ -62623,108 +63332,151 @@ index 000000000..2a1b9fd06
 +        out[i] = from[i] + (to[i] - from[i]) * e;
 +}
 +
-+// The menu translations (lang/<code>.json beside the plugin in the app; tools/package-mac.sh)
-+// into the plugin folder's lang/, by the plugin's rules, file by file: written when missing or
-+// when it is the copy the app wrote last; a file someone changed (a translator testing theirs)
-+// is left alone.
-+static void InstallBundledLang() {
-+    QString source;
-+    for (const QString& path : {QCoreApplication::applicationDirPath() + QStringLiteral("/lang"),
-+                                QCoreApplication::applicationDirPath() + QStringLiteral("/../Resources/lang")}) {
-+        if (QDir(path).exists()) {
-+            source = path;
-+            break;
-+        }
++// --- The files the app carries ---------------------------------------------------------------------
++// The Stars Deluxe plugin and its menu translations lie beside the executable (Windows) or in
++// Contents/Resources (Mac; tools/package-windows.ps1, package-mac.sh) and are installed into
++// sdmc/luma/plugins/00040000001B5000/ at start, so players copy nothing. Same rules as Android
++// (StarsPlugin.kt).
++static QString CarriedFile(const QString& name) {
++    for (const QString& path : {QString(QCoreApplication::applicationDirPath() + QLatin1Char('/') + name),
++                                QString(QCoreApplication::applicationDirPath() + QStringLiteral("/../Resources/") + name)}) {
++        if (QFile::exists(path))
++            return path;
 +    }
-+    if (source.isEmpty())
-+        return;
-+    const QString dir = QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir)) +
-+                        QStringLiteral("luma/plugins/00040000001B5000/lang");
-+    QSettings settings;
-+    for (const QString& name : QDir(source).entryList({QStringLiteral("*.json")}, QDir::Files)) {
-+        QFile in(source + QLatin1Char('/') + name);
-+        if (!in.open(QIODevice::ReadOnly))
-+            continue;
-+        const QByteArray bundled = in.readAll();
-+        const QByteArray sha = QCryptographicHash::hash(bundled, QCryptographicHash::Sha1).toHex();
-+        const QString key = QStringLiteral("StarsDeluxe/lang_installed_sha1_") + name;
-+        const QString target = dir + QLatin1Char('/') + name;
-+        QFile existing(target);
-+        if (existing.exists() && existing.open(QIODevice::ReadOnly)) {
-+            const QByteArray have = QCryptographicHash::hash(existing.readAll(), QCryptographicHash::Sha1).toHex();
-+            existing.close();
-+            if (have == sha) {
-+                settings.setValue(key, sha);
-+                continue;
-+            }
-+            if (have != settings.value(key).toByteArray()) {
-+                LOG_INFO(Frontend, "Stars Deluxe: lang/{} changed by hand, left alone", name.toStdString());
-+                continue;
-+            }
-+        }
-+        QDir().mkpath(dir);
-+        QFile out(target);
-+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(bundled) != bundled.size()) {
-+            LOG_ERROR(Frontend, "Stars Deluxe: can't write {}", target.toStdString());
-+            continue;
-+        }
-+        settings.setValue(key, sha);
-+        LOG_INFO(Frontend, "Stars Deluxe: lang/{} installed", name.toStdString());
-+    }
++    return {};
 +}
 +
-+// --- The bundled plugin ----------------------------------------------------------------------------
-+// The app carries the Stars Deluxe plugin (Resources/usum-onescreen.3gx, put there by
-+// tools/package-mac.sh) and installs it into sdmc/luma/plugins/00040000001B5000/ at start, so
-+// players copy nothing. Same rules as Android (StarsPlugin.kt): written when missing, or when
-+// it is the copy an earlier version of the app installed (an app update brings a newer plugin);
-+// a plugin someone put there themselves is left alone.
-+static void InstallBundledPlugin() {
-+    InstallBundledLang();   // the menu translations first: they come with any plugin
-+    QString source;
-+    for (const QString& path :
-+         {QCoreApplication::applicationDirPath() + QStringLiteral("/usum-onescreen.3gx"),
-+          QCoreApplication::applicationDirPath() + QStringLiteral("/../Resources/usum-onescreen.3gx")}) {
-+        if (QFile::exists(path)) {
-+            source = path;
-+            break;
++// Whether `file` is a whole 3GX plugin: it has the header, and every part the header names lies
++// inside the file. The names of the symbols come last, so a copy that broke off anywhere is found.
++// (The header as the emulator reads it: core/file_sys/plugin_3gx.h.)
++static bool IsWhole3gx(const QByteArray& file) {
++    constexpr qint64 HeaderSize = 0x94;
++    const qint64 size = file.size();
++    if (size < HeaderSize || !file.startsWith("3GX$"))
++        return false;
++    const auto u32_at = [&file](qint64 at) {
++        return static_cast<qint64>(qFromLittleEndian<quint32>(file.constData() + at));
++    };
++    const auto inside = [size](qint64 offset, qint64 length) { return offset + length <= size; };
++    // Author, title, summary, description: a length, then where it is.
++    for (int i = 0; i < 4; i++) {
++        if (!inside(u32_at(0x14 + 8 * i), u32_at(0x10 + 8 * i)))
++            return false;
++    }
++    // Code, read-only data, data: three places, then three sizes.
++    for (int i = 0; i < 3; i++) {
++        if (!inside(u32_at(0x58 + 4 * i), u32_at(0x64 + 4 * i)))
++            return false;
++    }
++    // The titles it is for.
++    if (!inside(u32_at(0x84), u32_at(0x80) * 4))
++        return false;
++    // The symbols, 12 bytes each, the last 4 of them where the name starts.
++    const qint64 symbols = u32_at(0x88);
++    const qint64 table = u32_at(0x8C);
++    const qint64 names = u32_at(0x90);
++    if (symbols == 0)
++        return true;
++    if (!inside(table, symbols * 12))
++        return false;
++    qint64 last_name = 0;
++    for (qint64 i = 0; i < symbols; i++)
++        last_name = std::max(last_name, u32_at(table + 12 * i + 8));
++    for (qint64 at = names + last_name; at < size; at++) {
++        if (file.constData()[at] == '\0')
++            return true;
++    }
++    return false;
++}
++
++// Installs `bundled` as dir/name. `record` is the setting holding the SHA-1 of what the app wrote
++// last. That setting stays on this PC while the data folder can move (a new PC, a restored backup,
++// a portable folder), so a file is also ours when `known` lists it: the sums of all we released
++// (known-files.txt). What happens to the file that is there:
++//   ours, or the start of ours (a copy that broke off)  replaced
++//   not a whole plugin (it broke off: disk full, ...)   kept as name.old, then replaced
++//   not ours, and the app never installed one here      kept as name.old, then replaced
++//   not ours, but the app has installed one before      put there by hand since: left alone
++// Returns false for the last one. The new file takes the old one's place only once it is whole.
++static bool InstallCarriedFile(const QByteArray& bundled, const QString& dir, const QString& name,
++                               const QString& record, const QByteArray& known) {
++    const auto sha1 = [](const QByteArray& data) {
++        return QCryptographicHash::hash(data, QCryptographicHash::Sha1).toHex();
++    };
++    const std::string shown = name.toStdString();
++    const QString target = dir + QLatin1Char('/') + name;
++    const QByteArray sha = sha1(bundled);
++    QSettings settings;
++    const QByteArray installed = settings.value(record).toByteArray();
++    QFile existing(target);
++    if (existing.exists()) {
++        if (!existing.open(QIODevice::ReadOnly)) {
++            LOG_ERROR(Frontend, "Stars Deluxe: can't read {}, left alone", target.toStdString());
++            return true;
++        }
++        const QByteArray have = existing.readAll();
++        existing.close();
++        const QByteArray have_sha = sha1(have);
++        if (have_sha == sha) {
++            settings.setValue(record, sha);
++            LOG_INFO(Frontend, "Stars Deluxe: {} up to date", shown);
++            return true;
++        }
++        const QByteArray line = have_sha + "  " + name.toUtf8();
++        const bool ours = have_sha == installed || known.contains(line) || bundled.startsWith(have);
++        // Nobody put half a plugin there on purpose, and the game would start without any.
++        const bool damaged = name.endsWith(QStringLiteral(".3gx")) && !IsWhole3gx(have);
++        if (!ours && !damaged && !installed.isEmpty()) {
++            LOG_WARNING(Frontend, "Stars Deluxe: {} replaced by hand, left alone", shown);
++            return false;
++        }
++        if (!ours) {
++            QString kept = target + QStringLiteral(".old");
++            for (int i = 2; QFile::exists(kept); ++i)
++                kept = target + QStringLiteral(".old") + QString::number(i);
++            // Half a plugin is moved, not copied: the disk may be full.
++            if (!(damaged ? QFile::rename(target, kept) : QFile::copy(target, kept))) {
++                LOG_ERROR(Frontend, "Stars Deluxe: can't keep a copy of {}, left alone", target.toStdString());
++                return true;
++            }
++            LOG_WARNING(Frontend, "Stars Deluxe: {} {}, kept as {}", shown,
++                        damaged ? "is damaged" : "isn't one of ours", kept.toStdString());
 +        }
 +    }
-+    if (source.isEmpty())
-+        return;     // a development build: the plugin is managed by hand
-+    QFile in(source);
-+    if (!in.open(QIODevice::ReadOnly))
-+        return;
-+    const QByteArray bundled = in.readAll();
-+    const QByteArray bundledSha = QCryptographicHash::hash(bundled, QCryptographicHash::Sha1).toHex();
++    QDir().mkpath(target.section(QLatin1Char('/'), 0, -2));
++    QSaveFile out(target);
++    if (!out.open(QIODevice::WriteOnly) || out.write(bundled) != bundled.size() || !out.commit()) {
++        LOG_ERROR(Frontend, "Stars Deluxe: can't write {}: {}", target.toStdString(), out.errorString().toStdString());
++        return true;
++    }
++    settings.setValue(record, sha);
++    LOG_INFO(Frontend, "Stars Deluxe: {} installed ({} bytes)", shown, bundled.size());
++    return true;
++}
++
++// Set when the plugin was put there by hand and the app left it alone; the title screen says so.
++static bool plugin_by_hand = false;
++
++static void InstallBundledPlugin() {
 +    const QString dir = QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir)) +
 +                        QStringLiteral("luma/plugins/00040000001B5000");
-+    const QString target = dir + QStringLiteral("/usum-onescreen.3gx");
-+    QSettings settings;
-+    const QByteArray installed = settings.value(QStringLiteral("StarsDeluxe/plugin_installed_sha1")).toByteArray();
-+    QFile existing(target);
-+    bool write = true;
-+    if (existing.exists() && existing.open(QIODevice::ReadOnly)) {
-+        const QByteArray sha = QCryptographicHash::hash(existing.readAll(), QCryptographicHash::Sha1).toHex();
-+        existing.close();
-+        if (sha == bundledSha) {
-+            write = false;
-+            LOG_INFO(Frontend, "Stars Deluxe: plugin up to date");
-+        } else if (sha != installed) {
-+            write = false;
-+            LOG_INFO(Frontend, "Stars Deluxe: plugin replaced by hand, left alone");
++    QByteArray known;
++    if (QFile list(CarriedFile(QStringLiteral("known-files.txt"))); list.open(QIODevice::ReadOnly))
++        known = list.readAll();
++    // The menu translations, each on its own: a translator may be testing theirs.
++    const QString lang = CarriedFile(QStringLiteral("lang"));
++    if (!lang.isEmpty()) {
++        for (const QString& name : QDir(lang).entryList({QStringLiteral("*.json")}, QDir::Files)) {
++            if (QFile in(lang + QLatin1Char('/') + name); in.open(QIODevice::ReadOnly))
++                InstallCarriedFile(in.readAll(), dir, QStringLiteral("lang/") + name,
++                                   QStringLiteral("StarsDeluxe/lang_installed_sha1_") + name, known);
 +        }
 +    }
-+    if (write) {
-+        QDir().mkpath(dir);
-+        QFile out(target);
-+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(bundled) != bundled.size()) {
-+            LOG_ERROR(Frontend, "Stars Deluxe: can't write the plugin to {}", target.toStdString());
-+            return;
-+        }
-+        LOG_INFO(Frontend, "Stars Deluxe: plugin installed ({} bytes)", bundled.size());
-+    }
-+    settings.setValue(QStringLiteral("StarsDeluxe/plugin_installed_sha1"), bundledSha);
++    // None in a development build: the plugin is managed by hand.
++    const QString plugin = QStringLiteral("usum-onescreen.3gx");
++    if (QFile in(CarriedFile(plugin)); in.open(QIODevice::ReadOnly))
++        plugin_by_hand = !InstallCarriedFile(in.readAll(), dir, plugin,
++                                             QStringLiteral("StarsDeluxe/plugin_installed_sha1"), known);
 +}
 +
 +// --- The window ----------------------------------------------------------------------------------
@@ -62761,6 +63513,8 @@ index 000000000..2a1b9fd06
 +        if (QFontDatabase::addApplicationFont(path) >= 0)
 +            break;
 +    }
++    if (plugin_by_hand)
++        title->version += QStringLiteral("  ·  plugin replaced by hand");
 +}
 +
 +StarsOverlay::~StarsOverlay() {
@@ -62783,13 +63537,11 @@ index 000000000..2a1b9fd06
 +    if (found == 0 || !system.IsPoweredOn())
 +        return false;
 +    const std::string path = FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir) + "usum-cmd.txt";
-+    std::FILE* f = std::fopen(path.c_str(), "a");
-+    if (!f)
-+        return false;
-+    std::fputs(command, f);
-+    std::fputs("\n", f);
-+    std::fclose(f);
-+    return true;
++    // FileUtil, not fopen: on Windows fopen takes the path in the PC's own code page, so in a folder
++    // with an accent (C:/Users/José) the command never got written.
++    const std::string line = std::string(command) + "\n";
++    FileUtil::IOFile file(path, "ab");
++    return file.IsOpen() && file.WriteString(line) == line.size();
 +}
 +
 +bool StarsOverlay::RequestPanelCycle() {
@@ -63108,17 +63860,14 @@ index 000000000..2a1b9fd06
 +            // the player sees (tools/psd.py overlay writes NAME-full.png from both).
 +            FileUtil::Delete(sdmc + "usum-frame.png");
 +            render_window->CaptureScreenshot(want_w ? 6 : 2, QString::fromStdString(sdmc + "usum-frame.png"));
-+            std::FILE* f = std::fopen((sdmc + "usum-overlay.txt").c_str(), "w");
-+            if (f) {
-+                int shown = 0;
-+                for (const auto& l : layers)
-+                    shown += l.shown;
-+                std::fprintf(f, "block %08X size %u layers %zu shown %d panel %d top %.0fx%.0f at %.0f,%.0f font %d %s\n",
-+                             found, block_size, layers.size(), shown, panel, top_rect.width(),
-+                             top_rect.height(), top_rect.left(), top_rect.top(), game_font->ready ? 1 : 0,
-+                             music->Describe().toStdString().c_str());
-+                std::fclose(f);
-+            }
++            int shown = 0;
++            for (const auto& l : layers)
++                shown += l.shown;
++            FileUtil::IOFile(sdmc + "usum-overlay.txt", "wb")
++                .WriteString(fmt::format(
++                    "block {:08X} size {} layers {} shown {} panel {} top {:.0f}x{:.0f} at {:.0f},{:.0f} font {} {}\n",
++                    found, block_size, layers.size(), shown, panel, top_rect.width(), top_rect.height(),
++                    top_rect.left(), top_rect.top(), game_font->ready ? 1 : 0, music->Describe().toStdString()));
 +        }
 +    }
 +    std::vector<u8> block;
@@ -63186,11 +63935,8 @@ index 000000000..2a1b9fd06
 +        if (--rec_left == 0) {
 +            time_offset = static_cast<qint64>(rec_clock) - clock.elapsed();
 +            system.frame_limiter.SetFrameAdvancing(false);
-+            std::FILE* f = std::fopen((rec_dir + "/done.txt").c_str(), "w");
-+            if (f) {
-+                std::fprintf(f, "%d frames %dx%d\n", rec_index, frame.width(), frame.height());
-+                std::fclose(f);
-+            }
++            FileUtil::IOFile(rec_dir + "/done.txt", "wb")
++                .WriteString(fmt::format("{} frames {}x{}\n", rec_index, frame.width(), frame.height()));
 +            LOG_INFO(Frontend, "Stars Deluxe: recording done, {} frames", rec_index);
 +            return;
 +        }
@@ -65649,6 +66395,20 @@ index 23ece53f5..6495f2adf 100644
  #define LEGACY_CITRA_APPLE_DATA_DIR "Library" DIR_SEP "Application Support" DIR_SEP "Citra"
  #define LEGACY_LIME3DS_APPLE_DATA_DIR "Library" DIR_SEP "Application Support" DIR_SEP "Lime3DS"
  #endif
+diff --git a/src/common/logging/backend.cpp b/src/common/logging/backend.cpp
+index 92095fe3a..82fde71cb 100644
+--- a/src/common/logging/backend.cpp
++++ b/src/common/logging/backend.cpp
+@@ -177,7 +177,8 @@ public:
+         // Prevent logs from exceeding a set maximum size in the event that log entries are spammed.
+         const auto write_limit = 100_MiB;
+         const bool write_limit_exceeded = bytes_written > write_limit;
+-        if (entry.log_level >= Level::Error || write_limit_exceeded) {
++        // Stars Deluxe: from Info on. Android never closes the log, so the lines before a crash were lost.
++        if (entry.log_level >= Level::Info || write_limit_exceeded) {
+             if (write_limit_exceeded) {
+                 // Stop writing after the write limit is exceeded.
+                 // Don't close the file so we can print a stacktrace if necessary
 diff --git a/src/common/settings.cpp b/src/common/settings.cpp
 index db0b3de32..bf5223664 100644
 --- a/src/common/settings.cpp
@@ -65795,6 +66555,41 @@ index d24002a57..788f5d022 100644
      void InvalidateCacheRange(u32 start_address, std::size_t length) override;
      void ClearExclusiveState() override;
      void SetPageTable(const std::shared_ptr<Memory::PageTable>& page_table) override;
+diff --git a/src/core/frontend/emu_window.h b/src/core/frontend/emu_window.h
+index 963bd635d..b2d9b489e 100644
+--- a/src/core/frontend/emu_window.h
++++ b/src/core/frontend/emu_window.h
+@@ -4,6 +4,7 @@
+ 
+ #pragma once
+ 
++#include <atomic>
+ #include <memory>
+ #include <tuple>
+ #include <utility>
+@@ -67,6 +68,11 @@ public:
+      * returns nullptr
+      */
+     virtual Frontend::Frame* TryGetPresentFrame(int timeout_ms) = 0;
++
++    /// Stars Deluxe: false when TryGetPresentFrame would only give the picture shown already.
++    virtual bool HasNewFrame() {
++        return true;
++    }
+ };
+ 
+ /**
+@@ -117,6 +123,10 @@ public:
+     }
+ };
+ 
++/// Stars Deluxe (Android): false while the second window sits on the app's own hidden display (no second screen in
++/// use). It is then set up as before but gets no picture: drawing and swapping it took the phone's time for nothing.
++inline std::atomic<bool> stars_second_window_shown{true};
++
+ /**
+  * Abstraction class used to provide an interface between emulation code and the frontend
+  * (e.g. SDL, QGLWidget, GLFW, etc...).
 diff --git a/src/core/hle/kernel/svc.cpp b/src/core/hle/kernel/svc.cpp
 index 164fc3ed4..ec8bed11a 100644
 --- a/src/core/hle/kernel/svc.cpp
@@ -66427,10 +67222,15 @@ index e5bab2260..7bea657fb 100644
      SurfaceRegions invalid_regions;
      u32 fill_size = 0;
 diff --git a/src/video_core/renderer_opengl/gl_driver.cpp b/src/video_core/renderer_opengl/gl_driver.cpp
-index 1a6a10029..73b018964 100644
+index 1a6a10029..8404f8348 100644
 --- a/src/video_core/renderer_opengl/gl_driver.cpp
 +++ b/src/video_core/renderer_opengl/gl_driver.cpp
-@@ -8,6 +8,7 @@
+@@ -4,10 +4,12 @@
+ 
+ #include <glad/glad.h>
+ #include "common/assert.h"
++#include "common/logging/log.h"
+ #include "common/settings.h"
  #include "video_core/custom_textures/custom_format.h"
  #include "video_core/renderer_opengl/gl_driver.h"
  #include "video_core/renderer_opengl/gl_vars.h"
@@ -66438,11 +67238,16 @@ index 1a6a10029..73b018964 100644
  
  namespace OpenGL {
  
-@@ -200,6 +201,12 @@ void Driver::FindBugs() {
+@@ -200,6 +202,17 @@ void Driver::FindBugs() {
          bugs |= DriverBug::BrokenClearTexture;
      }
  
 +#ifdef __ANDROID__
++    // Stars Deluxe: what lies nearer than the PICA's near plane is cut on every driver (glsl_shader_decompiler.h).
++    Pica::Shader::Generator::GLSL::g_near_plane_by_depth = is_gles && !clip_cull_distance;
++    LOG_INFO(Render_OpenGL, "Stars Deluxe: near plane cut by {}",
++             clip_cull_distance ? "the driver's clip distance"
++                                : (Pica::Shader::Generator::GLSL::g_near_plane_by_depth ? "depth" : "nothing"));
 +    // Stars Deluxe: precise vertex shaders for Mali on OpenGL ES only (glsl_shader_decompiler.h).
 +    Pica::Shader::Generator::GLSL::g_precise_vs =
 +        is_gles && vendor == Vendor::ARM && gpu_model.find("Mali") != gpu_model.npos;
@@ -66484,8 +67289,115 @@ index fbcf5cecf..504553247 100644
      if (compressed) {
          const std::vector<u8> decompressed =
              Common::Compression::DecompressDataZSTD(precompiled_file);
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.cpp b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+index ba05e3256..217dc13b2 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -19,6 +19,7 @@
+ #include "video_core/renderer_opengl/gl_shader_manager.h"
+ #include "video_core/renderer_opengl/gl_state.h"
+ #include "video_core/shader/generator/glsl_fs_shader_gen.h"
++#include "video_core/shader/generator/glsl_shader_decompiler.h"
+ #include "video_core/shader/generator/glsl_shader_gen.h"
+ #include "video_core/shader/generator/profile.h"
+ 
+@@ -277,7 +278,7 @@ public:
+             // TODO: This extension requires GLSL 450 / OpenGL 4.5 context.
+             .has_fragment_shader_barycentric = false,
+             .has_blend_minmax_factor = driver.HasBlendMinMaxFactor(),
+-            .has_minus_one_to_one_range = true,
++            .has_minus_one_to_one_range = !Pica::Shader::Generator::GLSL::g_near_plane_by_depth,
+             .has_logic_op = !driver.IsOpenGLES(),
+             .has_gl_ext_framebuffer_fetch = driver.HasExtFramebufferFetch(),
+             .has_gl_arm_framebuffer_fetch = driver.HasArmShaderFramebufferFetch(),
+@@ -307,7 +308,17 @@ public:
+         }
+ 
+         std::size_t GetConfigHash() const {
+-            return Common::ComputeHash64(this, sizeof(std::size_t) * 3);
++            const u64 hash = Common::ComputeHash64(this, sizeof(std::size_t) * 3);
++            return GLSL::g_near_plane_by_depth ? (hash & ~NEAR_PLANE_MASK) | NEAR_PLANE_MARK : hash;
++        }
++
++        // Stars Deluxe: linked programs are cached under the PICA configuration alone, so where the near plane is cut
++        // by depth, programs from before that would still be used. There the number ends in a mark; everybody else's
++        // numbers, and cached programs, stay as they are.
++        static constexpr u64 NEAR_PLANE_MASK = 0xFFFF;
++        static constexpr u64 NEAR_PLANE_MARK = 0x4E50;
++        static bool IsOutdated(u64 config_hash) {
++            return GLSL::g_near_plane_by_depth && (config_hash & NEAR_PLANE_MASK) != NEAR_PLANE_MARK;
+         }
+     };
+ 
+@@ -565,6 +576,9 @@ void ShaderProgramManager::LoadDiskCache(const std::atomic_bool& stop_loading,
+                 break;
+             }
+             const u64 unique_identifier{dump.first};
++            if (Impl::ShaderTuple::IsOutdated(unique_identifier)) {
++                continue;
++            }
+             const auto decomp{decompiled_map.find(unique_identifier)};
+ 
+             // Only load the program if its sanitize_mul setting matches
+diff --git a/src/video_core/renderer_opengl/gl_texture_mailbox.cpp b/src/video_core/renderer_opengl/gl_texture_mailbox.cpp
+index d32a46455..aa2d56d68 100644
+--- a/src/video_core/renderer_opengl/gl_texture_mailbox.cpp
++++ b/src/video_core/renderer_opengl/gl_texture_mailbox.cpp
+@@ -108,6 +108,11 @@ void OGLTextureMailbox::LoadPresentFrame() {
+     previous_frame = frame;
+ }
+ 
++bool OGLTextureMailbox::HasNewFrame() {
++    std::unique_lock lock{swap_chain_lock};
++    return !present_queue.empty();
++}
++
+ Frontend::Frame* OGLTextureMailbox::TryGetPresentFrame(int timeout_ms) {
+     DebugWaitForNextFrame();
+ 
+diff --git a/src/video_core/renderer_opengl/gl_texture_mailbox.h b/src/video_core/renderer_opengl/gl_texture_mailbox.h
+index 67646a3ed..7fc934f38 100644
+--- a/src/video_core/renderer_opengl/gl_texture_mailbox.h
++++ b/src/video_core/renderer_opengl/gl_texture_mailbox.h
+@@ -48,6 +48,7 @@ public:
+ 
+     Frontend::Frame* GetRenderFrame() override;
+     Frontend::Frame* TryGetPresentFrame(int timeout_ms) override;
++    bool HasNewFrame() override;
+ 
+     /// This is virtual as it is to be overriden in OGLVideoDumpingMailbox below.
+     virtual void LoadPresentFrame();
+diff --git a/src/video_core/renderer_opengl/renderer_opengl.cpp b/src/video_core/renderer_opengl/renderer_opengl.cpp
+index 09aad772c..3dc761a53 100644
+--- a/src/video_core/renderer_opengl/renderer_opengl.cpp
++++ b/src/video_core/renderer_opengl/renderer_opengl.cpp
+@@ -94,7 +94,8 @@ void RendererOpenGL::SwapBuffers() {
+     OpenGLState prev_state = OpenGLState::GetCurState();
+     state.Apply();
+ #ifdef ANDROID
+-    if (secondary_window) {
++    const bool second_shown = secondary_window && Frontend::stars_second_window_shown.load();
++    if (second_shown) {
+         secondaryWindowEnabled = true;
+     } else {
+         secondaryWindowEnabled = false;
+@@ -124,9 +125,11 @@ void RendererOpenGL::SwapBuffers() {
+     // On Android, if secondary_window is defined at all,
+     // it means we have a second display
+     if (secondary_window) {
+-        const auto& secondary_layout = secondary_window->GetFramebufferLayout();
+-        isSecondaryWindow = true;
+-        RenderToMailbox(secondary_layout, secondary_window->mailbox, false);
++        if (second_shown) {
++            const auto& secondary_layout = secondary_window->GetFramebufferLayout();
++            isSecondaryWindow = true;
++            RenderToMailbox(secondary_layout, secondary_window->mailbox, false);
++        }
+         secondary_window->PollEvents();
+     }
+ #else
 diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.cpp b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
-index 5221fdf15..902bf1c57 100644
+index 5221fdf15..de734ebe2 100644
 --- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
 +++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
 @@ -171,6 +171,18 @@ void RendererVulkan::PrepareRendertarget() {
@@ -66518,6 +67430,34 @@ index 5221fdf15..902bf1c57 100644
              .newLayout = vk::ImageLayout::eTransferDstOptimal,
              .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
              .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+@@ -1136,7 +1150,8 @@ void RendererVulkan::SwapBuffers() {
+ #endif
+ 
+ #ifdef ANDROID
+-    if (secondary_window) {
++    const bool second_shown = secondary_window && Frontend::stars_second_window_shown.load();
++    if (second_shown) {
+         secondaryWindowEnabled = true;
+     } else {
+         secondaryWindowEnabled = false;
+@@ -1163,7 +1178,7 @@ void RendererVulkan::SwapBuffers() {
+ #endif
+ 
+ #ifdef ANDROID
+-    if (secondary_window) {
++    if (second_shown) {
+         const auto& secondary_layout = secondary_window->GetFramebufferLayout();
+         if (!secondary_present_window_ptr) {
+             secondary_present_window_ptr = std::make_unique<PresentWindow>(
+@@ -1171,6 +1186,8 @@ void RendererVulkan::SwapBuffers() {
+         }
+         isSecondaryWindow = true;
+         RenderToWindow(*secondary_present_window_ptr, secondary_layout, false);
++    }
++    if (secondary_window) {
+         secondary_window->PollEvents();
+     }
+ #endif
 diff --git a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
 index de747c2f0..648be456e 100644
 --- a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
@@ -66543,19 +67483,20 @@ index de747c2f0..648be456e 100644
          upload(Type::Custom, texture);
      }
 diff --git a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
-index 76ffe9bc5..d2f4ac2d4 100644
+index 76ffe9bc5..e5cb14bab 100644
 --- a/src/video_core/shader/generator/glsl_shader_decompiler.cpp
 +++ b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
-@@ -15,6 +15,8 @@
+@@ -15,6 +15,9 @@
  
  namespace Pica::Shader::Generator::GLSL {
  
 +bool g_precise_vs = false;
++bool g_near_plane_by_depth = false;
 +
  using nihstro::DestRegister;
  using nihstro::Instruction;
  using nihstro::OpCode;
-@@ -846,7 +848,12 @@ private:
+@@ -846,7 +849,12 @@ private:
          shader.AddLine("bvec2 conditional_code = bvec2(false);");
          shader.AddLine("ivec3 address_registers = ivec3(0);");
          for (int i = 0; i < 16; ++i) {
@@ -66570,10 +67511,10 @@ index 76ffe9bc5..d2f4ac2d4 100644
          shader.AddNewLine();
  
 diff --git a/src/video_core/shader/generator/glsl_shader_decompiler.h b/src/video_core/shader/generator/glsl_shader_decompiler.h
-index 2eb84c7cf..13e99ba88 100644
+index 2eb84c7cf..2ea13d7f0 100644
 --- a/src/video_core/shader/generator/glsl_shader_decompiler.h
 +++ b/src/video_core/shader/generator/glsl_shader_decompiler.h
-@@ -17,4 +17,10 @@ std::string DecompileProgram(const Pica::ProgramCode& program_code,
+@@ -17,4 +17,16 @@ std::string DecompileProgram(const Pica::ProgramCode& program_code,
                               const RegGetter& inputreg_getter, const RegGetter& outputreg_getter,
                               bool sanitize_mul);
  
@@ -66583,9 +67524,15 @@ index 2eb84c7cf..13e99ba88 100644
 +// (test.11.4: Adreno 650 and 710, Vulkan and OpenGL ES, stock and Turnip), so it is never on there.
 +extern bool g_precise_vs;
 +
++/// Stars Deluxe: OpenGL ES without GL_EXT_clip_cull_distance (some Mali drivers) can't cut at the PICA's fixed plane
++/// z <= 0 with gl_ClipDistance, so what lies nearer than it was drawn (the brim of the player's own hat across a
++/// scene). Then the PICA's depth goes over the whole [-w, w], and the normal clipping cuts there. The fragment shaders
++/// read it back with has_minus_one_to_one_range = false.
++extern bool g_near_plane_by_depth;
++
  } // namespace Pica::Shader::Generator::GLSL
 diff --git a/src/video_core/shader/generator/glsl_shader_gen.cpp b/src/video_core/shader/generator/glsl_shader_gen.cpp
-index 6de5f96b9..68b39023a 100644
+index 6de5f96b9..783b16a86 100644
 --- a/src/video_core/shader/generator/glsl_shader_gen.cpp
 +++ b/src/video_core/shader/generator/glsl_shader_gen.cpp
 @@ -75,7 +75,9 @@ static std::string GetVertexInterfaceDeclaration(bool is_output, bool use_clip_p
@@ -66599,7 +67546,7 @@ index 6de5f96b9..68b39023a 100644
          out += "    invariant vec4 gl_Position;\n";
  #else
          out += "    vec4 gl_Position;\n";
-@@ -85,6 +87,13 @@ static std::string GetVertexInterfaceDeclaration(bool is_output, bool use_clip_p
+@@ -85,10 +87,22 @@ static std::string GetVertexInterfaceDeclaration(bool is_output, bool use_clip_p
          }
          out += "};\n";
      }
@@ -66613,7 +67560,24 @@ index 6de5f96b9..68b39023a 100644
  
      return out;
  }
-@@ -213,7 +222,8 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
+ 
++/// See g_near_plane_by_depth.
++static std::string_view NearPlaneByDepth() {
++    return g_near_plane_by_depth ? "    gl_Position.z = -2.0 * vtx_pos.z - vtx_pos.w;\n" : "";
++}
++
+ std::string GenerateTrivialVertexShader(bool use_clip_planes, bool separable_shader) {
+     std::string out;
+     if (separable_shader) {
+@@ -125,6 +139,7 @@ void main() {
+     }
+     gl_Position = vec4(vtx_pos.x, vtx_pos.y, -vtx_pos.z, vtx_pos.w);
+ )";
++    out += NearPlaneByDepth();
+     if (use_clip_planes) {
+         out += R"(
+         gl_ClipDistance[0] = -vtx_pos.z; // fixed PICA clipping plane z <= 0
+@@ -213,7 +228,8 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
  
          // output attributes declaration
          for (u32 i = 0; i < config.state.num_outputs; ++i) {
@@ -66623,3 +67587,43 @@ index 6de5f96b9..68b39023a 100644
          }
  
          const auto semantic_maps = config.state.gs_state.GetSemanticMaps();
+@@ -246,6 +262,7 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
+         out += "        vtx_pos.y = -vtx_pos.y;\n";
+         out += "    }\n";
+         out += "    gl_Position = vec4(vtx_pos.x, vtx_pos.y, -vtx_pos.z, vtx_pos.w);\n";
++        out += NearPlaneByDepth();
+         if (extra.use_clip_planes) {
+             out += "    gl_ClipDistance[0] = -vtx_pos.z;\n"; // fixed PICA clipping plane z <= 0
+             out += "    if (enable_clip1) {\n";
+@@ -348,6 +365,7 @@ struct Vertex {
+     out += "        vtx_pos.y = -vtx_pos.y;\n";
+     out += "    }\n";
+     out += "    gl_Position = vec4(vtx_pos.x, vtx_pos.y, -vtx_pos.z, vtx_pos.w);\n";
++    out += NearPlaneByDepth();
+     if (extra.use_clip_planes) {
+         out += "    gl_ClipDistance[0] = -vtx_pos.z;\n"; // fixed PICA clipping plane z <= 0
+         out += "    if (enable_clip1) {\n";
+diff --git a/src/video_core/video_core.cpp b/src/video_core/video_core.cpp
+index 67534a9e6..3f48284fe 100644
+--- a/src/video_core/video_core.cpp
++++ b/src/video_core/video_core.cpp
+@@ -5,6 +5,7 @@
+ #include "common/logging/log.h"
+ #include "common/settings.h"
+ #include "video_core/gpu.h"
++#include "video_core/shader/generator/glsl_shader_decompiler.h"
+ #ifdef ENABLE_OPENGL
+ #include "video_core/renderer_opengl/renderer_opengl.h"
+ #endif
+@@ -25,6 +26,11 @@ namespace VideoCore {
+ std::unique_ptr<RendererBase> CreateRenderer(Frontend::EmuWindow& emu_window,
+                                              Frontend::EmuWindow* secondary_window,
+                                              Pica::PicaCore& pica, Core::System& system) {
++    // Stars Deluxe: only OpenGL::Driver sets these, for OpenGL ES, and they outlive its renderer. Left on, a Vulkan
++    // start in the same process wrote shaders with the wrong depth, and saved them to its cache.
++    Pica::Shader::Generator::GLSL::g_near_plane_by_depth = false;
++    Pica::Shader::Generator::GLSL::g_precise_vs = false;
++
+     const auto graphics_api = Settings::GetWorkingGraphicsAPI();
+     switch (graphics_api) {
+ #ifdef ENABLE_SOFTWARE_RENDERER

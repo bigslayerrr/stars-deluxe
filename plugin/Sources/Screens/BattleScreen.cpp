@@ -414,11 +414,16 @@ namespace OneScreen
     {
         static bool s_was = false;
         static u32 s_pendingA = 0;
+        static u8 s_pendingRow = 0;         // ... for this entry (a move: this one): the A is for what was tapped, or it doesn't go
+        static u16 s_pendingMove = 0;       // 0 on the commands
         // The game's own bottom screen shown large (L + R twice): clicks and the cursor's ZL tap go
         // to it, as in the Pokedex. kichou_7 (beta.19, 13 Dec) could not press the game's Ultra
         // Burst button there, nor with the cursor, because battle hid every tap from the game.
+        // The same for the corner panel on a page only the game has (where a caught Pokemon goes): it opens by itself there, and a tap
+        // on the picture is a tap on that panel then.
+        const bool gamePanel = page == Screens::BattlePage::Game && GetPanelMode() == PanelMode::Panel && !s_levelCardUp;
         const bool flag = UI::Record::HostActive() && UI::Record::HostTapsOnPicture()
-                          && GetPanelMode() != PanelMode::Full;
+                          && GetPanelMode() != PanelMode::Full && !gamePanel;
         const bool diamond = flag && inBattle && bar && !description
                              && (page == Screens::BattlePage::Command || page == Screens::BattlePage::Moves);
         const bool party = flag && inBattle && bar && page == Screens::BattlePage::Party;
@@ -432,7 +437,8 @@ namespace OneScreen
         // The game has already gone on (the menu turns its page in this same frame): an A for the commands would answer in the Bag.
         const bool gone = snap.menu == Screens::GameMenu::Bag || snap.menu == Screens::GameMenu::Pokemon || snap.menu == Screens::GameMenu::PokemonPage
                           || snap.menu == Screens::GameMenu::Question || snap.menu == Screens::GameMenu::Target;
-        if (s_pendingA > 0 && --s_pendingA == 0 && diamond && !gone)
+        if (s_pendingA > 0 && --s_pendingA == 0 && diamond && !gone && menu.Cursor() == s_pendingRow
+            && s_pendingMove == (menu.ViewPage() == Screens::BattlePage::Moves ? snap.moves[s_pendingRow].move : 0))
             keys |= Screens::BattleKeys::A;
         u32 tx = 0, ty = 0;
         const bool touching = CaptureRealTouch(tx, ty);
@@ -483,11 +489,22 @@ namespace OneScreen
         if (question)
             return keys | menu.TapQuestion((s32)ox, (s32)oy, snap);
         s32 hubX = 0, hubY = 0;
-        Screens::BattleChoiceHub(page == Screens::BattlePage::Moves, hubX, hubY);
+        if (!menu.RowsAsDrawn(snap)) return keys;
+        Screens::BattleChoiceHub(menu.ViewPage() == Screens::BattlePage::Moves, hubX, hubY);   // as drawn: up before the game's
         const float dx = ox - hubX, dy = oy - hubY;   // the pills' centre (BattleMenuDraw.cpp PillHubX, PillHubY)
         if (ox < 200.f || dx > 100.f || dy < -70.f || dy > 60.f)
             return keys;
         const float ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+        // Nothing is drawn at a place without a move (one to three of them) or without a Bag: a tap there did no
+        // direction, and its A used the move that was chosen.
+        static const Screens::BattleCommand commands[] = { Screens::BattleCommand::Fight, Screens::BattleCommand::Bag,
+                                                           Screens::BattleCommand::Run, Screens::BattleCommand::Pokemon };
+        const bool moves = menu.ViewPage() == Screens::BattlePage::Moves;
+        const u8 place = ax > ay ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0;     // up, right, down, left
+        if (moves ? place >= snap.moveCount : commands[place] == Screens::BattleCommand::Bag && !BattleHasBag(snap.kind, snap.battleType))
+            return keys;
+        s_pendingRow = moves ? place : (u8)commands[place];
+        s_pendingMove = moves ? snap.moves[place].move : (u16)0;
         keys |= ax > ay ? (dx > 0 ? Screens::BattleKeys::Right : Screens::BattleKeys::Left)
                         : (dy > 0 ? Screens::BattleKeys::Down : Screens::BattleKeys::Up);
         s_pendingA = 3;      // the direction first (it moves the cursor), A a few frames later
@@ -1591,7 +1608,10 @@ namespace OneScreen
                     if (hits == 1) s_chooser = (u8)hit;
                 }
             }
-            if (twoOwn && s_chooser == 1 && (state.menu == BattleMenu::Command || state.menu == BattleMenu::Target)
+            // Between Fight and the game's list there is no menu for a moment: the list drawn ahead stays the second's.
+            const bool ahead = s_menu.Peeking() && s_menu.ViewPage() == Screens::BattlePage::Moves
+                               && (state.menu == BattleMenu::None || state.menu == BattleMenu::Other);
+            if (twoOwn && s_chooser == 1 && (state.menu == BattleMenu::Command || state.menu == BattleMenu::Target || ahead)
                 && LiveBattleRecord(state.clients[0][1]))
             {
                 state.player = state.clients[0][1];

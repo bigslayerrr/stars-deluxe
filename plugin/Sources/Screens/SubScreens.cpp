@@ -441,6 +441,10 @@ namespace OneScreen
         s_pendingKey = 0;
         s_yield = false;
         s_active = -1;
+        // The page is usually still up when its scene goes, and nothing below runs once none of ours is: the game stayed
+        // without its touch screen (Pokemon Refresh, the maps) until the next of these screens opened.
+        s_takesTaps = false;
+        CursorHideTouch(64, false);
     }
 
     void SubScreensUpdate(u32 sceneManager, const std::string &scene, std::vector<std::string> &log)

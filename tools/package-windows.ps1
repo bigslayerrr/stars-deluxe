@@ -52,6 +52,7 @@ Copy-Item art/logo/stars-deluxe-logo.png "$Out/title-logo.png"
 Copy-Item art/music/stars-deluxe-title.m4a "$Out/title-theme.m4a"
 Copy-Item "$Src/src/android/app/src/main/assets/fonts/Nunito.ttf" "$Out/Nunito.ttf"
 Copy-Item $Plugin "$Out/usum-onescreen.3gx"
+Copy-Item emulator/known-files.txt "$Out/"   # every plugin and translation we released (InstallCarriedFile)
 # The menu translations (but en.json: English is built into the plugin); the app installs them
 # into the plugin folder's lang/ (stars_overlay.cpp InstallBundledLang).
 New-Item -ItemType Directory -Force "$Out/lang" | Out-Null

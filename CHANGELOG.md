@@ -6,6 +6,41 @@ All notable changes to Stars Deluxe, one section per release
 
 ## [Unreleased]
 
+## [0.1.0-beta.40]
+
+A fixes-only release for Android, Mac and Windows. Install over the old version: your saves and settings stay.
+
+### Fixed
+
+- Battle: pressing quickly right after FIGHT could use a different move than the one shown. What counts now is always
+  the move you saw, or nothing.
+- Battle by touch or mouse: with fewer than four moves, a tap where nothing is shown used the marked move. It now does
+  nothing.
+- Phones without a second screen, Mac and Windows: after Options, the Trainer Passport, Battle Video or the Ride Pager
+  had been open, Pokémon Refresh and the game's other touch screens no longer reacted to touch until a restart.
+- Phones without a second screen, Mac and Windows: when a caught Pokémon needed a place, the small window opened but
+  ignored every tap.
+- After Photo Mode, Select didn't open the Stars Deluxe menu again until a restart.
+- Android with OpenGL ES: on some phones a hat's brim could show as a big red beam across the picture (Iki Town). These
+  phones prepare their graphics once more, so the first minutes can stutter.
+- Phones without a second screen: the app drew a second picture nobody could see. With OpenGL ES it also sent the same
+  picture out twice.
+- Android: Android closing the app for memory, or a crash after turning or folding the phone, no longer switches the app
+  to OpenGL ES. If yours was switched before: Settings > Graphics > Graphics API > Vulkan.
+- Android: the screen could stay black when you came back after Android had closed the app in the background.
+- Windows and Mac: without the Ultra Sun v1.2 update the app now asks before it starts the game, and lets you install it
+  right there.
+- Windows: F9 and a click on Rotom did nothing when the folder's path had a letter such as é. With some user names
+  (Korean, for example) the app could close when the game started.
+- After a reinstall, or with a copied folder, the app kept its old plugin. It now brings its own up to date. An older
+  Stars Deluxe plugin you put in by hand is replaced too.
+- Android: with the phone set to another language, the setup pages and some messages showed the original emulator's texts,
+  without how to add your game and the v1.2 update. They now show Stars Deluxe's own (in English until translated).
+- The setting for 3GX plugins could switch all of Stars Deluxe off, and the plain game started. It is now always on.
+- A damaged plugin file is replaced by itself, and on Android a full storage no longer breaks the plugin during an update.
+- Android: on some phones Settings showed another graphics API than the one in use, and choosing one wasn't saved.
+- Windows and Mac: windows and messages say Stars Deluxe instead of Azahar.
+
 ## [0.1.0-beta.39]
 
 The Android and Mac apps, rebuilt. No changes in the game.

@@ -330,6 +330,8 @@ namespace Screens
         bool Pending(void) const { return m_pending && !Peeking(); }
         // A page drawn ahead of the game's (Fight: the moves; Pokémon: the party).
         bool Peeking(void) const { return m_peek != BattlePage::Hidden && m_page == BattlePage::Command; }
+        // The list drawn ahead shows the moves of this snapshot (not in the frame another Pokemon's moves come in).
+        bool RowsAsDrawn(const BattleSnapshot &snap) const;
         u32 Stable(void) const { return m_stable; }   // frames on this page
         const std::string &Note(void) const { return m_note; }
         // The game turned the chosen move down and its own reason ("...can't use the same move
@@ -452,6 +454,14 @@ namespace Screens
         u8 m_peekCursor = 0;
         u32 m_peekHeld = 0;            // a key pressed on the peeked move list before the game's was up
         u32 m_peekHeldAge = 0;
+        u32 m_peekMoves = 0;           // the rows that list shows
+        bool m_early = false;          // the game's list just came for the one drawn ahead: its first keys still go to EarlyKey
+        bool m_unseen = false;         // the move list came up this frame and was not drawn before
+        struct LastUsed { u32 moves = 0; u8 row = 0; };
+        LastUsed m_lastUsed[2];        // the last move used, by who chooses (doubles)
+        void EarlyKey(const BattleSnapshot &snap, u32 pressed, u8 &cursor);
+        u8 MoveStep(const BattleSnapshot &snap, u8 cursor, u32 pressed) const;
+        u8 OpeningMove(const BattleSnapshot &snap) const;
         u8 m_lastMove = 0;             // the game's move list opens on the last move used
         u8 m_moveTarget = TargetUnknown; // the chosen move's target kind
         bool m_turnSent = false;       // a move, item or switch went since the last turn played

@@ -44,7 +44,7 @@ namespace OneScreen
     void TouchToLayer(u32, u32, float &x, float &y) { x = s_fx; y = s_fy; }
     void CursorHideTouch(u32, bool hide) { s_hidden = hide; }
     void ButtonsPress(u32 keys, u32) { s_sent.push_back(keys); }
-    PanelMode GetPanelMode(void) { return PanelMode::Panel; }
+    PanelMode GetPanelMode(void) { return PanelMode::Off; }
     namespace Key { enum : u32 { A = 1, B = 2 }; }
     using CTRPluginFramework::Mutex;
     [[maybe_unused]] static bool s_drawStyled = false;
