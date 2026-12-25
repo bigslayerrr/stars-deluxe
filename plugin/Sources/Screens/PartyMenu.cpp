@@ -466,7 +466,9 @@ namespace OneScreen
         s.push_back(StepWait(12));
         // "Where do you want to move it to?": a tap swaps at once.
         s.push_back(StepTap(Slot(to)));
-        s.push_back(StepWait(20));      // was 45 (1.5 s at 30 fps); a B the swap's animation drops is pressed again below
+        // The swap's animation drops a B until about 27 frames after the tap (measured). 20 frames lost every first B, and
+        // the second came only after the 60 below: 171 frames a move.
+        s.push_back(StepWait(34));
         // Back to "Which Pokémon...?"; B leaves move mode. Pressed again only if the list didn't come back (the text box
         // shows move mode, 22cc9ed2), as party-take does: one B too many would close the Party screen.
         const s8 press = (s8)s.size();

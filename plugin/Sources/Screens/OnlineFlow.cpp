@@ -119,6 +119,10 @@ namespace OneScreen
         }
     }
 
+    // The guest list's own scene, for Link Battle and Link Trade alike (device, 24 Dec). Only there can our empty page come up:
+    // other pages may have rows with the same names.
+    static const char *const GuestListScene = "JoinFestaPlayerListSelect";
+
     NativePrompt BuildNativePrompt(const OnlineNativeText &t, const std::string &scene, OnlineMode link)
     {
         NativePrompt p;
@@ -176,6 +180,15 @@ namespace OneScreen
             p.kind = NativeKind::Nbr;
             p.card.title = message;
             List(p, t.nbr);
+        }
+        else if (t.noGuests && message.empty() && scene == GuestListScene)
+        {
+            // Nobody in the guest list yet: the same page, a line instead of the names. The game fills its list only as the page opens (seen: 60 s with a guest there).
+            p.kind = NativeKind::Guests;
+            p.card.title = TR("online.flow.guests", "Guests in your Plaza", "Online: the guest list's heading. Max 30");
+            p.card.body = TR("online.flow.no_guests", "Nobody is here yet. Go back and look again to see new guests.",
+                             "Online: the guest list with nobody in it. Max 80");
+            p.card.emptyList = true;
         }
         else if (!message.empty() && scene != "Battle")
         {
@@ -382,6 +395,13 @@ namespace OneScreen
             want = ListKeys | (sideBySide ? (u32)(KEY_DLEFT | KEY_DRIGHT) : 0u) | (plazaBack ? (u32)KEY_B : 0u);
             stick = true;
         }
+        else if (p.card.emptyList)
+        {
+            // As under the names: A and the D-pad are ours, for nothing here (they went to the game's page behind it), and the
+            // game's page closes on its touch Back.
+            want = ListKeys | KEY_B;
+            stick = true;
+        }
         else if (OnlineTeamPickShown())
             want = KEY_START;
         else if (OnlineTradeOfferShown())
@@ -456,7 +476,7 @@ namespace OneScreen
             s_touchWas = touching;
         }
         // A card with no list (a message's OK chip): the game takes the button itself.
-        if (n == 0 && tapKeys != 0) ButtonsPress(tapKeys, 3);
+        if (n == 0 && tapKeys != 0 && !p.card.emptyList) ButtonsPress(tapKeys, 3);
         // Nor does a question's list keep B: a tap on Back is the game's B there (it did nothing).
         else if (n > 0 && !plazaBack && (tapKeys & KEY_B)) ButtonsPress(KEY_B, 3);
 
@@ -499,6 +519,15 @@ namespace OneScreen
                     const NativeAnswer a = p.answer[s_cursor];
                     if (a == NativeAnswer::Tap) Tap(p.tapX[s_cursor], p.tapY[s_cursor]);
                     else s_sendKey = a == NativeAnswer::KeyA ? (u32)KEY_A : (u32)KEY_B;
+                    s_tapHold = 20;
+                    Capture(0, false);
+                }
+            }
+            else if (p.card.emptyList)
+            {
+                if ((pressed | tapKeys) & KEY_B)
+                {
+                    Tap(20, 226);
                     s_tapHold = 20;
                     Capture(0, false);
                 }

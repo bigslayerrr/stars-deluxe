@@ -230,6 +230,7 @@ namespace OneScreen
         bool okChip = false;                // A OK under a notice / message
         bool yesNoChips = false;            // A Yes / B No: a message asking (its buttons unread)
         bool backChip = true;               // B Back under a list
+        bool emptyList = false;             // the guest list with nobody in it: the body says so, B Back under it
         bool plazaQuit = false;             // the Plaza's "leave?": a window of its own in Alola Edge and Honeycomb
         // Only there: the title over it (None: the Plaza's), and a page of its own rather than a window over the game.
         UI::StyleD::Mode mode = UI::StyleD::Mode::None;
@@ -238,7 +239,7 @@ namespace OneScreen
         {
             return title == o.title && body == o.body && choices == o.choices && cursor == o.cursor && okChip == o.okChip
                 && yesNoChips == o.yesNoChips
-                && backChip == o.backChip && plazaQuit == o.plazaQuit && mode == o.mode && page == o.page;
+                && backChip == o.backChip && emptyList == o.emptyList && plazaQuit == o.plazaQuit && mode == o.mode && page == o.page;
         }
         bool operator!=(const OnlineNativeCardView &o) const { return !(*this == o); }
     };

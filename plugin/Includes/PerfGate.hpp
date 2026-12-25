@@ -10,7 +10,8 @@
 // (docs/PERF.md "Why the old panel was slow", docs/UI.md finding 3: one pixel a frame costs about
 // as much as the whole screen). On a phone that wait also stops the CPU and GPU working in
 // parallel. These switches skip framebuffer reads that nothing uses in the current scene.
-// Both are off by default ([perf] in usum-onescreen.ini, or the live command "perfgate").
+// All on by default. Off again: probe_gate = off, black_check = always, battle_gate = off under
+// [perf] in usum-onescreen.ini, or the live command "perfgate off".
 namespace OneScreen
 {
     namespace PerfGate
@@ -25,16 +26,31 @@ namespace OneScreen
         uint32_t Get(void);                   // the switches in use
         void Set(uint32_t bits);
 
-        // "perfgate" arguments: "on", "off", "probes on|off", "black on|off", "battle on|off", "status" (or empty).
-        // Updates `bits`; false for anything else.
-        bool ParseCommand(const std::string &args, uint32_t &bits);
+        // "perfgate" arguments: "on", "off", "probes on|off", "black on|off", "battle on|off", "status" (or empty)
+        // update `bits`; "gap N" sets the battle probe's settled gap (SetBattleGap) and "log on|off" the
+        // once-a-second line (SetLog), each with its answer in `reply`. False for anything else.
+        bool ParseCommand(const std::string &args, uint32_t &bits, std::string *reply = nullptr);
         std::string Describe(uint32_t bits);  // "perfgate: probes gated, black check gated, battle gated"
+        const char *const Usage = "perfgate: use on, off, probes on|off, black on|off, battle on|off, gap N (1-60), log on|off or status";
 
         // Which of Actions' bottom-screen probes run this frame.
         const uint32_t WantXMenu = 1u << 0;   // X menu shown / page 2 (field)
         const uint32_t WantParty = 1u << 1;   // the Party screen's plain list
         const uint32_t WantBattle = 1u << 2;  // Mega / Z / Ultra Burst buttons, Z move list
         const uint32_t WantAll = WantXMenu | WantParty | WantBattle;
+        // The probe's gate is open but this frame skips its read (ThinEvery): its last result stands.
+        // Neither bit: the gate is closed and the probe reads as not seen.
+        const uint32_t ThinXMenu = WantXMenu << 8;
+        const uint32_t ThinBattle = WantBattle << 8;
+        // With WantBattle or ThinBattle: the battle probe is settled (BattleGap) - confirmed, and nothing that may
+        // change the button (the list coming up, R, a touch, an action) in the last PowerSettleFrames.
+        const uint32_t SettledBattle = WantBattle << 16;
+
+        // The battle probe, settled, reads one frame in this many (default BattleSettledGap; "perfgate gap N").
+        // The X menu probe keeps ThinEvery.
+        const uint32_t BattleSettledGap = 15, BattleGapMin = 1, BattleGapMax = 60;
+        uint32_t BattleGap(void);
+        void SetBattleGap(uint32_t gap);      // clamped to BattleGapMin..BattleGapMax
 
         enum class ProbeScene : uint8_t { Other, Field, Party, Battle };
 
@@ -47,9 +63,17 @@ namespace OneScreen
             bool xmenuSeen = false;            // the last X menu probe saw the menu
             uint32_t framesSinceXPress = 0xFFFFFFFFu; // passes since the game last saw an X press
             uint32_t framesInField = 0xFFFFFFFFu;     // passes since the field scene came up
+            bool noMenuBefore = false;         // the field came up with no X menu to come back to (FieldEntry)
+            uint32_t framesSinceXMenuRead = 0xFFFFFFFFu; // passes since the X menu probe last read the screen
+            bool xmenuSettled = false;         // its last ThinSettle reads in a row agreed
             bool battleGate = false;           // BattleGate on, and the battle menus are being read
             uint32_t framesSinceMoves = 0;     // passes since the game's move list was last up
             uint32_t framesSinceActive = 0xFFFFFFFFu; // frames since the field last needed the probe
+            uint32_t framesSincePowerRead = 0xFFFFFFFFu; // passes since the battle probe last read the screen
+            bool powerSettled = false;         // its 3-read confirmation is through (no new sighting pending)
+            uint32_t framesSinceMovesCame = 0; // passes since the move list came up (after a gap, or unreadable)
+            uint32_t framesSincePowerInput = 0xFFFFFFFFu; // passes since R, a new touch or an action in battle
+            uint32_t battleGap = BattleSettledGap; // BattleGap()
         };
 
         // After the field last needed the X menu probe (a menu state, an action, the menu seen),
@@ -61,16 +85,100 @@ namespace OneScreen
         // first moments of the field (back from a screen the menu opened), start it as well: a
         // state read wrong or late must not keep the HD menu away, and XMenu.cpp's "the game
         // dropped the X press" retry would close a menu nobody looked for.
+        // Not after a battle or a door: the X menu can't have been open (FieldEntry).
         const uint32_t XPressFrames = 120, FieldEntryFrames = 120;
 
+        const int MenuState = 4;               // the field's menu is up (Scene.hpp FieldStateMenu); 1 to 3: it comes
+        // What the field came up from. The X menu can only still be open after a screen it opened itself. A battle (then
+        // maybe a Pokédex entry or an evolution) closes it, and through a door or on to another map the field follows
+        // itself: no other scene between, and the menu not open when it went. Those first 120 frames were read in vain:
+        // some 3 slow seconds after every door on a Mali-G615, 17 ms a read.
+        struct FieldEntry
+        {
+            bool field = false;                // the scene last pass
+            bool battle = false, other = false; // since the field was last up
+            bool closed = false;               // the field's state said its menu is closed (0), and nothing since that it opened
+            bool noMenu = false;               // for the field that is up
+
+            // Every pass. named: the scene could be read (between two maps there is none). True when the field came up.
+            bool Step(ProbeScene scene, bool named, int state, bool xmenuSeen)
+            {
+                const bool now = scene == ProbeScene::Field, came = now && !field;
+                if (came)
+                {
+                    noMenu = battle || (closed && !other);
+                    battle = other = closed = false;
+                }
+                else if (!now && named)
+                    (scene == ProbeScene::Battle ? battle : other) = true;
+                if (now && (xmenuSeen || (state > 0 && state <= MenuState)))
+                    closed = false;
+                else if (now && state == 0)
+                    closed = true;
+                field = now;
+                return came;
+            }
+        };
         // Battle: only the move list has the Mega / Z / Ultra Burst button. The probe goes on this
         // long after the list went, so a single read that misses the list (another object on top
         // of the game's menus for a moment) does not take the button away.
         const uint32_t MovesLinger = 15;
 
+        // Thinning: while the X menu or battle probe's gate is open and nothing changes (a conversation or story
+        // scene in the field, the move list waiting for a choice), it reads one frame in ThinEvery and its result
+        // stands in between. 3: a menu that closes meanwhile is noticed within 3 frames, and the battle results'
+        // 2-frame age limit (Actions.cpp) still holds between reads without a special case.
+        // Every frame again while something may change: after an X press, the field's first frames (as above), an
+        // action, a result that has not held ThinSettle reads in a row (the battle button's 3-read confirmation, the
+        // X menu coming or going), and PowerSettleFrames after the move list came up or R / a touch / an action in
+        // battle (the button slides in after the list, and the Z rows up to ZListNoticeFrames after a Z tap).
+        // The battle probe once settled (SettledBattle): one read in BattleGap frames, not ThinEvery. The game's
+        // menu state, not the probe, tells it the list went (battle_gate); a settled read that disagrees with the
+        // last result starts the 3-read confirmation over, and that is every frame again (BattleUrgent).
+        const uint32_t ThinEvery = 3, ThinSettle = 3, PowerSettleFrames = 60;
+        // The Z / Burst hold (Actions.cpp: a button seen clearly in the last 30 frames still counts) covers
+        // as many settled reads as 30 frames do at 1 in 3.
+        const uint32_t PowerHoldFrames = 30, PowerHoldReads = PowerHoldFrames / ThinEvery;
+        uint32_t PowerHold(bool settled);     // frames: PowerHoldFrames, or PowerHoldReads settled reads
+
         // True while the field needs the X menu probe on its own (before the linger).
         bool FieldActive(const ProbeInputs &in);
+        // The Want bits of the probes that read this frame, and the Thin bits of those that keep their last result.
         uint32_t ProbeWant(const ProbeInputs &in);
+
+        // "perfgate log on" (off by default): once a second a line with the battle menu and that second's reads.
+        // Counters only; the battle screen says the menu, the probes and the fade check count.
+        enum class LogMenu : uint8_t { Other, Command, Moves };
+        void SetLog(bool on);
+        bool LogOn(void);
+        void NoteMenu(LogMenu menu);
+        void CountBattleRead(void);           // the battle probe read the bottom screen
+        void CountBattleThinned(void);        // its gate open, the read skipped
+        void CountXMenuRead(void);
+        void CountFadeRead(void);             // the HUD's fade check read the top screen
+        // True once a second (`nowMs`: osGetTime) with the line in `line`; the counters start again.
+        bool TakeLogLine(uint64_t nowMs, std::string &line);
+
+        // A read of the picture at most every so often, in the console's own time. While a scene loads behind a black
+        // screen the game swaps its pictures about 290 times a second, not 30, and a check in every one of them copied
+        // that many pictures back from the GPU: over 5 s of black after Pokémon Refresh on a Mali-G720, 7 ms a copy.
+        // ReadGap lets every picture of a 30 or 60 fps scene through; BlackGap, for a screen known to be black, those of
+        // a 30 fps scene.
+        const uint32_t ReadGap = 12, BlackGap = 30;   // milliseconds
+        struct ReadPace
+        {
+            uint64_t last = 0;
+            bool started = false;
+
+            bool Due(uint64_t nowMs, uint32_t gap)
+            {
+                if (started && nowMs - last < gap)
+                    return false;
+                last = nowMs;
+                return started = true;
+            }
+            void Reset(void) { started = false; }
+        };
 
         // The battle HUD's fade check: whether this frame reads the top screen, and whether the
         // HUD steps aside. Two black frames in a row are a fade (one can be a flash). The first

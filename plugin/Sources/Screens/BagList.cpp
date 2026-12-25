@@ -148,11 +148,7 @@ namespace OneScreen
     void BagTurn::Begin(int to, int pocket, const std::vector<BagItem> &shown, int shownTab, int cursor, int top, u32 frame)
     {
         const std::vector<BagItem> rows = shown;    // `shown` can be m_rows itself
-        const int held = m_held;
-        const u32 heldAt = m_heldAt;
         Reset();
-        m_held = held;
-        m_heldAt = heldAt;
         m_active = true;
         m_to = to;
         m_pocket = pocket;
@@ -185,11 +181,7 @@ namespace OneScreen
         if (!m_active)
             return Event::None;
         const auto end = [this](Event e) {
-            const int held = m_held;
-            const u32 heldAt = m_heldAt;
             Reset();
-            m_held = held;      // a held press outlives the turn (Release drops it in time)
-            m_heldAt = heldAt;
             return e;
         };
         if (!g.Valid() || frame - m_begin > GiveUpFrames)
@@ -198,6 +190,9 @@ namespace OneScreen
         {
             m_on = false;
             m_stable = 0;
+            // The rows the game came from: after a skipped pocket not the ones shown when the turn began.
+            if (!g.items.empty() && (g.items.size() != m_old.size() || g.items[0].id != m_old[0].id))
+                m_old = g.items;
             // The driver has stopped trying (failed, stopped) and the game is elsewhere.
             return tabGoal ? Event::None : end(Event::Lost);
         }
@@ -261,31 +256,6 @@ namespace OneScreen
         v.cursor = cursor;
         v.top = top;
         v.turning = listedTab >= 0 && listedTab != g.tab;
-    }
-
-    bool BagTurn::Hold(int delta, u32 frame)
-    {
-        if (delta == 0 || m_held != 0)
-            return false;
-        m_held = delta < 0 ? -1 : 1;
-        m_heldAt = frame;
-        return true;
-    }
-
-    int BagTurn::Release(bool ready, u32 frame)
-    {
-        if (m_held == 0)
-            return 0;
-        if (frame - m_heldAt > HoldFrames)
-        {
-            m_held = 0;
-            return 0;
-        }
-        if (!ready)
-            return 0;
-        const int delta = m_held;
-        m_held = 0;
-        return delta;
     }
 
     // --- Actions ---
@@ -915,9 +885,10 @@ namespace OneScreen
         m_startSignature = 0;
         m_failure.clear();
         m_noTab = false;
+        m_loading = false;
     }
 
-    void BagDriver::Tab(int tab)          { Begin(BagGoal::Tab); m_arg = tab; }
+    void BagDriver::Tab(int tab, bool loading) { Begin(BagGoal::Tab); m_arg = tab; m_loading = loading; }
     void BagDriver::Open(int index, u16 id) { Begin(BagGoal::Open); m_arg = index; m_id = id; }
     void BagDriver::Follow(int index, u16 id) { Begin(BagGoal::Follow); m_arg = index; m_id = id; }
     void BagDriver::Choose(int entry)     { Begin(BagGoal::Choose); m_arg = entry; }
@@ -1065,10 +1036,15 @@ namespace OneScreen
                 break;
             if (g.tab == m_arg)
             {
+                // Back to the game's own pocket while the tap for another was on its way: does it still turn?
+                if (m_loading && m_commands == 0 && m_stable < ReturnFrames)
+                    return BagCmd();
                 if (g.scroll >= 0)
                     Done(log);
                 return BagCmd();
             }
+            if (m_loading && g.items.empty() && m_stable < EmptyTabFrames)
+                return BagCmd();
             if (m_commands >= 3)
             {
                 Fail("the game stays on another pocket", log);

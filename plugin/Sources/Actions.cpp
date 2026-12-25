@@ -13,6 +13,7 @@
 #include "Framebuffer.hpp"
 #include "InputCapture.hpp"
 #include "Scene.hpp"
+#include "PartyListProbe.hpp"
 #include "PerfGate.hpp"
 #include "QuickSave.hpp"
 #include "Screens/MoveLearn.hpp"
@@ -84,35 +85,11 @@ namespace OneScreen
     // background). Colours from screenshots of both pages (p2-2 x1, x2).
     static const PixelProbe XMenuPage2Probe = { 16, 12, 119, 187, 255 };
 
-    // The Party screen's plain list: the bottom bar's B button (blue, with its peach "B" badge).
-    // A slot menu dims it, move mode and messages cover the bar with a text box. The Y and X
-    // buttons the probe used to check only appear once the player has a Bag and two Pokemon: a
-    // new game's party (one Rowlet, tester) never matched, so the HD Party took no taps or
-    // buttons. Colours from screenshots with one and six Pokemon and with a slot menu open.
-    static const PixelProbe PartyListProbe[] =
-    {
-        { 5, 226, 90, 182, 255 },
-        { 20, 232, 74, 182, 255 },
-        { 30, 215, 252, 219, 180 },
-    };
-
-    // The game's dark text box over the bottom bar ("Which Pokemon do you want to move?", "Where do
-    // you want to move it to?", other messages): the B button above stays visible under it, so
-    // the B probe alone took move mode for the plain list. The party-swap action then never saw
-    // move mode start, retried, tapped Move again and cancelled it ("The move didn't work",
-    // testers on beta.21+, Windows and Android). Spots above the text line; two of
-    // three must match, so a long message's letters can't hide it. Colours from the move-mode
-    // screenshots (both prompts); the plain list is light blue/white there.
-    static const PixelProbe PartyTextBoxProbe[] =
-    {
-        { 150, 220, 52, 53, 31 },
-        { 240, 220, 54, 53, 31 },
-        { 300, 222, 55, 53, 33 },
-    };
-
     static volatile bool s_xmenuSeen = false;   // written by the OSD callback
     static volatile BattlePower s_powerSeen = BattlePower::None;
-    static volatile u32 s_powerFrame = 0;
+    static volatile u32 s_powerFrame = 0;       // the battle probe's last read
+    static volatile u32 s_powerKept = 0;        // ... or the last frame its result stood for (a thinned frame)
+    static volatile u32 s_powerCount = 0;       // reads in a row of the same button (3: confirmed)
     static volatile u8 s_zSlotsSeen = 0;
     static BattlePowerPixel s_powerPixels[16];
     static BattlePowerPixel s_burstPixels[12];
@@ -138,12 +115,19 @@ namespace OneScreen
     }
     static volatile bool s_partyListSeen = false;
     static volatile bool s_page2Seen = false;
+    static volatile u32 s_xmenuFrame = 0;       // the X menu probe's last read
+    static volatile u32 s_xmenuSame = 0;        // reads in a row with the same answer (up to ThinSettle)
     // Which probes the OSD callback runs ([perf] probe_gate, PerfGate.hpp); set by the plugin
     // thread each frame. All of them until the first update, and whenever the gate is off.
     static volatile u32 s_probeWant = PerfGate::WantAll;
     // The battle screen's word on the game's move list (ActionMoveListUp), and when it was up.
     static u32 s_moveListSaid = 0, s_moveListUp = 0;
     static bool s_moveListKnown = false;
+    static bool s_moveListWasUp = false;
+    static u32 s_moveListCame = 0;              // it came up (after a gap, or not readable, or another list)
+    static u32 s_moveListObject = 0;            // the list up: the game's object and the Pokémon it asks
+    static u8 s_moveListChooser = 0;
+    static u32 s_powerInput = 0;                // R, a new touch or an action in battle (ActionPowerInput)
 
     static ActionRunner s_runner;
     static ActionWorld s_world;
@@ -275,7 +259,8 @@ namespace OneScreen
     static volatile bool s_refreshWatching = false;
     static void SampleRefresh(const Screen &screen)
     {
-        if (screen.IsTop || !s_refreshWatching)
+        static PerfGate::ReadPace s_pace;   // its loading screens swap far more often than they show
+        if (screen.IsTop || !s_refreshWatching || !s_pace.Due(osGetTime(), PerfGate::ReadGap))
             return;
         static int s_frames = 0;
         const FbLayout fb = GetLayout(screen);
@@ -488,15 +473,26 @@ namespace OneScreen
             return false;
         // Each read below makes the emulator download the bottom screen from the GPU and wait for
         // it, every frame (docs/PERF.md). With [perf] probe_gate only the probes the scene uses run;
-        // a probe that doesn't run reads as not seen.
+        // a probe whose gate is closed reads as not seen. One thinned this frame (PerfGate::ThinEvery:
+        // its gate open, its read skipped) keeps its last result.
         const u32 want = s_probeWant;
-        if (want == 0)
+        if (!(want & (PerfGate::WantXMenu | PerfGate::ThinXMenu)))
         {
-            s_xmenuSeen = s_page2Seen = s_partyListSeen = false;
-            return false;
+            s_xmenuSeen = s_page2Seen = false;
+            s_xmenuSame = 0;
         }
+        if (!(want & PerfGate::WantParty))
+            s_partyListSeen = false;
+        if (want & PerfGate::ThinBattle)
+        {
+            s_powerKept = s_frames;   // the last read stands for this frame (ActionProbeFlags' age)
+            PerfGate::CountBattleThinned();
+        }
+        if ((want & PerfGate::WantAll) == 0)
+            return false;
         const FbLayout fb = GetLayout(screen);
-        if (want & PerfGate::WantXMenu)
+        static PerfGate::ReadPace s_pace;   // while a map loads the game swaps far more often than it shows
+        if ((want & PerfGate::WantXMenu) && s_pace.Due(osGetTime(), PerfGate::ReadGap))
         {
             bool all = true;
             for (const PixelProbe &p : XMenuProbe)
@@ -505,42 +501,38 @@ namespace OneScreen
             for (const PixelProbe &p : XMenuBackground)
                 background = background || Matches(fb, p);
             all = all && background;
+            const u32 same = s_xmenuSame;
+            s_xmenuSame = same > 0 && all == s_xmenuSeen ? (same < PerfGate::ThinSettle ? same + 1 : same) : 1;
             s_xmenuSeen = all;
             s_page2Seen = all && Matches(fb, XMenuPage2Probe);
+            s_xmenuFrame = s_frames;
+            PerfGate::CountXMenuRead();
         }
-        else
-            s_xmenuSeen = s_page2Seen = false;
         if (want & PerfGate::WantParty)
         {
-            bool party = true;
-            for (const PixelProbe &p : PartyListProbe)
-                party = party && Matches(fb, p);
-            int textBox = 0;
-            for (const PixelProbe &p : PartyTextBoxProbe)
-                textBox += Matches(fb, p) ? 1 : 0;
-            party = party && textBox < 2;
-            s_partyListSeen = party;
+            const FbSource src = { fb, (s32)BottomWidth };
+            s_partyListSeen = PartyListAt({ &src, ReadFb }, s_tolerantChecks);
         }
-        else
-            s_partyListSeen = false;
         if (!(want & PerfGate::WantBattle))
-            return false;   // the battle results go stale (ActionProbeFlags: older than 2 frames reads none)
+            return false;   // closed: the battle results go stale (ActionProbeFlags: older than 2 frames reads none)
         // one read for the power button, Z rows from the game's Z list when it
         // is there, tolerant pixel checks unless [display] tolerant_checks = off (BattlePowerProbe).
         static BattlePower candidate = BattlePower::None;
-        static unsigned count = 0;
         // Not run for a while (battle_gate): what it saw then is no head start now.
-        if (s_frames - s_powerFrame > PerfGate::MovesLinger)
+        if (s_frames - s_powerKept > PerfGate::MovesLinger)
         {
             candidate = BattlePower::None;
-            count = 0;
+            s_powerCount = 0;
         }
         const FbSource fbSrc = { fb, (s32)BottomWidth };
         const Match::Source fbMatch = { &fbSrc, ReadFb };
         const BattlePowerRead read = ReadBattlePower(fbMatch, UnpackPowerHint(s_powerHint), s_tolerantChecks,
                                                      candidate, s_burstAllowed);
+        PerfGate::CountBattleRead();
         // The Z button's shine can take a few frames down to 2 of 8 points: a Z seen clearly
         // (6+) in the last 30 frames still counts, so the HD Z-Power chip does not flicker.
+        // Settled (1 read in PerfGate::BattleGap): as many reads as 30 frames have at 1 in 3 (PowerHold).
+        const u32 hold = PerfGate::PowerHold((want & PerfGate::SettledBattle) != 0);
         static u32 zClear = 0;
         if (read.zStrong) zClear = s_frames;
         BattlePower probed = read.power;
@@ -550,19 +542,23 @@ namespace OneScreen
         static u32 burstClear = 0;
         if (probed == BattlePower::Burst)
             burstClear = s_frames;
-        const BattlePower power = probed == BattlePower::None && candidate == BattlePower::Z && s_frames - zClear < 30
+        const BattlePower power = probed == BattlePower::None && candidate == BattlePower::Z && s_frames - zClear < hold
                                   ? BattlePower::Z
-                                  : probed == BattlePower::None && candidate == BattlePower::Burst && s_frames - burstClear < 30
+                                  : probed == BattlePower::None && candidate == BattlePower::Burst && s_frames - burstClear < hold
                                   ? BattlePower::Burst : probed;
         for (unsigned i = 0; i < 16; ++i) s_powerPixels[i] = read.pixels[i];
         for (unsigned i = 0; i < 12; ++i) s_burstPixels[i] = read.burst[i];
         s_burstLoose = ProbeBattleBurstLoose(read.burst);
         s_powerScores = read.megaScore | (read.zScore << 8) | (read.burstScore << 16) | (read.zRowsFromState ? 1u << 24 : 0);
-        count = power == candidate ? (count < 3 ? count + 1 : 3) : 1;
+        // Counted in reads, not frames: until it is through the gate reads every frame (PerfGate::BattleUrgent).
+        // A settled read that disagrees starts it over: every frame again until 3 reads agree.
+        const u32 count = power == candidate ? (s_powerCount < 3 ? s_powerCount + 1 : 3) : 1;
+        s_powerCount = count;
         candidate = power;
         s_powerSeen = count >= 3 ? power : BattlePower::None;
         s_zSlotsSeen = read.zRows;
         s_powerFrame = s_frames;
+        s_powerKept = s_frames;
         return false;
     }
 
@@ -597,10 +593,6 @@ namespace OneScreen
             if (s_world.scene == SceneBattle || s_world.scene == "WazaOshie")
                 s_world.flags |= MoveLearnWorldFlags(sceneManager);
         }
-        // Refresh, and its switch-Pokémon picker (a scene of its own).
-        s_refreshWatching = s_world.scene == "Kawaigari" || s_world.scene == "ParurePokeList";
-        if (!s_refreshWatching)
-            s_refreshTray = s_refreshCase = s_refreshBack = s_refreshChange = s_refreshPicker = false;
         const bool festival = WatchFestival(sceneManager, s_world.scene);
         s_festivalLock.Lock();
         // The quit view also from the text read (OnlineFlow), for Select's leave action where the
@@ -650,24 +642,46 @@ namespace OneScreen
         s_powerHint = PackPowerHint(hint);
     }
 
-    void ActionMoveListUp(bool up)
+    // This pass' word is out already (UpdateProbeWant): the probe reads now, not from the next pass.
+    static void PowerProbeNow(void)
+    {
+        s_probeWant = (s_probeWant & ~(PerfGate::ThinBattle | PerfGate::SettledBattle)) | PerfGate::WantBattle;
+    }
+
+    void ActionMoveListUp(bool up, bool known, u32 list, u8 chooser)
     {
         s_moveListKnown = true;
         s_moveListSaid = s_frames;
+        // Doubles: the second Pokémon's list after the first's (another object, or the game asking the other one),
+        // also if the command menu between them was not read.
+        const bool other = up && known && s_moveListWasUp && (list != s_moveListObject || chooser != s_moveListChooser);
+        const bool came = up && (!s_moveListWasUp || !known || other);
+        s_moveListWasUp = up;
+        s_moveListObject = up && known ? list : 0;
+        s_moveListChooser = up && known ? chooser : 0;
         if (!up) return;
         s_moveListUp = s_frames;
-        // This pass' word is out already (UpdateProbeWant): the probe need not wait for the next.
-        s_probeWant = s_probeWant | PerfGate::WantBattle;
+        if (came)
+            s_moveListCame = s_frames;
+        if (came || !(s_probeWant & (PerfGate::WantBattle | PerfGate::ThinBattle)))
+            PowerProbeNow();
     }
 
+    void ActionPowerInput(void)
+    {
+        s_powerInput = s_frames;
+        PowerProbeNow();
+    }
+
+    // A thinned frame refreshes s_powerKept; a closed gate does not, so the results expire 2 frames later.
     bool ActionPowerIsBurst(void)   // the Mega flag is Ultra Burst's button
     {
-        return s_frames - s_powerFrame <= 2 && s_powerSeen == BattlePower::Burst;
+        return s_frames - s_powerKept <= 2 && s_powerSeen == BattlePower::Burst;
     }
 
     u32 ActionProbeFlags(void)
     {
-        const bool fresh = s_frames - s_powerFrame <= 2;
+        const bool fresh = s_frames - s_powerKept <= 2;
         const BattlePower power = fresh ? s_powerSeen : BattlePower::None;
         const u8 slots = fresh ? s_zSlotsSeen : 0;
         return (s_xmenuSeen ? WorldXMenu : 0) | (s_page2Seen ? WorldXMenuPage2 : 0)
@@ -719,7 +733,7 @@ namespace OneScreen
     static void UpdateProbeWant(u32 sceneManager)
     {
         static u32 s_activeFrame = 0, s_xPresses = 0, s_xFrame = 0, s_fieldFrame = 0;
-        static bool s_wasField = false;
+        static PerfGate::FieldEntry s_entry;
         PerfGate::ProbeInputs in;
         in.gate = (PerfGate::Get() & PerfGate::ProbeGate) != 0;
         if (!in.gate)
@@ -736,25 +750,45 @@ namespace OneScreen
         const u32 presses = ButtonsXPresses();
         if (presses != s_xPresses) { s_xPresses = presses; s_xFrame = s_frames; }
         in.framesSinceXPress = s_frames - s_xFrame;
-        const bool field = in.scene == PerfGate::ProbeScene::Field;
-        if (field && !s_wasField) s_fieldFrame = s_frames;
-        s_wasField = field;
+        if (in.scene == PerfGate::ProbeScene::Field)
+            in.fieldState = FieldState(sceneManager);
+        if (s_entry.Step(in.scene, !scene.empty(), in.fieldState, s_xmenuSeen))
+            s_fieldFrame = s_frames;
         in.framesInField = s_frames - s_fieldFrame;
+        in.noMenuBefore = s_entry.noMenu;
+        in.framesSinceXMenuRead = s_frames - s_xmenuFrame;
+        in.xmenuSettled = s_xmenuSame >= PerfGate::ThinSettle;
         // Said every second pass in battle; silent for more than 4 (the native battle menus are off): probe as before.
         in.battleGate = (PerfGate::Get() & PerfGate::BattleGate) != 0 && s_moveListKnown && s_frames - s_moveListSaid <= 4;
         in.framesSinceMoves = s_frames - s_moveListUp;
-        if (in.scene == PerfGate::ProbeScene::Field)
-            in.fieldState = FieldState(sceneManager);
+        in.framesSinceMovesCame = s_frames - s_moveListCame;
+        if (in.scene == PerfGate::ProbeScene::Battle && in.busy)
+            s_powerInput = s_frames;   // a step tapping the game's button (or a move): it may change
+        in.framesSincePowerInput = s_frames - s_powerInput;
+        in.framesSincePowerRead = s_frames - s_powerFrame;
+        in.powerSettled = s_powerCount >= 3;
+        in.battleGap = PerfGate::BattleGap();
         if (PerfGate::FieldActive(in))
             s_activeFrame = s_frames;
         in.framesSinceActive = s_frames - s_activeFrame;
         s_probeWant = PerfGate::ProbeWant(in);
     }
 
+    // Refresh, and its switch-Pokémon picker (a scene of its own). Every pass, not only while an
+    // action runs: the action that opens Refresh ends in there, and its probe went on in every frame
+    // after leaving, until the next action (Thor, no speed limit: the field at 320 instead of 540).
+    static void WatchRefresh(const std::string &scene)
+    {
+        s_refreshWatching = scene == "Kawaigari" || scene == "ParurePokeList";
+        if (!s_refreshWatching)
+            s_refreshTray = s_refreshCase = s_refreshBack = s_refreshChange = s_refreshPicker = false;
+    }
+
     void ActionsUpdate(u32 sceneManager, std::vector<std::string> &log)
     {
         s_frames++;
         UpdateProbeWant(sceneManager);
+        WatchRefresh(SceneModule(sceneManager));
         if (!s_runner.Running())
         {
             if (s_frames % 15 == 0)

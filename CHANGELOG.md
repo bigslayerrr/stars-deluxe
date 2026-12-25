@@ -6,6 +6,37 @@ All notable changes to Stars Deluxe, one section per release
 
 ## [Unreleased]
 
+## [0.2.1]
+
+Fixes and more speed for Android, Mac and Windows. Install over the old version: your saves and settings stay.
+
+### Changed
+
+- Speed: the mod looked at the game's finished picture in every frame, and the graphics chip and the processor waited for each
+  other each time. It only looks now when a menu needs it. On an AYN Thor (4x) the top speed in the field went from 124% to 236%
+  on Vulkan and from 104% to 260% on OpenGL ES. The way back to the field, new places and choosing a move are quicker too.
+- Moving a Pokémon in the Party takes about 3.9 seconds instead of 5.7.
+- Mac and Windows: the menus have less to do for each picture, and their picture files are read ahead after the start.
+- 60 FPS Field goes back to 30 when the game can't make 60 pictures a second (the app's CPU clock at 100%), and a notice names
+  the setting. Before, the field ran in slow motion.
+
+### Fixed
+
+- Poké Finder: closing it with Following Pokémon on could end the game on a black screen.
+- Cutscene Skip stops when the Poké Finder's camera opens, so the picture is yours to take.
+- Cutscene Skip: the cover reaches both sides of a wide screen, without thin lines in it.
+- The Party with the texture filter Anime4K: no button and no tap did anything.
+- Bag: every quick press of L / R (or Left / Right) counts, also while a pocket loads.
+- Following Pokémon: no more dark squares on the ground with Outlines on, as bright indoors as the people, and it no longer runs
+  half in the ground right after Continue.
+- Festival Plaza: with nobody there, the guest list for a link battle or trade says so instead of showing nothing.
+- PlayStation button signs: the X menu and the battle's hints showed cut-off words. They show the shapes now.
+- Alola Edge and Honeycomb: the skip screen, the story's captions and the name on a menu's opening card are in the menus' font.
+- Android, Vulkan on phones with a Mali GPU: if the graphics driver closes the app while it prepares a shader, the app starts
+  with a new set of saved shaders the next time. Some of these GPUs prepare one shader at a time.
+- Android, Vulkan: the app could close at the start when the phone was turned or unfolded at that moment.
+- Mac and Windows: the log names a missing picture file and says where the time goes when a menu is slow.
+
 ## [0.2.0]
 
 Two new looks for menus and battles, a cutscene skip, Following Pokémon and much more by touch, for Android, Mac and Windows.

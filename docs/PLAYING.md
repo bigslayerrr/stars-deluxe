@@ -334,6 +334,9 @@ Read when the game starts. The useful ones:
 - `cutscene_skip = hold` (default), `press` or `off`: hold Y in a cut-scene to skip it
   (see "Cutscene Skip" under Controls), one press of Y, or never.
 - `instant_text`, `battle_messages`, `battle_bars`: faster text and battles.
+- `probe_gate = off`, `black_check = always`, `battle_gate = off` (`[perf]`): only if a menu of ours
+  comes up late, stays too long or never shows. The mod then looks at the game's screens every
+  frame again, as it did up to 0.2.0, which costs speed on weaker phones. Tell us if one helps.
 - `glyphs`: the button icons (3ds, xbox, playstation, nintendo).
 - `save_key`, `pc_key`, `map_key`, `panel_key`, `touch_key`: the shortcuts above.
 

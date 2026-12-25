@@ -322,12 +322,20 @@ namespace OneScreen
         }
     }
 
+    // The button's own sign in the middle of a blank face or badge: a letter (Xbox, Nintendo) or a shape (PlayStation).
+    static void Sign(Canvas &canvas, const Group &g, UI::Theme::Button b, float cx, float cy, float size, Color letter, const Color *shape = nullptr)
+    {
+        const std::string name = UI::Theme::ButtonName(b, GetSettings().glyphs);
+        if (GetSettings().glyphs == GlyphFamily::PlayStation) DZ::PadShape(canvas, name, GX(g, cx), GY(g, cy), size / 18.f * g.k, g.alpha, shape);
+        else Label(canvas, g, name, cx, cy, TextStyle(size, letter), DZ::Align::Center);
+    }
+
     // A letter on the blank face for the PlayStation, Xbox and Nintendo glyphs.
     static void Face(Canvas &canvas, const Group &g, float x, float y, UI::Theme::Button b)
     {
         if (GetSettings().glyphs == GlyphFamily::ThreeDS) { Slice(canvas, g, FaceSlice(b), x, y); return; }
         Slice(canvas, g, "button_blank_32", x, y);
-        Label(canvas, g, UI::Theme::ButtonName(b, GetSettings().glyphs), x + 16.f, y + 16.f, TextStyle(18.f, DZ::FaceText), DZ::Align::Center);
+        Sign(canvas, g, b, x + 16.f, y + 16.f, 18.f, DZ::FaceText);
     }
 
     static DZ::Style ChipStyle(float size = 22.f) { return TextStyle(size, DZ::White, 900); }
@@ -443,8 +451,7 @@ namespace OneScreen
                     else
                     {
                         Slice(canvas, g, "x_ybadge_40_blank", x + 256.f, y + 22.f);
-                        Label(canvas, g, UI::Theme::ButtonName(UI::Theme::Button::Y, GetSettings().glyphs), x + 276.f, y + 42.f,
-                              TextStyle(22.f, DZ::White), DZ::Align::Center);
+                        Sign(canvas, g, UI::Theme::Button::Y, x + 276.f, y + 42.f, 22.f, DZ::White, &DZ::White);
                     }
                 }
                 Slice(canvas, g, "x_btn_flash_348x84", x, y, 0.5f * it.press);
@@ -505,8 +512,7 @@ namespace OneScreen
                     else
                     {
                         Slice(canvas, g, "hc_x_ybadge_36_blank", x + 136.f, y + 25.f);
-                        Label(canvas, g, UI::Theme::ButtonName(UI::Theme::Button::Y, GetSettings().glyphs), x + 154.f, y + 43.f,
-                              TextStyle(20.f, DZ::White), DZ::Align::Center);
+                        Sign(canvas, g, UI::Theme::Button::Y, x + 154.f, y + 43.f, 20.f, DZ::White, &DZ::White);
                     }
                 }
                 Slice(canvas, g, "hc_x_tile_flash_184", x, y, 0.5f * it.press);

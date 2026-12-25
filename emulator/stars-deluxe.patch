@@ -45209,7 +45209,7 @@ index 327717e..d4f8bae 100644
          Log.info("Device Model - ${Build.MODEL}")
          if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/NativeLibrary.kt b/src/android/app/src/main/java/org/citra/citra_emu/NativeLibrary.kt
-index b72ed24..cb7fa73 100644
+index b72ed24..e11f5ec 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/NativeLibrary.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/NativeLibrary.kt
 @@ -9,7 +9,6 @@ import android.app.Dialog
@@ -45311,12 +45311,15 @@ index b72ed24..cb7fa73 100644
      external fun loadState(slot: Int)
  
      /**
-@@ -675,6 +709,16 @@ object NativeLibrary {
+@@ -675,6 +709,19 @@ object NativeLibrary {
       */
      external fun logDeviceInfo()
  
 +    /** Stars Deluxe: device facts the native config needs for its defaults (before it loads). */
 +    external fun setStarsDeviceHints(xclipseGpu: Boolean, lightGpu: Boolean, riskyVulkan: Boolean)
++
++    /** Stars Deluxe: how an earlier process of the app ended (common/stars_exits.h). */
++    external fun setStarsExit(pid: Int, crashed: Boolean)
 +
 +    /** Stars Deluxe: which built-in recolours are off (block byte 30 bits: 0x40 crystal Onix &
 +     *  Steelix, 0x10 white Gengar, 0x20 blue Dragonite, 0x80 purple Garchomp). */
@@ -45328,7 +45331,7 @@ index b72ed24..cb7fa73 100644
      enum class CompressStatus(val value: Int) {
          SUCCESS(0),
          COMPRESS_UNSUPPORTED(1),
-@@ -791,6 +835,13 @@ object NativeLibrary {
+@@ -791,6 +838,13 @@ object NativeLibrary {
          val pathSegment = uri.lastPathSegment ?: return ""
          val virtualPath = pathSegment.substringAfter(":")
  
@@ -45342,7 +45345,7 @@ index b72ed24..cb7fa73 100644
          if (pathSegment.startsWith("primary:")) { // Path is located in primary storage
              val primaryStoragePath = Environment.getExternalStorageDirectory().absolutePath
              android.util.Log.v(
-@@ -799,7 +850,9 @@ object NativeLibrary {
+@@ -799,7 +853,9 @@ object NativeLibrary {
              )
              return primaryStoragePath + dirSep + virtualPath
          } else if (uriString // Path is likely located in the /Download folder
@@ -50473,10 +50476,10 @@ index 0000000..79f0a0b
 +}
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/overlay/StarsTitleMusic.kt b/src/android/app/src/main/java/org/citra/citra_emu/overlay/StarsTitleMusic.kt
 new file mode 100644
-index 0000000..5196f66
+index 0000000..6260d3d
 --- /dev/null
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/overlay/StarsTitleMusic.kt
-@@ -0,0 +1,359 @@
+@@ -0,0 +1,368 @@
 +// Copyright Citra Emulator Project / Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -50492,6 +50495,7 @@ index 0000000..5196f66
 +import android.media.MediaFormat
 +import android.util.Log
 +import java.io.File
++import java.lang.ref.WeakReference
 +import java.nio.ByteBuffer
 +import java.nio.ByteOrder
 +import java.nio.ShortBuffer
@@ -50509,7 +50513,7 @@ index 0000000..5196f66
 + * meanwhile and comes back as the music fades (Settings::stars_game_gain through
 + * NativeLibrary.starsGameGain, never the saved volume). Desktop: citra_qt/stars_title_music.cpp.
 + *
-+ * The audio is decoded once into native memory (16 MB, off the Java heap) and written to an
++ * The audio is decoded once into one buffer (16 MB) and written to an
 + * AudioTrack by a thread of its own while it plays.
 + */
 +class StarsTitleMusic(private val context: Context) {
@@ -50524,6 +50528,11 @@ index 0000000..5196f66
 +        const val FADE_OUT = 28800L             // 600 ms
 +        const val FADE_IN = 48000L              // 1 s (resuming at the loop start)
 +        private const val CHUNK = 960           // 20 ms per write
++
++        // One copy for every screen: the game's screen can be built anew several times in a row (turning, folding,
++        // a language change), and one decode each filled the memory. The next one waits, then takes what is there.
++        private val decodeLock = Any()
++        private var decoded = WeakReference<ShortBuffer>(null)
 +    }
 +
 +    private val lock = Object()
@@ -50554,7 +50563,7 @@ index 0000000..5196f66
 +        decodeStarted = true
 +        Thread({
 +            try {
-+                val buffer = decodeAsset()
++                val buffer = synchronized(decodeLock) { decoded.get() ?: decodeAsset().also { decoded = WeakReference(it) } }
 +                val n = (buffer.limit() / 2).toLong()   // interleaved stereo shorts -> frames
 +                // A decoder that keeps (or over-trims) the AAC encoder delay starts elsewhere: find
 +                // the first sound and line the loop points up with it.
@@ -50575,6 +50584,9 @@ index 0000000..5196f66
 +                    pending = false
 +                }
 +            } catch (e: Exception) {
++                Log.w(TAG, "no title theme: ${e.message}")
++                failed = true
++            } catch (e: OutOfMemoryError) {   // 16 MB, and Android counts it as Java memory: play on without
 +                Log.w(TAG, "no title theme: ${e.message}")
 +                failed = true
 +            }
@@ -52169,10 +52181,10 @@ index 0000000..51b1aaf
 +}
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsCrashReport.kt b/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsCrashReport.kt
 new file mode 100644
-index 0000000..60fe53f
+index 0000000..e9367ce
 --- /dev/null
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsCrashReport.kt
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,235 @@
 +// Copyright 2026 Stars Deluxe contributors
 +// Licensed under GPLv2 or any later version
 +
@@ -52193,6 +52205,7 @@ index 0000000..60fe53f
 +import kotlinx.coroutines.delay
 +import kotlinx.coroutines.withContext
 +import org.citra.citra_emu.BuildConfig
++import org.citra.citra_emu.NativeLibrary
 +
 +/**
 + * Stars Deluxe: after a crash or ANR, the next start writes Downloads/StarsDeluxe-crash.txt
@@ -52268,7 +52281,20 @@ index 0000000..60fe53f
 +            .putInt(PREF_STARTED_PID, Process.myPid())
 +            .putString(PREF_STARTED_GAME, game.orEmpty())
 +            .apply()
++        tellExits(context.applicationContext)
 +        return at
++    }
++
++    /** For the shaders that close the app while they are built (stars_pipelines.h). */
++    private fun tellExits(context: Context) {
++        try {
++            // The newest first; a process number comes back one day, and then the newest counts.
++            exitsOrNone(context).asReversed().forEach {
++                NativeLibrary.setStarsExit(it.pid, StarsCrashText.countsAsCrash(it.reason, it.status))
++            }
++        } catch (t: Throwable) {
++            android.util.Log.w(TAG, "exits not told: $t")
++        }
 +    }
 +
 +    /**
@@ -53845,7 +53871,7 @@ index 365cdfc..bd510da 100644
 +    int shown_since_start = 0;
  };
 diff --git a/src/android/app/src/main/jni/native.cpp b/src/android/app/src/main/jni/native.cpp
-index fd52ce0..d926ff8 100644
+index fd52ce0..ffe6b89 100644
 --- a/src/android/app/src/main/jni/native.cpp
 +++ b/src/android/app/src/main/jni/native.cpp
 @@ -3,6 +3,11 @@
@@ -53860,9 +53886,11 @@ index fd52ce0..d926ff8 100644
  #include <codecvt>
  #include <thread>
  #include <dlfcn.h>
-@@ -35,9 +40,15 @@
+@@ -34,10 +39,17 @@
+ #include "common/scm_rev.h"
  #include "common/scope_exit.h"
  #include "common/settings.h"
++#include "common/stars_exits.h"
  #include "common/string_util.h"
 +#include "core/memory.h"
 +#include "core/hle/kernel/process.h"
@@ -53876,7 +53904,7 @@ index fd52ce0..d926ff8 100644
  #include "core/hle/service/am/am.h"
  #include "core/hle/service/fs/archive.h"
  #include "core/hle/service/nfc/nfc.h"
-@@ -69,6 +80,12 @@
+@@ -69,6 +81,12 @@
  #include "jni/input_manager.h"
  #include "jni/ndk_motion.h"
  #include "multiplayer.h"
@@ -53889,7 +53917,7 @@ index fd52ce0..d926ff8 100644
  #include "video_core/debug_utils/debug_utils.h"
  #include "video_core/gpu.h"
  #include "video_core/renderer_base.h"
-@@ -419,8 +436,473 @@ void InitializeGpuDriver(const std::string& hook_lib_dir, const std::string& cus
+@@ -419,8 +437,473 @@ void InitializeGpuDriver(const std::string& hook_lib_dir, const std::string& cus
  #endif
  }
  
@@ -54363,7 +54391,7 @@ index fd52ce0..d926ff8 100644
  void Java_org_citra_citra_1emu_NativeLibrary_surfaceChanged(JNIEnv* env,
                                                              [[maybe_unused]] jobject obj,
                                                              jobject surf) {
-@@ -452,6 +934,13 @@ void Java_org_citra_citra_1emu_NativeLibrary_surfaceChanged(JNIEnv* env,
+@@ -452,6 +935,13 @@ void Java_org_citra_citra_1emu_NativeLibrary_surfaceChanged(JNIEnv* env,
      LOG_INFO(Frontend, "Surface changed");
  }
  
@@ -54377,7 +54405,7 @@ index fd52ce0..d926ff8 100644
  void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged(JNIEnv* env,
                                                                       [[maybe_unused]] jobject obj,
                                                                       jobject surf) {
-@@ -465,6 +954,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged(JNIEnv* env
+@@ -465,6 +955,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged(JNIEnv* env
      }
      s_secondary_surface = ANativeWindow_fromSurface(env, surf);
      if (!s_secondary_surface) {
@@ -54385,7 +54413,7 @@ index fd52ce0..d926ff8 100644
          return;
      }
  
-@@ -485,6 +975,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged(JNIEnv* env
+@@ -485,6 +976,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged(JNIEnv* env
      if (notify && system.IsPoweredOn()) {
          system.GPU().Renderer().NotifySurfaceChanged(true);
      }
@@ -54393,7 +54421,7 @@ index fd52ce0..d926ff8 100644
  
      LOG_INFO(Frontend, "Secondary Surface changed");
  }
-@@ -496,6 +987,10 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceDestroyed(
+@@ -496,6 +988,10 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceDestroyed(
      if (s_secondary_surface != nullptr) {
          ANativeWindow_release(s_secondary_surface);
          s_secondary_surface = nullptr;
@@ -54404,7 +54432,7 @@ index fd52ce0..d926ff8 100644
      }
  
      LOG_INFO(Frontend, "Secondary Surface Destroyed");
-@@ -522,7 +1017,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_doFrame([[maybe_unused]] JNIEnv* en
+@@ -522,7 +1018,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_doFrame([[maybe_unused]] JNIEnv* en
      if (window) {
          window->TryPresenting();
      }
@@ -54413,7 +54441,7 @@ index fd52ce0..d926ff8 100644
          secondary_window->TryPresenting();
      }
  }
-@@ -929,6 +1424,10 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_onTouchEvent([[maybe_unused]] J
+@@ -929,6 +1425,10 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_onTouchEvent([[maybe_unused]] J
                                                                [[maybe_unused]] jobject obj,
                                                                jfloat x, jfloat y,
                                                                jboolean pressed) {
@@ -54424,7 +54452,7 @@ index fd52ce0..d926ff8 100644
      return static_cast<jboolean>(
          window->OnTouchEvent(static_cast<int>(x + 0.5), static_cast<int>(y + 0.5), pressed));
  }
-@@ -1022,6 +1521,8 @@ void Java_org_citra_citra_1emu_NativeLibrary_reloadSettings([[maybe_unused]] JNI
+@@ -1022,6 +1522,8 @@ void Java_org_citra_citra_1emu_NativeLibrary_reloadSettings([[maybe_unused]] JNI
      }
  
      system.ApplySettings();
@@ -54433,7 +54461,7 @@ index fd52ce0..d926ff8 100644
  }
  
  jdoubleArray Java_org_citra_citra_1emu_NativeLibrary_getPerfStats(JNIEnv* env,
-@@ -1187,8 +1688,10 @@ JNIEXPORT jobject JNICALL Java_org_citra_citra_1emu_utils_CiaInstallWorker_insta
+@@ -1187,8 +1689,10 @@ JNIEXPORT jobject JNICALL Java_org_citra_citra_1emu_utils_CiaInstallWorker_insta
      std::string path = GetJString(env, jpath);
      Service::AM::InstallStatus res = Service::AM::InstallCIA(
          path, [env, jobj](std::size_t total_bytes_read, std::size_t file_size) {
@@ -54445,7 +54473,7 @@ index fd52ce0..d926ff8 100644
          });
  
      return IDCache::GetJavaCiaInstallStatus(res);
-@@ -1238,6 +1741,34 @@ void Java_org_citra_citra_1emu_NativeLibrary_loadState([[maybe_unused]] JNIEnv*
+@@ -1238,6 +1742,40 @@ void Java_org_citra_citra_1emu_NativeLibrary_loadState([[maybe_unused]] JNIEnv*
      Core::System::GetInstance().SendSignal(Core::System::Signal::Load, slot);
  }
  
@@ -54469,6 +54497,12 @@ index fd52ce0..d926ff8 100644
 +        LOG_INFO(Frontend, "Stars Deluxe: Xclipse GPU, texture filter defaults to none");
 +    if (light == JNI_TRUE)
 +        LOG_INFO(Frontend, "Stars Deluxe: lighter GPU, defaults 2x and no texture filter");
++}
++
++void Java_org_citra_citra_1emu_NativeLibrary_setStarsExit([[maybe_unused]] JNIEnv* env,
++                                                          [[maybe_unused]] jobject obj, jint pid,
++                                                          jboolean crashed) {
++    StarsExits::Set(static_cast<u64>(pid), crashed == JNI_TRUE);
 +}
 +
 +void Java_org_citra_citra_1emu_NativeLibrary_setBuiltinRecolors([[maybe_unused]] JNIEnv* env,
@@ -68900,10 +68934,10 @@ index ccdec49..2f9e22d 100644
  Q_DECLARE_METATYPE(Common::WebResult);
 diff --git a/src/citra_qt/stars_overlay.cpp b/src/citra_qt/stars_overlay.cpp
 new file mode 100644
-index 0000000..ffe7ebc
+index 0000000..ba74307
 --- /dev/null
 +++ b/src/citra_qt/stars_overlay.cpp
-@@ -0,0 +1,3571 @@
+@@ -0,0 +1,4130 @@
 +// Copyright Citra Emulator Project / Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -68938,6 +68972,7 @@ index 0000000..ffe7ebc
 +#include <QSaveFile>
 +#include <QScreen>
 +#include <QSemaphore>
++#include <QSet>
 +#include <QThread>
 +#include <QThreadPool>
 +#include <QWindow>
@@ -69099,6 +69134,9 @@ index 0000000..ffe7ebc
 +static thread_local bool drew_motion = false;
 +static thread_local bool plain_text = false; // STARS_PAINT_CHECK: rims stroked anew, as before
 +static thread_local qint64 shapes_ns = 0, images_ns = 0, texts_ns = 0;
++// How many of each, and of the shapes the clips (OP_CLIP, OP_WIDE) on their own: for the slow picture's line.
++static thread_local int shapes_n = 0, images_n = 0, texts_n = 0, clips_n = 0;
++static thread_local qint64 clips_ns = 0;
 +
 +// Keeps to this thread's rows, on top of the clip that is set. In device pixels: whole rows, so what is
 +// painted in them is the same as in a picture painted in one go.
@@ -69814,9 +69852,7 @@ index 0000000..ffe7ebc
 +}
 +
 +StarsOverlay::~StarsOverlay() {
-+    stop_warming = true;
-+    if (warming)
-+        warming->wait();
++    StopWarming();
 +#ifdef __APPLE__
 +    if (mac_layer)
 +        StarsMac::DestroyLayerView(mac_layer);
@@ -69852,6 +69888,7 @@ index 0000000..ffe7ebc
 +
 +void StarsOverlay::Stop() {
 +    timer.stop();
++    StopWarming(); // at most one file's time; Start goes on where it was
 +    if (render_window)
 +        render_window->SetStarsTouchBlocked(false);
 +    music->Stop();
@@ -70979,10 +71016,115 @@ index 0000000..ffe7ebc
 +
 +constexpr int BAND_ROWS = 32; // of the picture
 +
++// Where OP_TEXT2 puts a text of the width `natural`: its left edge, and how much it is squeezed.
++static qreal PlaceText2(int flags, float x, float w, qreal natural, qreal& k) {
++    k = 1.0;
++    if ((flags & FONT_FIT) && w > 0 && natural > w)
++        k = w / natural;
++    const qreal drawn = natural * k;
++    return ((flags & FONT_LEFT) || w <= 0) ? x : (flags & FONT_RIGHT) ? x + w - drawn : x + (w - drawn) / 2;
++}
++
++// The columns (the list's own units) a command can reach, rather too many than too few; false: any of its
++// layer's, or a command that sets something up.
++bool StarsOverlay::ColsOf(const std::vector<u8>& d, int at, int op, int size, float& left, float& right) {
++    const u8* c = d.data();
++    const auto v = [c, at](int i) { return S16(c, at + i) / 8.0f; };
++    switch (op) {
++    case OP_ASSET:
++        if (size < 20 || (d[at + 2] & ASSET_H3)) // its caps can be wider than the whole
++            return false;
++        [[fallthrough]];
++    case OP_FILL_RECT:
++    case OP_GRADIENT:
++    case OP_SLICE:
++    case OP_IMAGE:
++        if (size < 16)
++            return false;
++        left = v(4);
++        right = left + v(8);
++        break;
++    case OP_STROKE_RECT:
++        if (size < 20)
++            return false;
++        left = v(4) - v(16);
++        right = v(4) + v(8) + v(16);
++        break;
++    case OP_LINE:
++        if (size < 16)
++            return false;
++        left = std::min(v(4), v(8)) - v(2);
++        right = std::max(v(4), v(8)) + v(2);
++        break;
++    case OP_TRIANGLE:
++        if (size < 20)
++            return false;
++        left = std::min({v(4), v(8), v(12)});
++        right = std::max({v(4), v(8), v(12)});
++        break;
++    case OP_PATH: {
++        const int n = S16(c, at + 2);
++        if (n < 3 || 8 + 4 * n > size)
++            return false;
++        left = right = v(8);
++        for (int i = 1; i < n; i++) {
++            left = std::min(left, v(8 + 4 * i));
++            right = std::max(right, v(8 + 4 * i));
++        }
++        break;
++    }
++    case OP_STRIPS:
++        if (size < 12)
++            return false;
++        left = v(4);
++        right = left + (d[at + 2] != 0 ? v(8) * d[at + 3] : v(8));
++        break;
++    case OP_SHADOW:
++        if (size < 12)
++            return false;
++        left = v(4) - 5.0f;
++        right = v(4) + v(8) + 5.0f;
++        break;
++    case OP_TEXT2: {
++        TextOrder order;
++        if (((d[at + 2] & TEXT2_GAME) && game_font->ready && game_font->ascent > 0) || !ReadOrder(d, at, size, order))
++            return false;
++        QRectF box;
++        qreal advance = 0;
++        {
++            const std::lock_guard guard{texts_lock};
++            const auto it = text_paths.find(order.key);
++            if (it == text_paths.end())
++                return false;
++            box = it->second.laid.box;
++            advance = it->second.laid.advance;
++        }
++        // As DrawText2 places it. The drop lies lower, so in a slanted text also further to the left.
++        const qreal unit = order.em / 64.0;
++        qreal k = 1.0;
++        const qreal from = PlaceText2(d[at + 2], v(4), v(8), advance * unit, k);
++        const qreal lean = (d[at + 2] & TEXT2_ITALIC) ? -0.249 : 0.0;
++        const qreal drop = (order.rim + d[at + 22] / 45.0) / unit;
++        const qreal a = lean * box.top(), b = lean * (box.bottom() + drop);
++        left = static_cast<float>(from + (box.left() + std::min(a, b)) * unit * k);
++        right = static_cast<float>(from + (box.right() + std::max(a, b)) * unit * k);
++        break;
++    }
++    default:
++        return false;
++    }
++    if (right < left)
++        std::swap(left, right);
++    return true;
++}
++
 +// What every band of rows is painted from. A band that something moving can reach is not `known`.
-+void StarsOverlay::SourcesOf(const Plan& plan, qreal dpr, std::vector<Band>& bands) const {
-+    for (Band& b : bands)
-+        b = {std::string(), true};
++void StarsOverlay::SourcesOf(const Plan& plan, qreal dpr, std::vector<Band>& bands) {
++    for (Band& b : bands) {
++        b.source.clear();
++        b.parts.clear();
++        b.known = true;
++    }
 +    if (plan.layers.empty())
 +        return;
 +    const int count = static_cast<int>(bands.size());
@@ -70999,8 +71141,28 @@ index 0000000..ffe7ebc
 +    const auto add = [](Band& b, const void* data, size_t size) {
 +        b.source.append(static_cast<const char*>(data), size);
 +    };
++    // The columns, with the same three to spare on both sides.
++    struct Sides {
++        float left, right;
++    };
++    constexpr Sides Everywhere{-1e9f, 1e9f};
++    double pivot_x = 0.0;
++    const auto sides_of = [&](double from, double to) {
++        const auto col = [&](double x) {
++            return (top_rect.left() + (top_rect.width() - 400.0 * plan.scale) / 2.0 +
++                    (pivot_x + (x - pivot_x) * shrink) * plan.scale) *
++                   dpr;
++        };
++        return Sides{static_cast<float>(col(from) - 3), static_cast<float>(col(to) + 3)};
++    };
++    const auto done = [](Band& b, const Sides& s) {
++        b.parts.push_back({static_cast<u32>(b.source.size()), s.left, s.right});
++    };
 +    if (plan.modal >= 0.0f)
-+        reach(0, 240, [&](Band& b) { add(b, &plan.modal, sizeof(plan.modal)); });
++        reach(0, 240, [&](Band& b) {
++            add(b, &plan.modal, sizeof(plan.modal));
++            done(b, Everywhere);
++        });
 +    for (const PlanLayer& item : plan.layers) {
 +        const Layer& layer = *item.layer;
 +        const auto& d = layer.commands;
@@ -71009,6 +71171,7 @@ index 0000000..ffe7ebc
 +            const int milli = U16(d.data(), at + 2);
 +            if (d[at] == OP_SCALE && d[at + 1] >= 3 && milli >= 100 && milli <= 4000) {
 +                shrink = milli / 1000.0;
++                pivot_x = S16(d.data(), at + 4) / 8.0;
 +                pivot = S16(d.data(), at + 6) / 8.0;
 +                break;
 +            }
@@ -71020,18 +71183,31 @@ index 0000000..ffe7ebc
 +            continue;
 +        }
 +        const std::array<int, 7> head{0x1A7E2, layer.x, layer.y, layer.w, layer.h, layer.radius, HasOp(d, OP_WIDE)};
-+        reach(from, to, [&](Band& b) { add(b, head.data(), sizeof(head)); });
++        // What is clipped to the layer's box can't reach further, whatever it is.
++        Sides box = Everywhere;
++        if (head[6] == 0)
++            box = sides_of(layer.x, layer.x + layer.w);
++        reach(from, to, [&](Band& b) {
++            add(b, head.data(), sizeof(head));
++            done(b, box);
++        });
 +        for (int at = 0; at + 4 <= static_cast<int>(d.size());) {
 +            const int op = d[at], size = d[at + 1] * 4;
 +            if (size < 4 || at + size > static_cast<int>(d.size()))
 +                break;
-+            float top = 0.0f, bottom = 0.0f;
++            float top = 0.0f, bottom = 0.0f, left = 0.0f, right = 0.0f;
 +            const auto it = op == OP_IMAGE ? layer.images.find(at) : layer.images.end();
 +            const qint64 image = it != layer.images.end() ? it->second.cacheKey() : 0;
++            Sides sides = box;
++            if (op == OP_SCALE)
++                sides = Everywhere;
++            else if (ColsOf(d, at, op, size, left, right))
++                sides = sides_of(left, right);
 +            const auto put = [&](Band& b) {
 +                add(b, &d[at], size);
 +                if (op == OP_IMAGE)
 +                    add(b, &image, sizeof(image));
++                done(b, sides);
 +            };
 +            if (RowsOf(d, at, op, size, top, bottom))
 +                reach(top, bottom, put);
@@ -71040,6 +71216,48 @@ index 0000000..ffe7ebc
 +            at += size;
 +        }
 +    }
++}
++
++// Both bands were painted from their commands in their order. Leaving out what is the same at the beginning and at
++// the end, the rest came, went or changed. Where none of that reaches, the same commands paint in the same order.
++StarsOverlay::Cols StarsOverlay::ChangedCols(const Band& was, const Band& is, int width) {
++    const auto text = [](const Band& b, size_t i) {
++        const u32 from = i > 0 ? b.parts[i - 1].end : 0;
++        return std::string_view(b.source).substr(from, b.parts[i].end - from);
++    };
++    size_t first = 0, was_end = was.parts.size(), is_end = is.parts.size();
++    while (first < was_end && first < is_end && text(was, first) == text(is, first))
++        first++;
++    while (was_end > first && is_end > first && text(was, was_end - 1) == text(is, is_end - 1)) {
++        was_end--;
++        is_end--;
++    }
++    if (first == was_end && first == is_end)
++        return {0, width};
++    float left = 1e9f, right = -1e9f;
++    const auto take = [&](const Band& b, size_t end) {
++        for (size_t i = first; i < end; i++) {
++            left = std::min(left, b.parts[i].left);
++            right = std::max(right, b.parts[i].right);
++        }
++    };
++    take(was, was_end);
++    take(is, is_end);
++    const float most = static_cast<float>(width);
++    return {static_cast<int>(std::floor(std::clamp(left, 0.0f, most))),
++            static_cast<int>(std::ceil(std::clamp(right, 0.0f, most)))};
++}
++
++// Whether something (in the picture's rows and columns) reaches what this piece hands over.
++bool StarsOverlay::Piece::Wants(double left, double top, double right, double bottom) const {
++    if (bottom < from || top > to)
++        return false;
++    const int first = static_cast<int>(std::max<double>(top, from)) / BAND_ROWS;
++    const int last = static_cast<int>(std::min<double>(bottom, to - 1)) / BAND_ROWS;
++    for (int i = first; i <= last; i++)
++        if (right >= (*cols)[i].from && left <= (*cols)[i].to)
++            return true;
++    return false;
 +}
 +
 +// First-time work, before the threads start on the picture: found by them, a text would be laid out or an HD
@@ -71051,6 +71269,7 @@ index 0000000..ffe7ebc
 +    std::vector<std::pair<TextOrder, TextPath>> new_texts;
 +    std::vector<std::pair<std::string, QString>> new_images;
 +    std::set<std::string> asked;
++    std::array<int, 2> unread{}; // pictures of Edge and of Honeycomb whose file isn't in memory either
 +    const auto look = [&](const std::vector<u8>& d) {
 +        TextOrder order;
 +        for (int at = 0; at + 4 <= static_cast<int>(d.size());) {
@@ -71076,7 +71295,12 @@ index 0000000..ffe7ebc
 +                bool known = false;
 +                {
 +                    const std::lock_guard guard{assets_lock};
-+                    known = ui_assets.count(key) != 0;
++                    if (auto it = ui_assets.find(key); it != ui_assets.end()) {
++                        it->second.used = ++assets_used;
++                        known = true;
++                    } else if (op == OP_SLICE && asset_files.count(key) == 0) {
++                        unread[name.rfind("hc_", 0) == 0 ? 1 : 0]++;
++                    }
 +                }
 +                if (!known && asked.insert(key).second)
 +                    new_images.emplace_back(name, folder);
@@ -71089,6 +71313,10 @@ index 0000000..ffe7ebc
 +        if (plan.now - item.layer->page_at < static_cast<qint64>(PAGE_MS))
 +            look(item.layer->prev_commands);
 +    }
++    // A page of the other look (chosen during the game): its files next. Not for a single picture, the looks share some.
++    const bool honey = unread[1] > unread[0];
++    if (std::max(unread[0], unread[1]) >= 4 && (!warming || (warming->isFinished() && warm_honey != honey)))
++        StartWarming(honey);
 +    const int texts = static_cast<int>(new_texts.size()), images = static_cast<int>(new_images.size());
 +    if (texts + images == 0)
 +        return;
@@ -71111,21 +71339,21 @@ index 0000000..ffe7ebc
 +    counts.new_images += images;
 +}
 +
-+// The first menu had to open the text font and unpack its big pictures while the player waited. Only
-+// those of the look that is set, some 50 MB; they stay in memory once shown anyway.
++// The first menu had to open the text font and get its pictures from the disk while the player waited.
 +void StarsOverlay::WarmUp() {
 +    for (int i = 0; i < 3; i++) {
 +        QTimer::singleShot(1500 + 300 * i, this, [i] {
 +            TextOrder order;
 +            // With the signs the menus use that Nunito may lack: for the first of those Qt searches the fonts of
 +            // the whole system.
-+            order.text = "Aa0 \u25C0 \u25B6 \u25B2 \u25BC \u2605 \u2642 \u2640 \u00B7 \u2014 \u20BD";
++            order.text = "Aa0 \u25C0 \u25B6 \u25B2 \u25BC \u2605 \u2642 \u2640 \u00B7 \u2014 \u20BD "
++                         "\u2190 \u2191 \u2192 \u2193 \u2713 \u266A \u2665";
 +            order.weight = 800 + 100 * i;
 +            order.em = 5.0f;
 +            LayOut(order);
 +        });
 +    }
-+    if (warming)
++    if (warming && !warming->isFinished())
 +        return;
 +    QString look;
 +    QFile ini(QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir)) +
@@ -71139,30 +71367,240 @@ index 0000000..ffe7ebc
 +    }
 +    if (look == QStringLiteral("current") || look == QStringLiteral("classic"))
 +        return;
-+    const bool honey = look == QStringLiteral("e") || look.endsWith(QStringLiteral("honeycomb"));
-+    warming.reset(QThread::create([this, honey] {
-+        const QString app = QCoreApplication::applicationDirPath();
-+        QDir from(app + QStringLiteral("/stars-ui"));
-+        if (!from.exists())
-+            from.setPath(app + QStringLiteral("/../Resources/stars-ui"));
-+        // The big parts of the pages that open most.
-+        const QStringList filters{
-+            QStringLiteral("x_panel_*"),     QStringLiteral("x_ring_*"),   QStringLiteral("x_flora_*"),
-+            QStringLiteral("p_dock_*"),      QStringLiteral("p_card_*"),   QStringLiteral("p_flora_*"),
-+            QStringLiteral("b_panel.png"),   QStringLiteral("b_card.png"), QStringLiteral("s_panel_*"),
-+            QStringLiteral("s_card_*"),      QStringLiteral("s_flora_*"),  QStringLiteral("c_panel.png"),
-+            QStringLiteral("d_panel_*"),     QStringLiteral("bl_talk_box.png"),
-+            QStringLiteral("bl_panel.png"),  QStringLiteral("bl_card.png"),
-+        };
-+        for (const QString& filter : filters) {
-+            for (const QString& file : from.entryList({honey ? QStringLiteral("hc_") + filter : filter}, QDir::Files)) {
-+                if (stop_warming)
++    StartWarming(look == QStringLiteral("e") || look.endsWith(QStringLiteral("honeycomb")));
++}
++
++void StarsOverlay::StartWarming(bool honey) {
++    StopWarming();
++    if (honey != warm_honey) {
++        const std::lock_guard guard{assets_lock};
++        asset_files.clear();
++        file_bytes = 0;
++    }
++    warm_honey = honey;
++    stop_warming = false;
++    warming.reset(QThread::create([this, honey] { ReadAhead(honey); }));
++    warming->start(QThread::LowestPriority);
++}
++
++void StarsOverlay::StopWarming() {
++    stop_warming = true;
++    if (warming)
++        warming->wait();
++    warming.reset();
++}
++
++// Unpacks the pictures that show first and most, and reads the files of all the others of the look. On a player's
++// fast PC a new picture took some 30 ms, large or small, one after the other: that is the file being opened (a virus
++// scanner, most likely), not the unpacking, which is a few ms at most. The files of a look are 17 to 26 MB, unpacked
++// they would be 400 to 470. Several threads: one alone needed 71 s on that PC, nearly all of it waiting for the files.
++void StarsOverlay::ReadAhead(bool honey) {
++    constexpr qsizetype FilesMost = 48 * 1024 * 1024, SmallMost = 12 * 1024 * 1024;
++    constexpr int Readers = 6;
++    constexpr int Small = 19; // of `families`: unpacked at once
++    QElapsedTimer took;
++    took.start();
++    const QString app = QCoreApplication::applicationDirPath();
++    const auto folder = [&app](const QString& name) {
++        QDir dir(app + QLatin1Char('/') + name);
++        if (!dir.exists())
++            dir.setPath(app + QStringLiteral("/../Resources/") + name);
++        return dir;
++    };
++    // Calls work(0) to work(count - 1), about in this order, on Readers threads. Returns false if one of them did:
++    // then no more are begun.
++    const auto each = [this](std::size_t count, const auto& work) {
++        std::atomic<std::size_t> next{0};
++        std::atomic<bool> go_on{true};
++        const auto run = [&] {
++            while (go_on && !stop_warming) {
++                const std::size_t i = next++;
++                if (i >= count)
 +                    return;
-+                UiAsset(file.chopped(4).toStdString(), QStringLiteral("/stars-ui/"));
++                if (!work(i))
++                    go_on = false;
++            }
++        };
++        std::vector<std::unique_ptr<QThread>> readers;
++        for (int i = 1; i < Readers; i++) {
++            readers.emplace_back(QThread::create(run));
++            readers.back()->start(QThread::LowestPriority);
++        }
++        run();
++        for (const auto& reader : readers)
++            reader->wait();
++        return go_on && !stop_warming;
++    };
++    // For the last line: what opening, reading and unpacking took, file by file, on all the threads together.
++    struct Spent {
++        std::atomic<qint64> ns{0}, most{0};
++        std::atomic<int> count{0};
++        void Add(qint64 t) {
++            ns += t;
++            count++;
++            for (qint64 was = most.load(); t > was && !most.compare_exchange_weak(was, t);) {
 +            }
 +        }
-+    }));
-+    warming->start(QThread::LowestPriority);
++        double Average() const {
++            const int n = count.load();
++            return n > 0 ? ns.load() / 1e6 / n : 0.0;
++        }
++        double Most() const {
++            return most.load() / 1e6;
++        }
++    };
++    Spent opening, reading, unpacking;
++    std::atomic<qint64> bytes_read{0};
++    // A file's bytes, its opening and reading timed; empty if it can't be opened.
++    const auto read_timed = [&](const QString& path) {
++        QElapsedTimer spent;
++        spent.start();
++        QFile file(path);
++        const bool opened = file.open(QIODevice::ReadOnly);
++        const qint64 opened_ns = spent.nsecsElapsed();
++        opening.Add(opened_ns);
++        if (!opened)
++            return QByteArray();
++        QByteArray bytes = file.readAll();
++        reading.Add(spent.nsecsElapsed() - opened_ns);
++        bytes_read += bytes.size();
++        return bytes;
++    };
++    const QString slices = QStringLiteral("/stars-ui/"), hc = QStringLiteral("hc_");
++    const QDir from = folder(QStringLiteral("stars-ui"));
++    const std::string slices_key = slices.toStdString();
++    // UiAsset(name, slices), its file read first (timed) and handed to it through asset_files for the moment.
++    const auto unpack_timed = [&](const std::string& name, const QString& path) {
++        const std::string key = slices_key + name;
++        bool known = false;
++        {
++            const std::lock_guard guard{assets_lock};
++            known = ui_assets.count(key) != 0 || asset_files.count(key) != 0;
++        }
++        if (known)
++            return UiAsset(name, slices);
++        const QByteArray bytes = read_timed(path);
++        if (bytes.isEmpty())
++            return UiAsset(name, slices); // tries the file once more, and says it is missing
++        bool added = false;
++        {
++            const std::lock_guard guard{assets_lock};
++            added = asset_files.emplace(key, bytes).second;
++        }
++        QElapsedTimer spent;
++        spent.start();
++        const QImage image = UiAsset(name, slices);
++        unpacking.Add(spent.nsecsElapsed());
++        if (added) {
++            const std::lock_guard guard{assets_lock};
++            asset_files.erase(key);
++        }
++        return image;
++    };
++    // The big parts of the pages that open most, some 50 MB.
++    const QStringList filters{
++        QStringLiteral("x_panel_*"),     QStringLiteral("x_ring_*"),   QStringLiteral("x_flora_*"),
++        QStringLiteral("p_dock_*"),      QStringLiteral("p_card_*"),   QStringLiteral("p_flora_*"),
++        QStringLiteral("b_panel.png"),   QStringLiteral("b_card.png"), QStringLiteral("s_panel_*"),
++        QStringLiteral("s_card_*"),      QStringLiteral("s_flora_*"),  QStringLiteral("c_panel.png"),
++        QStringLiteral("d_panel_*"),     QStringLiteral("bl_talk_box.png"),
++        QStringLiteral("bl_panel.png"),  QStringLiteral("bl_card.png"),
++    };
++    std::vector<std::string> big;
++    for (const QString& filter : filters)
++        for (const QString& file : from.entryList({honey ? hc + filter : filter}, QDir::Files))
++            big.push_back(file.chopped(4).toStdString());
++    if (!each(big.size(), [&](std::size_t i) {
++            unpack_timed(big[i], from.filePath(QString::fromStdString(big[i]) + QStringLiteral(".png")));
++            return true;
++        }))
++        return;
++    // Then the rest, by the first word of their names: the small parts of the battle and of every page, the first
++    // menus, the battle's lists, and so on.
++    const QStringList families{
++        QStringLiteral("cmd"),  QStringLiteral("hp"),     QStringLiteral("hpfill"),   QStringLiteral("power"),
++        QStringLiteral("n"),    QStringLiteral("ball"),   QStringLiteral("gender"),   QStringLiteral("mark"),
++        QStringLiteral("cat"),  QStringLiteral("rest"),   QStringLiteral("button"),   QStringLiteral("chip"),
++        QStringLiteral("disc"), QStringLiteral("fill"),   QStringLiteral("rail"),     QStringLiteral("lvpill"),
++        QStringLiteral("plate"), QStringLiteral("target"), QStringLiteral("typepill"),
++        // Read only:
++        QStringLiteral("x"),    QStringLiteral("b"),      QStringLiteral("p"),        QStringLiteral("bl"),
++        QStringLiteral("move"), QStringLiteral("bar"),    QStringLiteral("gem"),      QStringLiteral("hex"),
++        QStringLiteral("ring"), QStringLiteral("s"),      QStringLiteral("opt"),      QStringLiteral("k"),
++        QStringLiteral("d"),    QStringLiteral("c"),
++    };
++    const QStringList all = from.entryList({QStringLiteral("*.png")}, QDir::Files);
++    const QSet<QString> there(all.begin(), all.end());
++    std::vector<std::pair<int, QString>> files;
++    for (const QString& file : all) {
++        const bool honeys = file.startsWith(hc);
++        // Honeycomb also shows Edge's parts where it has none of its own.
++        if (honey ? !honeys && there.contains(QString(hc + file)) : honeys)
++            continue;
++        const QString family = (honeys ? file.mid(3) : file).chopped(4).section(QLatin1Char('_'), 0, 0);
++        const qsizetype rank = families.indexOf(family);
++        files.emplace_back(static_cast<int>(rank < 0 ? families.size() : rank), file);
++    }
++    std::stable_sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
++    std::atomic<int> read{0};
++    // False: no more of them.
++    const auto read_file = [&](const QString& path, const std::string& key) {
++        if (stop_warming)
++            return false;
++        {
++            const std::lock_guard guard{assets_lock};
++            if (file_bytes >= FilesMost)
++                return false;
++            if (ui_assets.count(key) != 0 || asset_files.count(key) != 0)
++                return true;
++        }
++        QByteArray bytes = read_timed(path);
++        if (bytes.isEmpty())
++            return true;
++        read++;
++        {
++            const std::lock_guard guard{assets_lock};
++            const qsizetype size = bytes.size();
++            if (asset_files.emplace(key, std::move(bytes)).second)
++                file_bytes += size;
++        }
++        QThread::msleep(5); // the game loads from the same disk meanwhile
++        return true;
++    };
++    std::atomic<qsizetype> small_bytes{0};
++    each(files.size(), [&](std::size_t i) {
++        const auto& [rank, file] = files[i];
++        const std::string name = file.chopped(4).toStdString();
++        if (rank < Small && small_bytes < SmallMost) {
++            small_bytes += unpack_timed(name, from.filePath(file)).sizeInBytes();
++            return true;
++        }
++        return read_file(from.filePath(file), slices_key + name);
++    });
++    // The online pages' parts.
++    const QDir ui = folder(QStringLiteral("ui"));
++    const QStringList online = ui.entryList({QStringLiteral("*.png")}, QDir::Files);
++    each(static_cast<std::size_t>(online.size()), [&](std::size_t i) {
++        const QString& file = online[static_cast<qsizetype>(i)];
++        return read_file(ui.filePath(file), "/ui/" + file.chopped(4).toStdString());
++    });
++    if (stop_warming)
++        return;
++    qsizetype held = 0, unpacked = 0;
++    {
++        const std::lock_guard guard{assets_lock};
++        held = file_bytes;
++        unpacked = asset_bytes;
++    }
++    // Opening alone slow: the disk or what watches it. Long in all with each step short: the threads waited.
++    LOG_INFO(Frontend,
++             "Stars Deluxe menus: {} picture files read ahead in {:.1f} s, {:.1f} MB; {:.1f} MB of pictures unpacked; "
++             "{} threads; {} files opened, {:.1f} MB read: open {:.1f} ms each (most {:.1f}), read {:.1f} (most {:.1f}); "
++             "{} unpacked here, {:.1f} ms each (most {:.1f}); all steps together {:.1f} s",
++             read.load(), took.elapsed() / 1000.0, held / 1048576.0, unpacked / 1048576.0, Readers,
++             opening.count.load(), bytes_read.load() / 1048576.0, opening.Average(), opening.Most(),
++             reading.Average(), reading.Most(), unpacking.count.load(), unpacking.Average(), unpacking.Most(),
++             (opening.ns.load() + reading.ns.load() + unpacking.ns.load()) / 1e9);
 +}
 +
 +thread_local StarsOverlay::Piece* StarsOverlay::piece = nullptr;
@@ -71246,6 +71684,11 @@ index 0000000..ffe7ebc
 +    const qreal dpr = image.devicePixelRatio();
 +    const Plan plan = MakePlan(now);
 +    display_scale = plan.scale * static_cast<float>(dpr);
++    const double ready_before = counts.ready;
++    const int new_before = counts.new_texts + counts.new_images;
++    MakeReady(plan); // first: how wide a text is shows once it is laid out
++    const double ready_ms = counts.ready - ready_before;
++    const int new_count = counts.new_texts + counts.new_images - new_before;
 +    std::vector<Band> bands((height + BAND_ROWS - 1) / BAND_ROWS);
 +    SourcesOf(plan, dpr, bands);
 +    uchar* const bits = image.bits();
@@ -71258,9 +71701,15 @@ index 0000000..ffe7ebc
 +    const Point same_to = SameUpTo(plan);
 +    const int band_count = static_cast<int>(bands.size());
 +    std::vector<int> dirty;
-+    for (int i = 0; i < static_cast<int>(bands.size()); i++)
-+        if (!same || !bands[i].known || !on_screen.bands[i].known || bands[i].source != on_screen.bands[i].source)
++    std::vector<Cols> cols(bands.size());
++    for (int i = 0; i < band_count; i++) {
++        if (!same || !bands[i].known || !on_screen.bands[i].known)
++            cols[i] = {0, width};
++        else if (bands[i].source != on_screen.bands[i].source)
++            cols[i] = ChangedCols(on_screen.bands[i], bands[i], width);
++        if (cols[i].from < cols[i].to)
 +            dirty.push_back(i);
++    }
 +    on_screen = {bits, image.size(), dpr, top_rect, game_font->ready, std::move(bands)};
 +    tweening = plan.moving;
 +    if (tweening)
@@ -71310,7 +71759,6 @@ index 0000000..ffe7ebc
 +    }
 +    last_same = same_to;
 +
-+    MakeReady(plan);
 +    const int spare = PaintThreads();
 +    // Pieces of neighbouring bands that start from the same point, one for each thread. No more: a tall shape
 +    // is worked out in full for every piece it crosses.
@@ -71345,16 +71793,22 @@ index 0000000..ffe7ebc
 +        one.to = std::min(height, (dirty[next - 1] + 1) * BAND_ROWS);
 +        if (one.pixels)
 +            resumed += one.to - one.from;
++        one.cols = &cols;
++        for (int k = 0; k < 2; k++)
++            if (one.keep[k] && one.whole.Before(under[k].to))
++                one.whole = under[k].to;
 +        pieces.push_back(one);
 +        i = next;
 +    }
 +    std::atomic<bool> motion{false};
-+    std::atomic<qint64> shapes{0}, images{0}, texts{0};
++    std::atomic<qint64> shapes{0}, images{0}, texts{0}, clips{0};
++    std::atomic<int> shapes_count{0}, images_count{0}, texts_count{0}, clips_count{0};
 +    const int threads = std::min(spare, static_cast<int>(pieces.size()));
 +    OnThreads(
 +        threads, static_cast<int>(pieces.size()),
 +        [&] {
-+            shapes_ns = images_ns = texts_ns = 0;
++            shapes_ns = images_ns = texts_ns = clips_ns = 0;
++            shapes_n = images_n = texts_n = clips_n = 0;
 +            drew_motion = false;
 +        },
 +        [&](int i) {
@@ -71392,8 +71846,11 @@ index 0000000..ffe7ebc
 +            }
 +            rows_from = rows_to = 0;
 +            piece = nullptr;
-+            for (int y = from; y < to; y++)
-+                std::memcpy(bits + y * stride, rows + (y - low) * stride, static_cast<size_t>(width) * 4);
++            for (int y = from; y < to; y++) {
++                const Cols& c = cols[y / BAND_ROWS];
++                std::memcpy(bits + y * stride + c.from * 4, rows + (y - low) * stride + c.from * 4,
++                            static_cast<size_t>(c.to - c.from) * 4);
++            }
 +        },
 +        [&] {
 +            if (drew_motion)
@@ -71401,6 +71858,11 @@ index 0000000..ffe7ebc
 +            shapes += shapes_ns;
 +            images += images_ns;
 +            texts += texts_ns;
++            clips += clips_ns;
++            shapes_count += shapes_n;
++            images_count += images_n;
++            texts_count += texts_n;
++            clips_count += clips_n;
 +        });
 +    if (motion && !tweening) {
 +        // Moves() missed something: go on, and trust nothing on the screen.
@@ -71411,6 +71873,67 @@ index 0000000..ffe7ebc
 +        RedrawNext();
 +    }
 +    const double paint_ms = took.nsecsElapsed() / 1e6;
++
++    // A slow picture (a player's 4K Bag: up to 118 ms): its page, how much of it was painted, and what took the time.
++    // At most 20 lines a start.
++    static int slow_lines = 0;
++    if (paint_ms > 40.0 && slow_lines < 20 && !plan.layers.empty()) {
++        slow_lines++;
++        double area = 0;
++        for (const int i : dirty)
++            area += static_cast<double>(cols[i].to - cols[i].from) * std::min(BAND_ROWS, height - i * BAND_ROWS);
++        int rows = 0;
++        for (const Piece& one : pieces)
++            rows += one.to - one.from;
++        // The plugin's page ids, bottom to top (- for a list without one), and the picture the topmost list with
++        // pictures draws most: our own names only.
++        std::string pages;
++        for (const PlanLayer& item : plan.layers)
++            pages += (pages.empty() ? "" : ",") +
++                     (item.layer->page >= 0 ? std::to_string(item.layer->page) : std::string("-"));
++        std::string most_name = "none";
++        int most_uses = 0;
++        for (auto item = plan.layers.rbegin(); item != plan.layers.rend() && most_uses == 0; ++item) {
++            std::map<std::string, int> uses;
++            const std::vector<u8>& d = item->layer->commands;
++            for (int at = 0; at + 4 <= static_cast<int>(d.size());) {
++                const int op = d[at], size = d[at + 1] * 4;
++                if (size < 4 || at + size > static_cast<int>(d.size()))
++                    break;
++                if ((op == OP_SLICE || op == OP_ASSET) && size >= 20 && 20 + d[at + 3] <= size)
++                    uses[StringAt(d, at + 20, d[at + 3])]++;
++                at += size;
++            }
++            for (const auto& [name, n] : uses) {
++                if (n > most_uses) {
++                    most_name = name;
++                    most_uses = n;
++                }
++            }
++        }
++        // The threads' time together, by kind; the shapes without the clips.
++        struct Kind {
++            const char* name;
++            double ms;
++            int count;
++        };
++        Kind kinds[] = {
++            {"shapes", (shapes.load() - clips.load()) / 1e6, shapes_count.load() - clips_count.load()},
++            {"clips", clips.load() / 1e6, clips_count.load()},
++            {"pictures", images.load() / 1e6, images_count.load()},
++            {"text", texts.load() / 1e6, texts_count.load()},
++            {"new texts and pictures", ready_ms, new_count},
++        };
++        std::sort(kinds, kinds + 5, [](const Kind& a, const Kind& b) { return a.ms > b.ms; });
++        LOG_INFO(Frontend,
++                 "Stars Deluxe menus: slow picture, {:.1f} ms to paint at {}x{}: pages {}, picture most drawn {} ({}x); "
++                 "{:.0f} % of the picture painted anew ({:.0f} % of the rows), {} threads; {} {:.1f} ms ({}), "
++                 "{} {:.1f} ms ({}), {} {:.1f} ms ({})",
++                 paint_ms, width, height, pages, most_name, most_uses,
++                 100.0 * area / (static_cast<double>(width) * height), 100.0 * rows / height, threads, kinds[0].name,
++                 kinds[0].ms, kinds[0].count, kinds[1].name, kinds[1].ms, kinds[1].count, kinds[2].name, kinds[2].ms,
++                 kinds[2].count);
++    }
 +
 +    // STARS_PAINT_CHECK=1: the same picture in one go on one thread, rims stroked anew, compared pixel by pixel.
 +    static const bool check = std::getenv("STARS_PAINT_CHECK") != nullptr;
@@ -71484,6 +72007,10 @@ index 0000000..ffe7ebc
 +        counts.paint_most = std::max(counts.paint_most, paint_ms);
 +        counts.rows += 100.0 * rows / height;
 +        counts.resumed += 100.0 * resumed / height;
++        double area = 0;
++        for (const int i : dirty)
++            area += static_cast<double>(cols[i].to - cols[i].from) * std::min(BAND_ROWS, height - i * BAND_ROWS);
++        counts.area += 100.0 * area / (static_cast<double>(width) * height);
 +        counts.shapes += shapes / 1e6;
 +        counts.images += images / 1e6;
 +        counts.texts += texts / 1e6;
@@ -71509,15 +72036,21 @@ index 0000000..ffe7ebc
 +    if (counts.since.elapsed() < 5000)
 +        return;
 +    const double n = counts.pictures;
++    qsizetype unpacked = 0;
++    {
++        const std::lock_guard guard{assets_lock};
++        unpacked = asset_bytes;
++    }
 +    LOG_INFO(Frontend,
 +             "Stars Deluxe menus: {} pictures in {:.0f} s at {}x{}, {:.1f} ms each to paint (most {:.1f}), {:.1f} ms to hand "
 +             "over, {:.0f} % of the rows ({:.0f} % carried on); list to screen {:.1f} ms (most {:.1f}); {} threads, their work each: shapes "
-+             "{:.1f}, pictures {:.1f}, text {:.1f} ms; new: {} texts, {} pictures, {:.1f} ms in all (most {:.1f}, one text {:.1f})",
++             "{:.1f}, pictures {:.1f}, text {:.1f} ms; new: {} texts, {} pictures, {:.1f} ms in all (most {:.1f}, one text {:.1f}); "
++             "{:.0f} % of the picture; {:.0f} MB of pictures unpacked",
 +             counts.pictures, counts.since.elapsed() / 1000.0, counts.size.width(), counts.size.height(), counts.paint / n,
 +             counts.paint_most, counts.hand / n, counts.rows / n, counts.resumed / n, counts.late / std::max(1, counts.lists), counts.late_most,
 +             counts.threads,
 +             counts.shapes / n, counts.images / n, counts.texts / n, counts.new_texts, counts.new_images, counts.ready,
-+             counts.ready_most, counts.slow_text);
++             counts.ready_most, counts.slow_text, counts.area / n, unpacked / 1048576.0);
 +    counts = {};
 +}
 +
@@ -71827,6 +72360,20 @@ index 0000000..ffe7ebc
 +                continue;
 +            }
 +        }
++        // Beside all that changed: these columns of the piece aren't taken over.
++        if (float top, bottom, left, right; piece && piece->cols && override_at != at &&
++                                            !Point{piece->layer, at}.Before(piece->whole) &&
++                                            RowsOf(d, at, op, size, top, bottom) && ColsOf(d, at, op, size, left, right)) {
++            const QTransform t = p.deviceTransform();
++            if (t.type() <= QTransform::TxScale &&
++                !piece->Wants(t.m11() * left + t.dx() - 2, t.m22() * top + t.dy() - 2, t.m11() * right + t.dx() + 2,
++                              t.m22() * bottom + t.dy() + 2)) {
++                if (fade_saved)
++                    p.restore();
++                at += size;
++                continue;
++            }
++        }
 +        QElapsedTimer spent;
 +        spent.start();
 +        switch (op) {
@@ -72002,9 +72549,21 @@ index 0000000..ffe7ebc
 +        default:
 +            break;
 +        }
-+        (op == OP_TEXT || op == OP_TEXT2                         ? texts_ns
-+         : op == OP_IMAGE || op == OP_ASSET || op == OP_SLICE ? images_ns
-+                                                                 : shapes_ns) += spent.nsecsElapsed();
++        const qint64 spent_ns = spent.nsecsElapsed();
++        if (op == OP_TEXT || op == OP_TEXT2) {
++            texts_ns += spent_ns;
++            texts_n++;
++        } else if (op == OP_IMAGE || op == OP_ASSET || op == OP_SLICE) {
++            images_ns += spent_ns;
++            images_n++;
++        } else {
++            shapes_ns += spent_ns;
++            shapes_n++;
++            if (op == OP_CLIP || op == OP_WIDE) {
++                clips_ns += spent_ns;
++                clips_n++;
++            }
++        }
 +        if (fade_saved)
 +            p.restore();
 +        at += size;
@@ -72125,12 +72684,8 @@ index 0000000..ffe7ebc
 +    if (!ReadOrder(d, at, size, order))
 +        return;
 +    const TextPath laid = LaidOut(order);
-+    const qreal natural = laid.advance * unit;
 +    qreal k = 1.0;
-+    if ((flags & FONT_FIT) && w > 0 && natural > w)
-+        k = w / natural;
-+    const qreal drawn = natural * k;
-+    const qreal left = ((flags & FONT_LEFT) || w <= 0) ? x : (flags & FONT_RIGHT) ? x + w - drawn : x + (w - drawn) / 2;
++    const qreal left = PlaceText2(flags, x, w, laid.advance * unit, k);
 +    p.save();
 +    p.translate(left, baseline);
 +    p.scale(unit * k, unit);
@@ -72200,6 +72755,9 @@ index 0000000..ffe7ebc
 +        pen.setJoinStyle(Qt::RoundJoin);
 +        made.rim = QPainterPathStroker(pen).createStroke(made.path);
 +    }
++    // A rim is `order.rim` wide on each side; twice that has room for its corners.
++    const qreal wide = order.rim * 2 / (order.em / 64.0);
++    made.box = made.path.controlPointRect().adjusted(-wide, -wide, wide, wide);
 +    // Qt prepares a path at its first use, in the path itself: here, before other threads have it.
 +    for (const QPainterPath* path : {&made.path, &made.rim})
 +        if (!path->isEmpty())
@@ -72458,29 +73016,64 @@ index 0000000..ffe7ebc
 +// (macOS), loaded once.
 +QImage StarsOverlay::UiAsset(const std::string& name, const QString& folder) {
 +    const std::string key = folder.toStdString() + name;
++    QByteArray bytes;
 +    {
 +        const std::lock_guard guard{assets_lock};
-+        if (auto it = ui_assets.find(key); it != ui_assets.end())
-+            return it->second;
++        if (auto it = ui_assets.find(key); it != ui_assets.end()) {
++            it->second.used = ++assets_used;
++            return it->second.image;
++        }
++        if (auto it = asset_files.find(key); it != asset_files.end())
++            bytes = it->second;
 +    }
 +    QImage image;
-+    const QString file = folder + QString::fromStdString(name) + QStringLiteral(".png");
-+    const QString app = QCoreApplication::applicationDirPath();
-+    for (const QString& dir : {app, QString(app + QStringLiteral("/../Resources"))}) {
-+        if (image.load(dir + file))
-+            break;
++    if (bytes.isEmpty() || !image.loadFromData(bytes)) {
++        const QString file = folder + QString::fromStdString(name) + QStringLiteral(".png");
++        const QString app = QCoreApplication::applicationDirPath();
++        for (const QString& dir : {app, QString(app + QStringLiteral("/../Resources"))}) {
++            if (image.load(dir + file))
++                break;
++        }
 +    }
 +    if (!image.isNull())
 +        image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 +    const std::lock_guard guard{assets_lock};
-+    return ui_assets.emplace(key, image).first->second;
++    // Kept as empty, so once each: a menu without its panels means the folder is not all there.
++    static int missing = 0;
++    if (image.isNull() && ui_assets.find(key) == ui_assets.end() && ++missing <= 20)
++        LOG_ERROR(Frontend, "Stars Deluxe: picture missing: {}.png", key);
++    const auto [it, added] = ui_assets.emplace(key, KeptAsset{image, ++assets_used});
++    if (!added)
++        return it->second.image; // another thread was faster
++    asset_bytes += image.sizeInBytes();
++    TrimAssets();
++    return image;
++}
++
++// Before, every picture ever shown stayed. A page needs 40 MB at most.
++void StarsOverlay::TrimAssets() {
++    constexpr qsizetype Most = 160 * 1024 * 1024;
++    if (asset_bytes <= Most)
++        return;
++    std::vector<std::pair<u64, std::string>> ages;
++    for (const auto& [key, kept] : ui_assets)
++        if (!kept.image.isNull())
++            ages.emplace_back(kept.used, key);
++    std::sort(ages.begin(), ages.end()); // the longest unused first
++    for (const auto& [used, key] : ages) {
++        if (asset_bytes <= Most / 4 * 3)
++            break;
++        const auto it = ui_assets.find(key);
++        asset_bytes -= it->second.image.sizeInBytes();
++        ui_assets.erase(it);
++    }
 +}
 diff --git a/src/citra_qt/stars_overlay.h b/src/citra_qt/stars_overlay.h
 new file mode 100644
-index 0000000..1bb6079
+index 0000000..f200159
 --- /dev/null
 +++ b/src/citra_qt/stars_overlay.h
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,355 @@
 +// Copyright Citra Emulator Project / Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -72502,6 +73095,7 @@ index 0000000..1bb6079
 +#include <string>
 +#include <unordered_map>
 +#include <vector>
++#include <QByteArray>
 +#include <QElapsedTimer>
 +#include <QImage>
 +#include <QPainterPath>
@@ -72616,13 +73210,24 @@ index 0000000..1bb6079
 +    void PaintPlan(QPainter& p, const Plan& plan);
 +    void DrawTitle(QPainter& p, qint64 now);
 +    bool RowsOf(const std::vector<u8>& d, int at, int op, int size, float& top, float& bottom) const;
++    bool ColsOf(const std::vector<u8>& d, int at, int op, int size, float& left, float& right);
 +    // What is on the screen, in bands of rows: the commands each band was painted from. A band whose
 +    // commands are the same again keeps its pixels.
++    struct Part {
++        u32 end;           // of the command, in the band's `source`
++        float left, right; // the picture's columns it can reach
++    };
 +    struct Band {
 +        std::string source;
-+        bool known = false; // false: something moved there, paint it again
++        std::vector<Part> parts; // the commands in `source`, in their order
++        bool known = false;      // false: something moved there, paint it again
 +    };
-+    void SourcesOf(const Plan& plan, qreal dpr, std::vector<Band>& bands) const;
++    void SourcesOf(const Plan& plan, qreal dpr, std::vector<Band>& bands);
++    // The columns of a band that can look different now: those the commands that came, went or changed reach.
++    struct Cols {
++        int from = 0, to = 0;
++    };
++    static Cols ChangedCols(const Band& was, const Band& is, int width);
 +    struct Shown {
 +        const uchar* bits = nullptr;
 +        QSize size;
@@ -72668,6 +73273,11 @@ index 0000000..1bb6079
 +        Point start;          // -1: from the beginning
 +        const std::vector<std::vector<quint32>>* pixels = nullptr; // as they were at `start`
 +        std::array<bool, 2> keep{};                               // to be kept at under[k].to
++        // The columns of each band (of the picture, not of the piece) that are taken over into the picture. What
++        // reaches none of them isn't painted, but for what comes before `whole`: kept rows are whole rows.
++        const std::vector<Cols>* cols = nullptr;
++        Point whole;
++        bool Wants(double left, double top, double right, double bottom) const;
 +        // While it is painted: its rows in memory, and the layer it is at.
 +        const uchar* rows = nullptr;
 +        int low = 0, width = 0, layer = 0;
@@ -72682,7 +73292,7 @@ index 0000000..1bb6079
 +        QSize size;
 +        double paint = 0, paint_most = 0, hand = 0, late = 0, late_most = 0, rows = 0;
 +        double shapes = 0, images = 0, texts = 0;
-+        double ready = 0, ready_most = 0, slow_text = 0, resumed = 0;
++        double ready = 0, ready_most = 0, slow_text = 0, resumed = 0, area = 0;
 +        int new_texts = 0, new_images = 0;
 +    } counts;
 +    bool counting = false;
@@ -72718,11 +73328,21 @@ index 0000000..1bb6079
 +    void DrawAsset(QPainter& p, const std::vector<u8>& d, int at, int size);
 +    void DrawSlice(QPainter& p, const std::vector<u8>& d, int at, int size);
 +    QImage UiAsset(const std::string& name, const QString& folder = QStringLiteral("/ui/"));
-+    std::map<std::string, QImage> ui_assets;
-+    std::mutex assets_lock;
++    // The unpacked pictures, and the files of those not shown so far as they lie on the disk (ReadAhead).
++    struct KeptAsset {
++        QImage image;
++        u64 used = 0;
++    };
++    std::map<std::string, KeptAsset> ui_assets;
++    std::map<std::string, QByteArray> asset_files;
++    qsizetype asset_bytes = 0, file_bytes = 0;
++    u64 assets_used = 0;
++    std::mutex assets_lock; // for the six above; never held while a file is read or unpacked
++    void TrimAssets();      // under the lock
 +    // OP_TEXT2's outlines at 64 px, and with their rim: the same for every picture of a page.
 +    struct TextPath {
 +        QPainterPath path, rim;
++        QRectF box; // no point of either is outside
 +        qreal advance = 0;
 +    };
 +    // An OP_TEXT2 as it is laid out, read from its command.
@@ -72747,10 +73367,14 @@ index 0000000..1bb6079
 +    std::mutex texts_lock;
 +    // What a picture needs for the first time (texts, HD pictures), made before it is painted.
 +    void MakeReady(const Plan& plan);
-+    // While the title is up: the text font, and the big pictures of the menus, on a thread of its own.
++    // While the title is up: the text font, and the pictures of the menus, on a thread of its own.
 +    void WarmUp();
++    void StartWarming(bool honey); // the window's thread only, as the next
++    void StopWarming();
++    void ReadAhead(bool honey);    // that thread
 +    std::unique_ptr<QThread> warming;
 +    std::atomic<bool> stop_warming{false};
++    bool warm_honey = false; // the look it reads, or has read
 +    void DrawText(QPainter& p, const std::vector<u8>& data, int at, const float* moved,
 +                  const int* count_to);
 +    void DrawPanelFrame(QPainter& p, qint64 now);
@@ -74130,6 +74754,19 @@ index 0000000..39b4efa
 +}
 +
 +} // namespace StarsMac
+diff --git a/src/common/CMakeLists.txt b/src/common/CMakeLists.txt
+index b865989..b70e8b2 100644
+--- a/src/common/CMakeLists.txt
++++ b/src/common/CMakeLists.txt
+@@ -83,6 +83,8 @@ add_library(citra_common STATIC EXCLUDE_FROM_ALL
+     serialization/boost_small_vector.hpp
+     serialization/boost_std_variant.hpp
+     serialization/boost_vector.hpp
++    stars_exits.h
++    stars_stalls.h
+     static_lru_cache.h
+     string_literal.h
+     string_util.cpp
 diff --git a/src/common/common_paths.h b/src/common/common_paths.h
 index 23ece53..6495f2a 100644
 --- a/src/common/common_paths.h
@@ -74253,6 +74890,145 @@ index c83f322..ac1801a 100644
  void LogSettings();
  
  // Restore the global state of all applicable settings in the Values struct
+diff --git a/src/common/stars_exits.h b/src/common/stars_exits.h
+new file mode 100644
+index 0000000..e567fa3
+--- /dev/null
++++ b/src/common/stars_exits.h
+@@ -0,0 +1,43 @@
++// Copyright Stars Deluxe contributors
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#pragma once
++
++#include <mutex>
++#include <optional>
++#include <unordered_map>
++#include "common/common_types.h"
++
++#ifdef ANDROID
++#include <unistd.h>
++#endif
++
++/// Why this app's earlier processes ended, as Android tells it (StarsCrashReport.kt, at every start
++/// of a game): a crash, or closed by the player or for memory.
++namespace StarsExits {
++
++inline std::mutex g_mutex;
++inline std::unordered_map<u64, bool> g_crashed;
++
++inline void Set(u64 process, bool crashed) {
++    std::scoped_lock lock{g_mutex};
++    g_crashed[process] = crashed;
++}
++
++/// Nothing: not known (Android 10 or older, or a computer).
++inline std::optional<bool> Crashed(u64 process) {
++    std::scoped_lock lock{g_mutex};
++    const auto it = g_crashed.find(process);
++    return it == g_crashed.end() ? std::nullopt : std::optional<bool>{it->second};
++}
++
++inline u64 OwnProcess() {
++#ifdef ANDROID
++    return static_cast<u64>(getpid());
++#else
++    return 0;
++#endif
++}
++
++} // namespace StarsExits
+diff --git a/src/common/stars_stalls.h b/src/common/stars_stalls.h
+new file mode 100644
+index 0000000..4af4a4d
+--- /dev/null
++++ b/src/common/stars_stalls.h
+@@ -0,0 +1,84 @@
++// Copyright Stars Deluxe contributors
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#pragma once
++
++#include <array>
++#include <atomic>
++#include <chrono>
++#include "common/common_types.h"
++#include "common/logging/log.h"
++
++/// Says in the log where the time went when the game stands still while it loads: reading the
++/// game's files, copying pictures to the GPU or back from it, freeing old ones. One line for a
++/// second with a quarter of it or more spent on these, when that changed, at most 100 a run.
++namespace StarsStalls {
++
++enum Kind : std::size_t { Files, ToGpu, FromGpu, Freeing, Count };
++
++class Timer {
++public:
++    explicit Timer(Kind kind_) : kind{kind_}, start{Clock::now()} {}
++
++    ~Timer() {
++        const auto now = Clock::now();
++        const u64 spent = static_cast<u64>(
++            std::chrono::duration_cast<std::chrono::microseconds>(now - start).count());
++        s_spent[kind].fetch_add(spent, std::memory_order_relaxed);
++        s_times[kind].fetch_add(1, std::memory_order_relaxed);
++        Report(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch())
++                   .count());
++    }
++
++    Timer(const Timer&) = delete;
++    Timer& operator=(const Timer&) = delete;
++
++private:
++    using Clock = std::chrono::steady_clock;
++
++    static void Report(s64 now) {
++        s64 since = s_since.load(std::memory_order_relaxed);
++        if (now - since < 1000 ||
++            !s_since.compare_exchange_strong(since, now, std::memory_order_relaxed)) {
++            return;
++        }
++        std::array<u64, Count> ms{};
++        std::array<u32, Count> times{};
++        u64 all = 0;
++        for (std::size_t i = 0; i < Count; ++i) {
++            ms[i] = s_spent[i].exchange(0, std::memory_order_relaxed) / 1000;
++            times[i] = s_times[i].exchange(0, std::memory_order_relaxed);
++            all += ms[i];
++        }
++        if (since == 0 || all < 250 || s_lines.load(std::memory_order_relaxed) >= 100) {
++            return;
++        }
++        // The same again and again (some do it all the time): once in half a minute is enough.
++        const u64 last = s_said_ms.load(std::memory_order_relaxed);
++        if ((all > last ? all - last : last - all) < 250 &&
++            now - s_said_at.load(std::memory_order_relaxed) < 30000) {
++            return;
++        }
++        s_said_ms.store(all, std::memory_order_relaxed);
++        s_said_at.store(now, std::memory_order_relaxed);
++        s_lines.fetch_add(1, std::memory_order_relaxed);
++        LOG_INFO(Common,
++                 "[Stars Deluxe] busy in the last {} ms: files {} ms ({}), to the GPU {} ms ({}), "
++                 "from the GPU {} ms ({}), freeing {} ms ({})",
++                 now - since, ms[Files], times[Files], ms[ToGpu], times[ToGpu], ms[FromGpu],
++                 times[FromGpu], ms[Freeing], times[Freeing]);
++    }
++
++    Kind kind;
++    Clock::time_point start;
++
++    inline static std::array<std::atomic<u64>, Count> s_spent{};
++    inline static std::array<std::atomic<u32>, Count> s_times{};
++    inline static std::atomic<s64> s_since{0};
++    inline static std::atomic<u32> s_lines{0};
++    inline static std::atomic<u64> s_said_ms{0};
++    inline static std::atomic<s64> s_said_at{0};
++};
++
++} // namespace StarsStalls
 diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
 index 37eee4f..69af4a3 100644
 --- a/src/core/CMakeLists.txt
@@ -74367,6 +75143,26 @@ index 70ad4c8..87f72ed 100644
      // Load Ticket
      std::vector<u8> ticket_data(cia_header.tik_size);
      file->Seek(GetTicketOffset(), SEEK_SET);
+diff --git a/src/core/file_sys/romfs_reader.cpp b/src/core/file_sys/romfs_reader.cpp
+index 6b1387b..93db34e 100644
+--- a/src/core/file_sys/romfs_reader.cpp
++++ b/src/core/file_sys/romfs_reader.cpp
+@@ -8,6 +8,7 @@
+ #include <cryptopp/modes.h>
+ #include "common/archives.h"
+ #include "common/logging/log.h"
++#include "common/stars_stalls.h"
+ #include "core/file_sys/archive_artic.h"
+ #include "core/file_sys/archive_backend.h"
+ #include "core/file_sys/romfs_reader.h"
+@@ -23,6 +24,7 @@ std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length,
+     if (length == 0)
+         return 0; // Crypto++ does not like zero size buffer
+ 
++    const StarsStalls::Timer stars_timer{StarsStalls::Files};
+     const auto segments = BreakupRead(offset, length);
+     std::size_t read_progress = 0;
+ 
 diff --git a/src/core/file_sys/savedata_archive.cpp b/src/core/file_sys/savedata_archive.cpp
 index 4a6b7e9..b647252 100644
 --- a/src/core/file_sys/savedata_archive.cpp
@@ -75516,10 +76312,26 @@ index ba8a6b5..412e41d 100644
      bool textures_loaded{false};
      bool async_custom_loading{true};
 diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
-index d90c638..d23b029 100644
+index d90c638..36f5404 100644
 --- a/src/video_core/rasterizer_cache/rasterizer_cache.h
 +++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
-@@ -1030,8 +1030,9 @@ void RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
+@@ -12,6 +12,7 @@
+ #include "common/microprofile.h"
+ #include "common/scope_exit.h"
+ #include "common/settings.h"
++#include "common/stars_stalls.h"
+ #include "core/memory.h"
+ #include "video_core/custom_textures/custom_tex_manager.h"
+ #include "video_core/pica/regs_external.h"
+@@ -128,6 +129,7 @@ void RasterizerCache<T>::TickFrame() {
+ 
+ template <class T>
+ void RasterizerCache<T>::RunGarbageCollector() {
++    const StarsStalls::Timer stars_timer{StarsStalls::Freeing};
+     const u64 resource_free_tick = runtime.GetResourceFreeTick();
+     for (auto it = sentenced.begin(); it != sentenced.end();) {
+         const auto [surface_id, resource_last_used_tick] = *it;
+@@ -1030,8 +1032,9 @@ void RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
      }
  
      // Filtered mipmaps often look really bad. We can achieve better quality by
@@ -75531,7 +76343,15 @@ index d90c638..d23b029 100644
          runtime.GenerateMipmaps(surface);
      }
  }
-@@ -1052,7 +1053,18 @@ void RasterizerCache<T>::UploadSurface(Surface& surface, SurfaceInterval interva
+@@ -1039,6 +1042,7 @@ void RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
+ template <class T>
+ void RasterizerCache<T>::UploadSurface(Surface& surface, SurfaceInterval interval) {
+     MICROPROFILE_SCOPE(RasterizerCache_UploadSurface);
++    const StarsStalls::Timer stars_timer{StarsStalls::ToGpu};
+ 
+     const SurfaceParams load_info = surface.FromInterval(interval);
+     ASSERT(load_info.addr >= surface.addr && load_info.end <= surface.end);
+@@ -1052,7 +1056,18 @@ void RasterizerCache<T>::UploadSurface(Surface& surface, SurfaceInterval interva
      }
  
      const auto upload_data = source_ptr.GetWriteBytes(load_info.end - load_info.addr);
@@ -75551,6 +76371,14 @@ index d90c638..d23b029 100644
                    runtime.NeedsConversion(surface));
  
      const bool should_dump = False(surface.flags & SurfaceFlagBits::Custom) &&
+@@ -1138,6 +1153,7 @@ bool RasterizerCache<T>::UploadCustomSurface(SurfaceId surface_id, SurfaceInterv
+ template <class T>
+ void RasterizerCache<T>::DownloadSurface(Surface& surface, SurfaceInterval interval) {
+     MICROPROFILE_SCOPE(RasterizerCache_DownloadSurface);
++    const StarsStalls::Timer stars_timer{StarsStalls::FromGpu};
+ 
+     const SurfaceParams flush_info = surface.FromInterval(interval);
+     const u32 flush_start = boost::icl::first(interval);
 diff --git a/src/video_core/rasterizer_cache/rasterizer_cache_base.h b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
 index 071235e..f3a6aaa 100644
 --- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h
@@ -76039,14 +76867,16 @@ index 0000000..14f601b
 +} // namespace Vulkan::Stars
 diff --git a/src/video_core/renderer_vulkan/stars_pipelines.cpp b/src/video_core/renderer_vulkan/stars_pipelines.cpp
 new file mode 100644
-index 0000000..93f5d4c
+index 0000000..1512d2c
 --- /dev/null
 +++ b/src/video_core/renderer_vulkan/stars_pipelines.cpp
-@@ -0,0 +1,326 @@
+@@ -0,0 +1,480 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +// Stars Deluxe: see stars_pipelines.h
 +
++#include <array>
 +#include <cstdlib>
++#include <utility>
 +
 +#include <fmt/format.h>
 +
@@ -76055,6 +76885,7 @@ index 0000000..93f5d4c
 +#include "common/memory_detect.h"
 +#include "common/scope_exit.h"
 +#include "common/settings.h"
++#include "common/stars_exits.h"
 +#include "video_core/renderer_vulkan/stars_pipelines.h"
 +#include "video_core/renderer_vulkan/vk_graphics_pipeline.h"
 +#include "video_core/renderer_vulkan/vk_pipeline_cache.h"
@@ -76064,6 +76895,8 @@ index 0000000..93f5d4c
 +namespace {
 +
 +constexpr char USED_NAME[] = "stars_pipelines_used";
++constexpr char BUILDING_NAME[] = "stars_pipeline_building.bin";
++constexpr char CRASHED_NAME[] = "stars_pipelines_crashed.bin";
 +constexpr char LIMIT_NAME[] = "stars_pipeline_limit.txt";
 +
 +/// PipelineCache::GetTransferableDir
@@ -76168,7 +77001,7 @@ index 0000000..93f5d4c
 +    return *instance;
 +}
 +
-+void SavedPipelines::Open(u64 title_id) {
++void SavedPipelines::Open(u64 title_id, const std::string& driver_cache_name, u32 driver_version) {
 +    Close();
 +    if (!Settings::values.use_disk_shader_cache) {
 +        return;
@@ -76178,6 +77011,12 @@ index 0000000..93f5d4c
 +    for (const char* kind : {"vs", "fs", "gs", "pl"}) {
 +        const std::string name = fmt::format("{}{:016X}_{}", dir, title_id, kind);
 +        RepairCacheFile(name + ".vkch", name + "_temp.vkch");
++    }
++
++    // After the first crash too: a Mali-G720 closed again and again with the same saved files,
++    // whether their pipelines were built at start or when they were drawn with, and never without.
++    if (ReadCrashed(driver_cache_name, driver_version) || careful) {
++        ForgetShaders(driver_cache_name);
 +    }
 +
 +    const std::string used = dir + USED_NAME;
@@ -76202,6 +77041,7 @@ index 0000000..93f5d4c
 +    struct Group {
 +        GraphicsPipeline* first;
 +        Use use;
++        u32 crashed;
 +    };
 +    std::vector<Group> groups;
 +    std::size_t saved = 0;
@@ -76217,13 +77057,22 @@ index 0000000..93f5d4c
 +            saved++;
 +            const auto [it, added] = index.try_emplace(pipeline->ContentHash(), groups.size());
 +            if (added) {
-+                groups.push_back({pipeline, {}});
++                groups.push_back({pipeline, {}, 0});
 +            }
 +            if (const auto use = usage.uses.find(pipeline->SavedId()); use != usage.uses.end()) {
 +                Use& all = groups[it->second].use;
 +                known += all.last == 0;
 +                all.last = std::max(all.last, use->second.last);
 +                all.count += use->second.count;
++            }
++            groups[it->second].crashed += TimesCrashed(pipeline->SavedId());
++        }
++        if (any_crashed) {
++            // The note has the id of one of them, and another one may be the first to be built now.
++            for (GraphicsPipeline* pipeline : noted) {
++                if (pipeline) {
++                    pipeline->crashed = groups[index[pipeline->ContentHash()]].crashed;
++                }
 +            }
 +        }
 +        noted = {};
@@ -76243,7 +77092,7 @@ index 0000000..93f5d4c
 +
 +    const auto begin = std::chrono::steady_clock::now();
 +    const u64 memory = Common::GetMemInfo().total_physical_memory;
-+    const std::size_t limit = ReadLimit(TransferableDir(), memory);
++    const std::size_t limit = careful ? 0 : ReadLimit(TransferableDir(), memory);
 +    std::vector<Use> uses(groups.size());
 +    std::transform(groups.begin(), groups.end(), uses.begin(),
 +                   [](const Group& group) { return group.use; });
@@ -76252,6 +77101,17 @@ index 0000000..93f5d4c
 +    for (const std::size_t i : order) {
 +        if (stop_loading) {
 +            break;
++        }
++        if (const u32 times = groups[i].crashed; times != 0) {
++            const auto& state = groups[i].first->info.state;
++            LOG_WARNING(Render_Vulkan,
++                        "[Stars Deluxe] pipeline {:016X} closed the app {} time(s), not built at "
++                        "start: shaders {:016X} {:016X} {:016X}, {} attributes, color {} depth {}",
++                        groups[i].first->SavedId(), times, state.shader_ids[0], state.shader_ids[1],
++                        state.shader_ids[2], state.vertex_layout.attribute_count,
++                        static_cast<u32>(state.attachments.color),
++                        static_cast<u32>(state.attachments.depth));
++            continue;
 +        }
 +        groups[i].first->TryBuild(false);
 +        built++;
@@ -76323,6 +77183,128 @@ index 0000000..93f5d4c
 +    }
 +}
 +
++bool SavedPipelines::ReadCrashed(const std::string& driver_cache_name, u32 driver_version) {
++    std::scoped_lock lock{crashed_mutex};
++    building_file.Close();
++    crashed.clear();
++    const std::string building = dir + BUILDING_NAME;
++    const std::string list = dir + CRASHED_NAME;
++    std::array<u64, 2> last{}; // the pipeline, the process
++    if (FileUtil::IOFile file{building, "rb"};
++        !file.IsOpen() || file.ReadBytes(last.data(), sizeof(last)) != sizeof(last)) {
++        last = {};
++    }
++    // Closed by the player or by Android while it was built: no crash.
++    const bool closed = last[0] != 0 && !StarsExits::Crashed(last[1]).value_or(true);
++    if (closed) {
++        LOG_INFO(Render_Vulkan,
++                 "[Stars Deluxe] the app was closed while pipeline {:016X} was built, no crash",
++                 last[0]);
++        last = {};
++        FileUtil::Delete(building);
++    }
++    // The list is for one version of the driver: an update of the phone may have mended it.
++    // It also starts afresh when we changed how pipelines are built for these drivers (the 2).
++    const u64 version = u64{2} << 32 | driver_version;
++    std::vector<u64> ids;
++    if (FileUtil::IOFile file{list, "rb"}; file.IsOpen()) {
++        u64 id = 0;
++        if (file.ReadBytes(&id, sizeof(id)) == sizeof(id) && id == version) {
++            while (file.ReadBytes(&id, sizeof(id)) == sizeof(id)) {
++                ids.push_back(id);
++            }
++        }
++    }
++    if (last[0] != 0) {
++        LOG_WARNING(Render_Vulkan, "[Stars Deluxe] the app closed while pipeline {:016X} was built",
++                    last[0]);
++        ids.push_back(last[0]);
++        std::vector<u64> all{version};
++        all.insert(all.end(), ids.begin(), ids.end());
++        const auto* bytes = reinterpret_cast<const u8*>(all.data());
++        if (WriteWholeFile(list, {bytes, all.size() * sizeof(u64)})) {
++            FileUtil::Delete(building);
++        }
++    }
++    for (const u64 id : ids) {
++        crashed[id]++;
++    }
++    any_crashed = !crashed.empty();
++    u32 times = 0;
++    for (const auto& [id, count] : crashed) {
++        times += count;
++    }
++    careful = times >= 2;
++    const bool just_crashed = last[0] != 0;
++    if (!just_crashed && !careful) {
++        return false;
++    }
++    // PipelineCache reads it after this, and starts with an empty one when there is no file.
++    const std::string driver =
++        FileUtil::GetUserPath(FileUtil::UserPath::ShaderDir) + "vulkan" + DIR_SEP + "pipeline" +
++        DIR_SEP + driver_cache_name;
++    const bool deleted = FileUtil::Exists(driver) && FileUtil::Delete(driver);
++    LOG_WARNING(Render_Vulkan,
++                "[Stars Deluxe] the app closed {} time(s) while a pipeline was built: driver cache "
++                "{}{}",
++                times, deleted ? "deleted" : "not there",
++                careful ? ", every start without the saved shaders" : ", the saved shaders start afresh");
++    return just_crashed;
++}
++
++void SavedPipelines::ForgetShaders(const std::string& driver_cache_name) {
++    // The driver caches of the other titles too (the keyboard's, the Mii selector's): the names
++    // differ in the title before the '-'.
++    const std::size_t dash = driver_cache_name.find('-');
++    const std::array<std::pair<std::string, std::string>, 2> kinds{{
++        {dir, ".vkch"},
++        {FileUtil::GetUserPath(FileUtil::UserPath::ShaderDir) + "vulkan" + DIR_SEP + "pipeline" +
++             DIR_SEP,
++         dash == std::string::npos ? driver_cache_name : driver_cache_name.substr(dash)},
++    }};
++    std::vector<std::string> files;
++    for (const auto& [from, ending] : kinds) {
++        FileUtil::ForeachDirectoryEntry(
++            nullptr, from,
++            [&files, &ending](u64*, const std::string& folder, const std::string& name) {
++                if (name.ends_with(ending)) {
++                    files.push_back(folder + name);
++                }
++                return true;
++            });
++    }
++    std::size_t deleted = 0;
++    for (const std::string& file : files) {
++        deleted += FileUtil::Delete(file);
++    }
++    LOG_WARNING(Render_Vulkan, "[Stars Deluxe] {} of {} shader and driver cache files deleted",
++                deleted, files.size());
++}
++
++void SavedPipelines::NoteBuilding(u64 saved_id) {
++    std::scoped_lock lock{crashed_mutex};
++    if (!building_file.IsOpen()) {
++        if (saved_id == 0 || !Settings::values.use_disk_shader_cache) {
++            return;
++        }
++        building_file = FileUtil::IOFile(TransferableDir() + BUILDING_NAME, "wb");
++    }
++    if (building_file.IsOpen() && building_file.Seek(0, SEEK_SET)) {
++        const std::array<u64, 2> note = {saved_id, StarsExits::OwnProcess()};
++        building_file.WriteBytes(note.data(), sizeof(note));
++        building_file.Flush();
++    }
++}
++
++u32 SavedPipelines::TimesCrashed(u64 saved_id) {
++    if (!any_crashed) {
++        return 0;
++    }
++    std::scoped_lock lock{crashed_mutex};
++    const auto it = crashed.find(saved_id);
++    return it == crashed.end() ? 0 : it->second;
++}
++
 +void SavedPipelines::SwitchDriverCache(u64 title_id, const PipelineCache& cache,
 +                                       const std::function<void()>& switch_cache) {
 +    // Builds on the workers wait here, and a build already running finishes first: the old driver
@@ -76371,10 +77353,10 @@ index 0000000..93f5d4c
 +} // namespace Vulkan::Stars
 diff --git a/src/video_core/renderer_vulkan/stars_pipelines.h b/src/video_core/renderer_vulkan/stars_pipelines.h
 new file mode 100644
-index 0000000..e58fc27
+index 0000000..bd941bf
 --- /dev/null
 +++ b/src/video_core/renderer_vulkan/stars_pipelines.h
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,129 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +// Stars Deluxe: limits how many saved pipelines are built at start. The disk cache builds every
 +// pipeline ever saved (37,800 on one device: 4 GB and 22 s to start). Now
@@ -76418,8 +77400,8 @@ index 0000000..e58fc27
 +    static SavedPipelines& Get();
 +
 +    /// Before the title's cache files are opened: repairs files cut off by a crash and reads the
-+    /// usage file.
-+    void Open(u64 title_id);
++    /// usage file. driver_cache_name is the file PipelineCache keeps the driver's cache in.
++    void Open(u64 title_id, const std::string& driver_cache_name, u32 driver_version);
 +
 +    /// Around a load of the disk cache: pipelines the loader wants built are only noted, and
 +    /// FinishLoad builds the ones worth it.
@@ -76442,6 +77424,20 @@ index 0000000..e58fc27
 +    /// The pipeline with this id was bound for the first time in this session.
 +    void MarkUsed(u64 saved_id);
 +
++    /// For the drivers that crash while they build a pipeline: which one is being built is on the
++    /// disk before its build begins (0: none), so the next start knows the one that closed the app.
++    /// It isn't built at start any more, and after a second crash (when it was drawn with) not at
++    /// all: what it draws is missing then, but the game runs. The driver's own cache and the saved
++    /// shaders are deleted after a crash too, and new ones are saved. From the second crash on,
++    /// whichever pipelines they were, every start begins without the driver's cache and without
++    /// the saved shaders, like with the disk shader cache off: a Mali-G720 that closed at every
++    /// start ran on Vulkan that way. Where Android says why the app closed
++    /// (StarsExits), only a crash counts, and a new version of the driver starts with an empty list.
++    void NoteBuilding(u64 saved_id);
++
++    /// How often the app closed while this pipeline was built.
++    u32 TimesCrashed(u64 saved_id);
++
 +    /// Runs switch_cache, which replaces the driver's pipeline cache (PipelineCache::LoadCache at
 +    /// start, PipelineCache::SwitchCache when another title takes the GPU: the software keyboard,
 +    /// the Mii selector, HOME, a save state of another title). Replacing it destroys the old one,
@@ -76458,12 +77454,22 @@ index 0000000..e58fc27
 +
 +private:
 +    void WriteUsed();
++    /// Reads which pipelines closed the app; true if one did the last time.
++    bool ReadCrashed(const std::string& driver_cache_name, u32 driver_version);
++    /// Deletes the saved shaders, pipelines and driver caches of every title; new files are started.
++    void ForgetShaders(const std::string& driver_cache_name);
 +
 +    // The driver cache (SwitchDriverCache)
 +    std::shared_mutex driver_cache_mutex;
 +    std::atomic<u32> driver_cache_generation{};
 +    std::atomic<u64> driver_cache_title{};
 +    vk::PipelineCache driver_cache{};
++
++    std::mutex crashed_mutex;
++    std::atomic_bool any_crashed{};
++    std::unordered_map<u64, u32> crashed;
++    bool careful{}; // closed twice or more: no saved shaders, no driver cache
++    FileUtil::IOFile building_file;
 +
 +    std::mutex mutex;
 +    bool loading{};
@@ -76481,27 +77487,113 @@ index 0000000..e58fc27
 +} // namespace Stars
 +} // namespace Vulkan
 diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
-index 290b187..c96ab60 100644
+index 290b187..a0123ec 100644
 --- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
 +++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
-@@ -8,6 +8,7 @@
+@@ -2,12 +2,20 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the license.txt file included.
+ 
++#include <array>
++#include <chrono>
++#include <condition_variable>
++#include <cstdlib>
++#include <mutex>
++#include <string_view>
+ #include <boost/container/static_vector.hpp>
+ 
+ #include "common/alignment.h"
  #include "common/hash.h"
  #include "common/microprofile.h"
++#include "common/scope_exit.h"
  #include "video_core/renderer_vulkan/pica_to_vk.h"
 +#include "video_core/renderer_vulkan/stars_pipelines.h"
  #include "video_core/renderer_vulkan/vk_graphics_pipeline.h"
  #include "video_core/renderer_vulkan/vk_instance.h"
  #include "video_core/renderer_vulkan/vk_render_manager.h"
-@@ -77,11 +78,45 @@ GraphicsPipeline::GraphicsPipeline(const Instance& instance_, RenderManager& ren
+@@ -17,6 +25,69 @@ namespace Vulkan {
+ 
+ MICROPROFILE_DEFINE(Vulkan_Pipeline, "Vulkan", "Pipeline Building", MP_RGB(0, 192, 32));
+ 
++/**
++ * Stars Deluxe, an experiment: these Mali drivers closed the app at the start, inside their shader
++ * compiler, while several threads built pipelines. Here they get one pipeline at a time. A Mali-G720
++ * crashed all the same with one alone (24 Dec): so the one being built is noted, and left out later
++ * (SavedPipelines::NoteBuilding). The same list as GraphicsUtil.vulkanUntested (these GPUs start on OpenGL ES; Vulkan is chosen in Settings).
++ */
++static bool BuildsOneAtATime(const Instance& instance) {
++    static const bool one = [&instance] {
++        constexpr std::array<std::string_view, 4> gpus = {"Mali-G68", "Mali-G615", "Mali-G720",
++                                                          "Mali-G76"};
++        const std::string_view model = instance.GetModelName();
++        bool found = std::getenv("STARS_ONE_PIPELINE") != nullptr; // to try it on a computer
++        if (instance.GetDriverID() == vk::DriverIdKHR::eArmProprietary) {
++            for (const std::string_view gpu : gpus) {
++                found = found || model.find(gpu) != std::string_view::npos;
++            }
++        }
++        if (found) {
++            LOG_INFO(Render_Vulkan, "[Stars Deluxe] {}: pipelines are built one at a time", model);
++        }
++        return found;
++    }();
++    return one;
++}
++
++/// Whose turn it is to build. A draw that waits for its pipeline comes before the workers.
++class BuildTurn {
++public:
++    void Take(bool for_waiting_draw) {
++        std::unique_lock lock{mutex};
++        draws_waiting += for_waiting_draw;
++        condvar.wait(lock, [&] { return !busy && (for_waiting_draw || draws_waiting == 0); });
++        draws_waiting -= for_waiting_draw;
++        busy = true;
++    }
++
++    bool TryTake() {
++        std::scoped_lock lock{mutex};
++        if (busy || draws_waiting != 0) {
++            return false;
++        }
++        return busy = true;
++    }
++
++    void Give() {
++        {
++            std::scoped_lock lock{mutex};
++            busy = false;
++        }
++        condvar.notify_all();
++    }
++
++private:
++    std::mutex mutex;
++    std::condition_variable condvar;
++    bool busy{};
++    u32 draws_waiting{};
++};
++
++static BuildTurn s_build_turn;
++/// True on the thread whose turn it is, during BuildInTurn.
++static thread_local bool t_has_turn = false;
++
+ vk::ShaderStageFlagBits MakeShaderStage(std::size_t index) {
+     switch (index) {
+     case 0:
+@@ -77,11 +148,54 @@ GraphicsPipeline::GraphicsPipeline(const Instance& instance_, RenderManager& ren
                                     vk::PipelineLayout layout_, std::array<Shader*, 3> stages_,
                                     Common::ThreadWorker* worker_)
      : instance{instance_}, renderpass_cache{renderpass_cache_}, worker{worker_},
 -      pipeline_layout{layout_}, pipeline_cache{pipeline_cache_}, info{info_}, stages{stages_} {}
 +      pipeline_layout{layout_}, pipeline_cache{pipeline_cache_}, info{info_}, stages{stages_},
 +      driver_cache_use{Stars::SavedPipelines::Get().NoteDriverCache()} {}
- 
--GraphicsPipeline::~GraphicsPipeline() = default;
++
 +GraphicsPipeline::~GraphicsPipeline() {
++    {
++        std::scoped_lock lock{claim->mutex};
++        claim->taken = true; // a task still in the queue does nothing
++    }
 +    Stars::SavedPipelines::Get().Forget(*this);
 +}
 +
@@ -76515,7 +77607,8 @@ index 290b187..c96ab60 100644
 +        reinterpret_cast<uintptr_t>(stages[2]), Common::ComputeStructHash64(state)};
 +    return Common::ComputeStructHash64(content);
 +}
-+
+ 
+-GraphicsPipeline::~GraphicsPipeline() = default;
 +void GraphicsPipeline::MarkUsed() noexcept {
 +    used = true;
 +    Stars::SavedPipelines::Get().MarkUsed(SavedId());
@@ -76537,28 +77630,136 @@ index 290b187..c96ab60 100644
 +        return twin->IsDone() || twin->TryBuild(wait_built);
 +    }
 +
++    // Stars Deluxe: the driver crashed on it twice, so it is never built: its draws are left out.
++    if (crashed >= 2 || Stars::SavedPipelines::Get().TimesCrashed(SavedId()) >= 2) {
++        return false;
++    }
++
      // The pipeline is currently being compiled. We can either wait for it
      // or skip the draw.
      if (is_pending) {
-@@ -282,7 +317,12 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required) {
+@@ -101,11 +215,72 @@ bool GraphicsPipeline::TryBuild(bool wait_built) {
+     }
+ 
+     // Fallback to (a)synchronous compilation
+-    worker->QueueWork([this] { Build(); });
++    if (BuildsOneAtATime(instance)) {
++        worker->QueueWork([this, claim = claim] { BuildInTurn(this, claim, false); });
++    } else {
++        worker->QueueWork([this] { Build(); });
++    }
+     is_pending = true;
+     return wait_built;
+ }
+ 
++void GraphicsPipeline::WaitForShaders() {
++    for (Shader* shader : stages) {
++        if (shader) {
++            shader->WaitDone();
++        }
++    }
++}
++
++void GraphicsPipeline::BuildInTurn(GraphicsPipeline* pipeline, std::shared_ptr<Claim> claim,
++                                   bool draw_waits) {
++    // The shaders first, so nobody else waits for them during this one's turn. While a worker holds
++    // the mutex the pipeline stays: a draw can't claim it, and its end waits here (~).
++    if (draw_waits) {
++        pipeline->WaitForShaders();
++    } else {
++        std::scoped_lock lock{claim->mutex};
++        if (claim->taken) {
++            return;
++        }
++        pipeline->WaitForShaders();
++    }
++    s_build_turn.Take(draw_waits);
++    t_has_turn = true;
++    SCOPE_EXIT({
++        t_has_turn = false;
++        s_build_turn.Give();
++    });
++    {
++        std::scoped_lock lock{claim->mutex};
++        if (claim->taken) {
++            return;
++        }
++        claim->taken = true;
++    }
++    pipeline->Build();
++}
++
++void GraphicsPipeline::WaitOrBuild() noexcept {
++    if (AsyncHandle::IsDone()) {
++        return;
++    }
++    const auto begin = std::chrono::steady_clock::now();
++    if (BuildsOneAtATime(instance)) {
++        BuildInTurn(this, claim, true);
++    }
++    AsyncHandle::WaitDone();
++    // For the logs of slow phones: the picture stands still for so long.
++    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
++                        std::chrono::steady_clock::now() - begin)
++                        .count();
++    static u32 said = 0;
++    if (ms >= 250 && said < 40) {
++        said++;
++        LOG_INFO(Render_Vulkan, "[Stars Deluxe] a draw waited {} ms for its pipeline", ms);
++    }
++}
++
+ bool GraphicsPipeline::Build(bool fail_on_compile_required) {
+     MICROPROFILE_SCOPE(Vulkan_Pipeline);
+ 
+@@ -282,7 +457,31 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required) {
          pipeline_info.flags |= vk::PipelineCreateFlagBits::eFailOnPipelineCompileRequiredEXT;
      }
  
 -    auto result = instance.GetDevice().createGraphicsPipelineUnique(pipeline_cache, pipeline_info);
++    // Stars Deluxe: a draw that only asks whether the driver has it ready doesn't wait for another
++    // one's build; the worker builds it then.
++    const bool one_at_a_time = BuildsOneAtATime(instance);
++    const bool take_turn = one_at_a_time && !t_has_turn;
++    if (take_turn && !s_build_turn.TryTake()) {
++        return false;
++    }
++    SCOPE_EXIT({
++        if (take_turn) {
++            s_build_turn.Give();
++        }
++    });
++
 +    // Stars Deluxe: pipeline_cache is destroyed if another title took the GPU since this pipeline
 +    // was made (SavedPipelines::SwitchDriverCache).
 +    auto& saved = Stars::SavedPipelines::Get();
 +    const auto lock = saved.LockDriverCache();
 +    const vk::PipelineCache driver_cache = saved.DriverCacheFor(driver_cache_use, pipeline_cache);
++    if (one_at_a_time) {
++        saved.NoteBuilding(SavedId());
++    }
 +    auto result = instance.GetDevice().createGraphicsPipelineUnique(driver_cache, pipeline_info);
++    if (one_at_a_time) {
++        saved.NoteBuilding(0);
++    }
      if (result.result == vk::Result::eSuccess) {
          pipeline = std::move(result.value);
      } else if (result.result == vk::Result::eErrorPipelineCompileRequiredEXT) {
 diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
-index 20e3e66..a138a0e 100644
+index 20e3e66..f67f5b8 100644
 --- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
 +++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
-@@ -48,6 +48,16 @@ namespace Vulkan {
+@@ -4,6 +4,9 @@
+ 
+ #pragma once
+ 
++#include <memory>
++#include <mutex>
++
+ #include "common/hash.h"
+ #include "common/thread_worker.h"
+ #include "video_core/pica/regs_pipeline.h"
+@@ -48,6 +51,16 @@ namespace Vulkan {
  class Instance;
  class RenderManager;
  
@@ -76575,7 +77776,7 @@ index 20e3e66..a138a0e 100644
  constexpr u32 MAX_SHADER_STAGES = 3;
  constexpr u32 MAX_VERTEX_ATTRIBUTES = 16;
  constexpr u32 MAX_VERTEX_BINDINGS = 13;
-@@ -322,11 +332,36 @@ public:
+@@ -322,11 +335,52 @@ public:
  
      bool Build(bool fail_on_compile_required = false);
  
@@ -76588,16 +77789,16 @@ index 20e3e66..a138a0e 100644
 +    }
 +
 +    void WaitDone() noexcept {
-+        twin ? twin->WaitDone() : AsyncHandle::WaitDone();
-     }
- 
++        twin ? twin->WaitDone() : WaitOrBuild();
++    }
++
 +    [[nodiscard]] vk::Pipeline Handle() noexcept {
 +        if (!used) [[unlikely]] {
 +            MarkUsed();
 +        }
 +        return twin ? *twin->pipeline : *pipeline;
-+    }
-+
+     }
+ 
 +    /// The pipeline's id in the disk cache.
 +    [[nodiscard]] u64 SavedId() const noexcept {
 +        return info.Hash();
@@ -76609,12 +77810,28 @@ index 20e3e66..a138a0e 100644
  private:
 +    friend Stars::SavedPipelines;
 +
++    /// Whether its build has begun, on a worker or for a draw. The worker's task owns it too: when a
++    /// draw built the pipeline, the task may still be in the queue after the pipeline is gone.
++    struct Claim {
++        std::mutex mutex;
++        bool taken{};
++    };
++
 +    void MarkUsed() noexcept;
++
++    /// For a draw that needs this pipeline now. Where pipelines are built one at a time it doesn't
++    /// wait behind everything in the queue: it builds this one itself, as the next one.
++    void WaitOrBuild() noexcept;
++    /// Builds it when it is its turn, unless somebody else has begun to by then: then pipeline may
++    /// be gone, only claim is left.
++    static void BuildInTurn(GraphicsPipeline* pipeline, std::shared_ptr<Claim> claim,
++                            bool draw_waits);
++    void WaitForShaders();
 +
      const Instance& instance;
      RenderManager& renderpass_cache;
      Common::ThreadWorker* worker;
-@@ -338,6 +373,13 @@ private:
+@@ -338,6 +392,15 @@ private:
      PipelineInfo info;
      std::array<Shader*, 3> stages;
      bool is_pending{};
@@ -76622,14 +77839,34 @@ index 20e3e66..a138a0e 100644
 +    // Stars Deluxe
 +    GraphicsPipeline* twin{};       ///< built once for both, in the same disk cache
 +    bool looked_for_twin{};
++    std::shared_ptr<Claim> claim{std::make_shared<Claim>()};
++    u32 crashed{}; ///< how often the app closed while a pipeline with this content was built
 +    bool used{};                    ///< drawn with in this session
 +    std::size_t noted_at{SIZE_MAX}; ///< its place in SavedPipelines::noted
 +    Stars::DriverCacheUse driver_cache_use; ///< SavedPipelines::NoteDriverCache when it was made
  };
  
  } // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_instance.cpp b/src/video_core/renderer_vulkan/vk_instance.cpp
+index aea1cf5..a9f8bb2 100644
+--- a/src/video_core/renderer_vulkan/vk_instance.cpp
++++ b/src/video_core/renderer_vulkan/vk_instance.cpp
+@@ -470,8 +470,11 @@ bool Instance::CreateDevice() {
+         add_extension(VK_EXT_FRAGMENT_SHADER_INTERLOCK_EXTENSION_NAME, is_nvidia,
+                       "it is broken on Nvidia drivers");
+     const bool has_pipeline_creation_cache_control =
+-        add_extension(VK_EXT_PIPELINE_CREATION_CACHE_CONTROL_EXTENSION_NAME, is_nvidia,
+-                      "it is broken on Nvidia drivers");
++        // Stars Deluxe: a Mali-G720 (driver 49.1) closed the app inside its shader compiler, always
++        // while a worker built a pipeline this had been asked for first (GraphicsPipeline::TryBuild).
++        // With the disk shader cache off, where new shaders are built without asking, it ran.
++        add_extension(VK_EXT_PIPELINE_CREATION_CACHE_CONTROL_EXTENSION_NAME, is_nvidia || is_arm,
++                      "it is broken on Nvidia drivers and crashes on ARM drivers");
+     const bool has_fragment_shader_barycentric =
+         add_extension(VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME, is_moltenvk,
+                       "the PerVertexKHR attribute is not supported by MoltenVK");
 diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
-index 96fe552..8779775 100644
+index 96fe552..b0e2fd5 100644
 --- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
 +++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
 @@ -13,6 +13,7 @@
@@ -76651,14 +77888,16 @@ index 96fe552..8779775 100644
  
  void RasterizerVulkan::TickFrame() {
      scheduler.WaitWorker();
-@@ -159,7 +162,13 @@ void RasterizerVulkan::LoadDefaultDiskResources(
+@@ -159,7 +162,15 @@ void RasterizerVulkan::LoadDefaultDiskResources(
  
      pipeline_cache.SetProgramID(program_id);
      pipeline_cache.SetAccurateMul(accurate_mul);
 -    pipeline_cache.LoadCache(stop_loading, callback);
 +    // Stars Deluxe: build only the most recently used pipelines at start (stars_pipelines.h)
 +    auto& saved_pipelines = Stars::SavedPipelines::Get();
-+    saved_pipelines.Open(program_id);
++    saved_pipelines.Open(program_id, fmt::format("{:016X}-{:X}{:X}.bin", program_id,
++                                                 instance.GetVendorID(), instance.GetDeviceID()),
++                         instance.GetDriverVersion());
 +    saved_pipelines.BeginLoad();
 +    saved_pipelines.SwitchDriverCache(program_id, pipeline_cache,
 +                                      [&] { pipeline_cache.LoadCache(stop_loading, callback); });
@@ -76666,7 +77905,19 @@ index 96fe552..8779775 100644
  
      if (callback) {
          callback(VideoCore::LoadCallbackStage::Complete, 0, 0, "");
-@@ -1030,7 +1039,12 @@ void RasterizerVulkan::SwitchDiskResources(u64 title_id) {
+@@ -605,9 +616,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+     bool succeeded = true;
+     if (accelerate) {
+         succeeded = AccelerateDrawBatchInternal(is_indexed);
+-    } else {
+-        pipeline_cache.BindPipeline(pipeline_info, true);
+-
++    } else if (pipeline_cache.BindPipeline(pipeline_info, true)) {
++        // Stars Deluxe: false for a pipeline the driver crashes on (SavedPipelines::NoteBuilding).
+         const u32 vertex_count = static_cast<u32>(vertex_batch.size());
+         const u32 vertex_size = vertex_count * sizeof(HardwareVertex);
+         const auto [buffer, offset, _] = stream_buffer.Map(vertex_size, sizeof(HardwareVertex));
+@@ -1030,7 +1040,12 @@ void RasterizerVulkan::SwitchDiskResources(u64 title_id) {
      }
  
      pipeline_cache.SetAccurateMul(accurate_mul);
@@ -76680,6 +77931,34 @@ index 96fe552..8779775 100644
  
      if (switch_disk_resources_callback) {
          switch_disk_resources_callback(VideoCore::LoadCallbackStage::Complete, 0, 0, "");
+diff --git a/src/video_core/renderer_vulkan/vk_swapchain.cpp b/src/video_core/renderer_vulkan/vk_swapchain.cpp
+index 14b9a57..3bb648c 100644
+--- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
++++ b/src/video_core/renderer_vulkan/vk_swapchain.cpp
+@@ -264,12 +264,20 @@ void Swapchain::Destroy() {
+         device.destroySwapchainKHR(swapchain);
+         swapchain = VK_NULL_HANDLE;
+     }
+-    for (u32 i = 0; i < image_count; i++) {
+-        device.destroySemaphore(image_acquired[i]);
+-        device.destroySemaphore(present_ready[i]);
++    // Stars Deluxe: the lists themselves, not image_count of them. When the surface is lost while the
++    // swapchain is made (a phone turning to landscape at start), Create returns before the new
++    // semaphores exist, and the next Create read past the empty lists: the driver got garbage
++    // handles and the app closed.
++    for (const vk::Semaphore semaphore : image_acquired) {
++        device.destroySemaphore(semaphore);
++    }
++    for (const vk::Semaphore semaphore : present_ready) {
++        device.destroySemaphore(semaphore);
+     }
+     image_acquired.clear();
+     present_ready.clear();
++    // The next swapchain may have fewer images.
++    frame_index = 0;
+ }
+ 
+ void Swapchain::RefreshSemaphores() {
 diff --git a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
 index de747c2..ffe4eea 100644
 --- a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp

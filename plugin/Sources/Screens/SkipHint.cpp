@@ -14,6 +14,7 @@
 #include "Screens/Notice.hpp"
 #include "Screens/XMenuGrid.hpp"
 #include "Settings.hpp"
+#include "UI/Design.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Record.hpp"
@@ -86,6 +87,37 @@ namespace OneScreen
         constexpr UI::Color CoverETint = UI::Rgb(0x2A, 0xA6, 0xC8);
 
         bool StyleE(void) { return CutsceneSkipHint().style == 1; }
+
+        // ---------------------------------------------------------------- words
+        // Alola Edge and Honeycomb set theirs like their other screens: the host draws them in the
+        // player's font (ui_font: Nunito or the game's own). The Current look, and a host without the
+        // slices, keep the plates' labels. `lineH` is the label's height, `size` the mockup's px.
+        namespace DS = UI::Design;
+        namespace MK = UI::MenuKit;
+        struct Face { s32 lineH; float size; u16 weight; float spacing; };
+        constexpr Face LabelF = { 4, 16.f, 1000, 1.f }, MainF = { 7, 30.f, 1000, 0.f }, PillF = { 5, 20.f, 1000, 0.f };
+        bool HdWords(void) { return GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices(); }
+        MK::TextStyle StyleOf(const Face &f, UI::Color c, bool outline)
+        {
+            MK::TextStyle s;
+            s.size = f.size;
+            s.weight = f.weight;
+            s.colour = c;
+            s.spacing = f.spacing;
+            s.outline = !outline ? DS::Outline::None : f.size >= 34.f ? DS::Outline::O3 : DS::Outline::O2;
+            return s;
+        }
+        s32 WordWidth(const std::string &text, const Face &f)
+        {
+            return HdWords() ? (s32)std::ceil(MK::TextW(text, StyleOf(f, UI::Rgb(0, 0, 0), false))) : SD::LabelWidth(text, f.lineH);
+        }
+        void Word(UI::Canvas &canvas, const std::string &text, const UI::Rect &box, const Face &f, UI::Color c, UI::Align align, bool outline)
+        {
+            if (HdWords()) MK::Text(canvas, text, box, StyleOf(f, c, outline), align);
+            else SD::Label(canvas, text, box, f.lineH, c, align, outline);
+        }
+        // What a drawn word depends on: the font, and the picture's shape (FontEpoch moves with both).
+        int FontKey(void) { return (int)DS::FontEpoch() * 2 + (T::UsingGameFont() ? 1 : 0); }
 
         // ---------------------------------------------------------------- polygons
         struct Poly
@@ -238,9 +270,6 @@ namespace OneScreen
             return t;
         }
 
-        // Text sizes (canvas pixels: the mockup's px / 4.5): label 16 px, main 30 px, pill 19 px.
-        constexpr s32 LabelH = 4, MainH = 7, PillH = 5;
-
         // Draws the hint into `canvas`. `right` is its right edge, `top` its top.
         void DrawHint(UI::Canvas &canvas, const HintState &st, bool press, s32 right, s32 top)
         {
@@ -248,8 +277,8 @@ namespace OneScreen
             const Copy copy = CopyFor(st.mode, press);
             const std::string extra = st.mode == Mode::Done ? SavedText(st.savedMs) : "";
             const s32 H = e ? MY(64) : MY(72);
-            const s32 textW = std::max(SD::LabelWidth(copy.main, MainH), SD::LabelWidth(copy.label, LabelH));
-            const s32 extraW = extra.empty() ? 0 : SD::LabelWidth(extra, PillH) + MX(32) + MX(14);
+            const s32 textW = std::max(WordWidth(copy.main, MainF), WordWidth(copy.label, LabelF));
+            const s32 extraW = extra.empty() ? 0 : WordWidth(extra, PillF) + MX(32) + MX(14);
             // The badge part: D, the cut plus the ring (78 px); E, the gem (84 px).
             const float cut = H * 0.3f;
             const s32 badgeW = e ? MX(84) : (s32)(cut + MX(84));
@@ -272,13 +301,14 @@ namespace OneScreen
                 if (st.expand > 0.5f)
                 {
                     // Text only when it has room (the tuck hides it, it doesn't squeeze it).
+                    // E's plate is 8 px less high than D's, so its lines stand that much closer.
                     const s32 tx = x + badgeW + MX(12);
                     const s32 room = std::max<s32>(0, right - (e ? MX(30) : (s32)cut) - tx - extraW);
                     const UI::Color labelC = gold ? OnGold2 : e ? PillSub : LabelD;
                     const UI::Color mainC = gold ? OnGold : e ? PillText : White;
                     const bool outline = !gold && !e;
-                    SD::Label(canvas, copy.label, UI::Rect{ tx, y + MY(9), room, MY(18) }, LabelH, labelC, UI::Align::Left, outline);
-                    SD::Label(canvas, copy.main, UI::Rect{ tx, y + MY(30), room, MY(34) }, MainH, mainC, UI::Align::Left, outline);
+                    Word(canvas, copy.label, UI::Rect{ tx, y + MY(e ? 5 : 9), room, MY(18) }, LabelF, labelC, UI::Align::Left, outline);
+                    Word(canvas, copy.main, UI::Rect{ tx, y + MY(e ? 24 : 30), room, MY(34) }, MainF, mainC, UI::Align::Left, outline);
                     if (!extra.empty())
                     {
                         // A status pill (h 34, a 3 px ink ring): D dark with gold text, E green with white.
@@ -286,7 +316,7 @@ namespace OneScreen
                         const UI::Rect pill = { tx + textW + MX(14), (s32)(bcy - ph / 2), pw, ph };
                         canvas.FillRoundRect(UI::Rect{ pill.x - 1, pill.y - 1, pill.w + 2, pill.h + 2 }, (ph + 2) / 2, Ink);
                         canvas.FillRoundRect(pill, ph / 2, e ? SavedGreen : ChipFill);
-                        SD::Label(canvas, extra, pill, PillH, e ? White : Gold, UI::Align::Center, false);
+                        Word(canvas, extra, pill, PillF, e ? White : Gold, UI::Align::Center, false);
                     }
                 }
             }
@@ -303,7 +333,9 @@ namespace OneScreen
                 Arc(canvas, bcx, bcy, R, 1.f, w2, UI::Rgb(0xFF, 0xFF, 0xFF, 0x26));
                 if (st.mode == Mode::Idle && st.ring > 0) Arc(canvas, bcx, bcy, R, st.ring, w2, Gold);
                 const s32 faceH = MY(46);
-                if (glyph == Glyph::None)
+                if (glyph == Glyph::None && HdWords())
+                    MK::ButtonGlyph(canvas, bcx, bcy, (float)faceH, T::Button::Y);
+                else if (glyph == Glyph::None)
                     SD::ButtonBadge(canvas, (s32)std::lround(bcx), (s32)std::lround(bcy), faceH, T::Button::Y);   // rounded, not cut: cut, the Y sat 0.8 px left of the ring's centre
                 else
                 {
@@ -317,7 +349,7 @@ namespace OneScreen
             else
             {
                 const float ry = MY(36), rx = MX(36) * 1.0f;
-                Poly track;   // ink hex behind, the gold trace on it
+                Poly track;   // the ink hex behind the gem and its gold trace
                 for (int k = 0; k < 6; k++)
                 {
                     const float a = -2.0943952f + 1.0471976f * k;
@@ -327,15 +359,16 @@ namespace OneScreen
                 for (int k = 0; k < drop.n; k++) drop.xy[2 * k + 1] += MY(6);
                 Fill(canvas, drop, UI::Rgb(0x08, 0x0A, 0x1E, 0x5C));
                 Fill(canvas, track, Ink);
-                if (st.mode == Mode::Idle && st.ring > 0) HexTrace(canvas, bcx, bcy, rx + MX(2), ry + MY(2), st.ring, MY(6), Gold);
                 const Tone tone = st.mode == Mode::Skipping || st.mode == Mode::Choice ? Tone::Gold : st.mode == Mode::Done ? Tone::Green
                                 : st.mode == Mode::Stopped ? Tone::Grey : Tone::ETeal;
                 SD::ToneGem(canvas, bcx, bcy, rx - MX(6), ry - MY(6), tone);
+                // Over the gem: its own ink rim reaches this far out and covered the trace.
+                if (st.mode == Mode::Idle && st.ring > 0) HexTrace(canvas, bcx, bcy, rx + MX(2), ry + MY(2), st.ring, 6 / 4.5f, Gold);
                 if (glyph == Glyph::None && GetSettings().glyphs == GlyphFamily::PlayStation)
                     SD::ButtonBadge(canvas, (s32)std::lround(bcx), (s32)std::lround(bcy), MY(40), T::Button::Y);   // the font has no PlayStation shapes
                 else if (glyph == Glyph::None)
-                    SD::Label(canvas, T::ButtonName(T::Button::Y, GetSettings().glyphs), UI::Rect{ (s32)(bcx - MX(30)), (s32)(bcy - MY(16)), MX(60), MY(32) },
-                              MY(26), White, UI::Align::Center, true);
+                    Word(canvas, T::ButtonName(T::Button::Y, GetSettings().glyphs), UI::Rect{ (s32)(bcx - MX(30)), (s32)(bcy - MY(16)), MX(60), MY(32) },
+                         Face{ MY(26), 30.f, 1000, 0.f }, White, UI::Align::Center, true);
                 else
                     DrawGlyph(canvas, glyph, bcx, bcy, MY(26), st.mode == Mode::Skipping || st.mode == Mode::Choice ? OnGold : White);
             }
@@ -344,6 +377,10 @@ namespace OneScreen
         // ---------------------------------------------------------------- the cover
         UI::Layer s_cover[2];
         constexpr UI::Rect CoverHalf[2] = { { 0, 0, 400, 120 }, { 0, 120, 400, 120 } };
+        // The upper half's layer has one row more, and its solid fills run on into it under the lower half: where the two only
+        // touched, the game shone through as a thin line (at most window sizes).
+        constexpr UI::Rect CoverArea[2] = { { 0, 0, 400, 121 }, { 0, 120, 400, 120 } };
+        float SolidBottom(const UI::Rect &half) { return (float)half.Bottom() + (half.y == 0 ? 1.f : 0.f); }
         enum class Cover : u8 { Down, In, Up, Out };
         enum class Leave : u8 { Wipe, Back, Fade };
         struct CoverAnim
@@ -365,22 +402,28 @@ namespace OneScreen
 
         // D: the covered region between two edges that lean like the stripes (600 px over the screen).
         constexpr float Slant = 400.f * 600 / 1920;
+        // The layer is the 400 px of the 3DS's screen; the picture goes on past them on 16:9 and wider
+        // (13 px a side on 16:9). The cover ends 2 px outside the picture.
+        float CoverLeft(void) { return std::min(0.f, DS::Sx(DS::PictureLeft())) - 2.f; }
+        float CoverRight(void) { return 400.f - CoverLeft(); }
         struct Wipe { float left, right; float alpha; };   // covered: left(y) <= x <= right(y), edge(y) = e - Slant * y / 240
 
         Wipe WipeAt(float p, bool in, Leave leave, bool fade)
         {
-            const float span = 400.f + Slant + 8;
+            // Off to the right: past the side also at the bottom, where the edge has leaned `Slant` to the left.
+            const float out = CoverRight() + Slant + 4, gone = CoverLeft() - 4, span = out - gone;
             if (fade) return { -1e4f, 1e4f, in ? InOutCubic(p) : 1 - InOutCubic(p) };
-            if (in) return { 400.f + Slant + 4 - span * OutCubic(p), 1e4f, 1.f };
-            if (leave == Leave::Back) return { -Slant - 4 + span * InOutCubic(p), 1e4f, 1.f };
-            return { -1e4f, 400.f + Slant + 4 - span * InOutCubic(p), 1.f };
+            if (in) return { out - span * OutCubic(p), 1e4f, 1.f };
+            if (leave == Leave::Back) return { gone + span * InOutCubic(p), 1e4f, 1.f };
+            return { -1e4f, out - span * InOutCubic(p), 1.f };
         }
 
         // The covered part of a row band [y0, y1] as one convex outline.
         Poly CoveredBand(const Wipe &w, float y0, float y1)
         {
-            const float l0 = std::max(-20.f, w.left - Slant * y0 / 240), l1 = std::max(-20.f, w.left - Slant * y1 / 240);
-            const float r0 = std::min(420.f, w.right - Slant * y0 / 240), r1 = std::min(420.f, w.right - Slant * y1 / 240);
+            const float L = CoverLeft(), R = CoverRight();
+            const float l0 = std::max(L, w.left - Slant * y0 / 240), l1 = std::max(L, w.left - Slant * y1 / 240);
+            const float r0 = std::min(R, w.right - Slant * y0 / 240), r1 = std::min(R, w.right - Slant * y1 / 240);
             Poly p;
             if (r0 <= l0 && r1 <= l1) return p;
             return Quad(l0, y0, std::max(l0, r0), y0, std::max(l1, r1), y1, l1, y1);
@@ -394,13 +437,15 @@ namespace OneScreen
             for (int b = 0; b < Bands; b++)
             {
                 const float a = y0 + (y1 - y0) * b / Bands, z = y0 + (y1 - y0) * (b + 1) / Bands;
-                Fill(canvas, CoveredBand(w, a, z), Alpha(Mix(CoverDTop, CoverDBottom, (a + z) / 2 / 240), w.alpha));
+                // Solid, each band runs on to the bottom under the next ones: where two only touch, the
+                // host's smooth edges let a thin line of the game through. Fading, that would show double.
+                Fill(canvas, CoveredBand(w, a, w.alpha >= 1.f ? SolidBottom(half) : z), Alpha(Mix(CoverDTop, CoverDBottom, (a + z) / 2 / 240), w.alpha));
             }
             // D's stripes: 22 px bands every 60 px, 600 px across the height, white at 7 %.
             const float period = 400.f * 60 / 1920, width = 400.f * 22 / 1920;
             const Poly region = CoveredBand(w, y0, y1);
             if (region.n >= 3)
-                for (float sx = 0; sx < 400 + Slant + period; sx += period)
+                for (float sx = std::floor((CoverLeft() - width) / period) * period; sx < CoverRight() + Slant; sx += period)
                 {
                     Poly band = Quad(sx, 0, sx + width, 0, sx + width - Slant, 240, sx - Slant, 240);
                     band = ClipRows(band, y0, y1);
@@ -436,8 +481,9 @@ namespace OneScreen
         void DrawCoverE(UI::Canvas &canvas, const UI::Rect &half, float p, bool in, Leave leave, bool fade, float alpha)
         {
             const float stepX = CellRx * 1.5f, stepY = CellRy * 1.7320508f;
-            const float dmax = std::sqrt(OriginX * OriginX + (240 - OriginY) * (240 - OriginY)) + CellRx;
-            for (int col = -1; col * stepX < 400 + CellRx * 2; col++)
+            const float reach = OriginX - CoverLeft();
+            const float dmax = std::sqrt(reach * reach + (240 - OriginY) * (240 - OriginY)) + CellRx;
+            for (int col = (int)std::floor((CoverLeft() - CellRx) / stepX) + 1; col * stepX - CellRx < CoverRight(); col++)
                 for (int row = -1; row * stepY < 240 + stepY; row++)
                 {
                     const float cx = col * stepX, cy = row * stepY + ((col & 1) ? stepY / 2 : 0);
@@ -455,7 +501,7 @@ namespace OneScreen
                             const float a = -2.0943952f + 1.0471976f * i;
                             h.Add(cx + CellRx * sc * std::cos(a), cy + CellRy * sc * std::sin(a));
                         }
-                        Fill(canvas, ClipRows(h, (float)half.y, (float)half.Bottom()), c);
+                        Fill(canvas, ClipRows(h, (float)half.y, s >= 0.99f && alpha >= 1.f ? SolidBottom(half) : (float)half.Bottom()), c);
                     };
                     if (s >= 0.99f)
                     {
@@ -498,12 +544,12 @@ namespace OneScreen
             }
             dy = entr(.05f);
             if (hits(MY(470) + dy, MY(536) + dy))
-                SD::Label(canvas, TR("skip.title", "Skipping ahead", "Over the cut-scene while it is skipped: the title. Max 22"),
-                          UI::Rect{ 0, (s32)(MY(470) + dy), 400, MY(66) }, MY(64), White, UI::Align::Center, true);
+                Word(canvas, TR("skip.title", "Skipping ahead", "Over the cut-scene while it is skipped: the title. Max 22"),
+                          UI::Rect{ 0, (s32)(MY(470) + dy), 400, MY(66) }, Face{ MY(64), 60.f, 1000, 0.f }, White, UI::Align::Center, true);
             dy = entr(.1f);
             if (hits(MY(548) + dy, MY(584) + dy))
-                SD::Label(canvas, TR("skip.sub", "Story events, items and flags still happen in order.", "Over the cut-scene while it is skipped: what still happens. Max 60"),
-                          UI::Rect{ 20, (s32)(MY(548) + dy), 360, MY(34) }, MY(24), e ? SubE : LabelD, UI::Align::Center, true);
+                Word(canvas, TR("skip.sub", "Story events, items and flags still happen in order.", "Over the cut-scene while it is skipped: what still happens. Max 60"),
+                          UI::Rect{ 20, (s32)(MY(548) + dy), 360, MY(34) }, Face{ MY(24), 24.f, 800, 0.f }, e ? SubE : LabelD, UI::Align::Center, true);
             // Live counters as dark status pills: the number gold (E: mint), the word white.
             dy = entr(.15f);
             const float py = MY(614) + dy;
@@ -513,7 +559,12 @@ namespace OneScreen
                                             TR("skip.lines", "lines", "Counter over a skipped cut-scene: lines answered. Max 10"));
                 const std::string b = Count(c.scenes, TR("skip.scene", "scene", "Counter over a skipped cut-scene: 1 scene. Max 10"),
                                             TR("skip.scenes", "scenes", "Counter over a skipped cut-scene: scenes it went through. Max 10"));
-                const s32 h = MY(40), wa = SD::LabelWidth(a, 5) + MX(32), wb = SD::LabelWidth(b, 5) + MX(32), gap = MX(16);
+                const s32 h = MY(40), gap = MX(16);
+                auto wide = [](const std::string &s) {              // the number, 8 px, the word, 16 px at each end
+                    const size_t sp = s.find(' ');
+                    return WordWidth(s.substr(0, sp), PillF) + MX(8) + WordWidth(s.substr(sp + 1), PillF) + MX(32);
+                };
+                const s32 wa = wide(a), wb = wide(b);
                 s32 x = (s32)(cx - (wa + gap + wb) / 2.f);
                 for (const auto &t : { std::make_pair(a, wa), std::make_pair(b, wb) })
                 {
@@ -522,9 +573,9 @@ namespace OneScreen
                     canvas.FillRoundRect(r, h / 2, ChipFill);
                     const size_t sp = t.first.find(' ');
                     const std::string num = t.first.substr(0, sp), word = t.first.substr(sp + 1);
-                    const s32 nw = SD::LabelWidth(num, 5);
-                    SD::Label(canvas, num, UI::Rect{ r.x + MX(16), r.y, nw + 1, h }, 5, e ? Mint : Gold, UI::Align::Left, false);
-                    SD::Label(canvas, word, UI::Rect{ r.x + MX(16) + nw + MX(8), r.y, r.w - MX(32) - nw - MX(8) + 1, h }, 5, White, UI::Align::Left, false);
+                    const s32 nw = WordWidth(num, PillF);
+                    Word(canvas, num, UI::Rect{ r.x + MX(16), r.y, nw + 1, h }, PillF, e ? Mint : Gold, UI::Align::Left, false);
+                    Word(canvas, word, UI::Rect{ r.x + MX(16) + nw + MX(8), r.y, r.w - MX(32) - nw - MX(8) + 1, h }, PillF, White, UI::Align::Left, false);
                     x += t.second + gap;
                 }
             }
@@ -534,8 +585,12 @@ namespace OneScreen
             if (hits(chy, chy + SD::ChipH + 2))
             {
                 const std::string stop = TR("skip.stop_long", "Stop skipping", "Chip over a skipped cut-scene, beside the B button: B stops the skip. Max 16");
-                const s32 w = SD::PromptChipWidth(T::Button::B, stop);
-                SD::PromptChip(canvas, (s32)(cx - w / 2.f), (s32)chy, T::Button::B, stop);
+                if (HdWords()) MK::FooterChip(canvas, cx - MK::FooterChipWidth(T::Button::B, stop) / 2.f, chy, T::Button::B, stop);
+                else
+                {
+                    const s32 w = SD::PromptChipWidth(T::Button::B, stop);
+                    SD::PromptChip(canvas, (s32)(cx - w / 2.f), (s32)chy, T::Button::B, stop);
+                }
             }
         }
 
@@ -594,7 +649,7 @@ namespace OneScreen
             key.scenes = up ? s_centre.scenes : 0;
             key.entr = entrStep;
             key.e = StyleE();
-            key.font = T::UsingGameFont() ? 1 : 0;                 // the font toggle: redraw in the other font
+            key.font = FontKey();                                  // the font toggle, the window's shape: redraw
             key.glyphs = (int)GetSettings().glyphs;
             const bool redraw = key.state != s_coverKey.state || key.step != s_coverKey.step || key.lines != s_coverKey.lines
                              || key.scenes != s_coverKey.scenes || key.entr != s_coverKey.entr || key.e != s_coverKey.e
@@ -602,7 +657,7 @@ namespace OneScreen
             for (int i = 0; i < 2; i++)
             {
                 bool draw = redraw;
-                if (!s_cover[i].Matches(fb)) { s_cover[i].Setup(fb, CoverHalf[i], 0, nullptr, 0); draw = true; }
+                if (!s_cover[i].Matches(fb)) { s_cover[i].Setup(fb, CoverArea[i], 0, nullptr, 0); draw = true; }
                 if (draw)
                 {
                     UI::Canvas canvas = s_cover[i].Begin();
@@ -611,6 +666,7 @@ namespace OneScreen
                     const TapSheet::Pen pen(drawn);
                     if (canvas.Recording())
                     {
+                        DS::Begin(canvas);                          // it goes to the picture's own sides
                         if (!key.e)
                         {
                             const Wipe w = up ? Wipe{ -1e4f, 1e4f, 1.f } : WipeAt(p, in, s_anim.leave, s_anim.fade);
@@ -769,7 +825,7 @@ namespace OneScreen
         key.e = StyleE();
         key.saved = st.savedMs / 1000;
         key.right = right;
-        key.font = T::UsingGameFont() ? 1 : 0;                     // the font toggle: redraw in the other font
+        key.font = FontKey();                                      // the font toggle: redraw in the other font
         key.glyphs = (int)GetSettings().glyphs;
         bool redraw = key != s_hintKey;
         if (!s_layer.Matches(fb)) { s_layer.Setup(fb, Area, 0, nullptr, 0); redraw = true; }

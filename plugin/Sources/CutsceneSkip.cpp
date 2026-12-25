@@ -81,6 +81,10 @@ namespace OneScreen
 
         bool s_enabled = true;
         bool s_field = false;
+        bool s_menuState = false;       // the field is in its menu state (4: the X menu, the Poke Finder's camera)
+        u32 s_idleMark = 0;             // s_nativeCalls when the script last did something
+        u64 s_idleAt = 0;
+        const u64 CameraIdleMs = 500;
         bool s_needRelease = false;     // after a stop, Y must be let go before it counts again
         u64 s_runStart = 0;             // when the current script started (0: none running)
         u64 s_lastNow = 0;
@@ -765,10 +769,11 @@ namespace OneScreen
         return true;
     }
 
-    void CutsceneSkipFrame(bool field)
+    void CutsceneSkipFrame(bool field, bool menuState)
     {
         s_frame++;
         s_field = field;
+        s_menuState = menuState;
         const u8 mode = GetSettings().cutsceneSkip;
         // Y is the Plaza's own key (join, the invite's "Press the Y Button"), and a skip presses A
         // on every other frame, ends the trade's demo at once and speeds the script up: none of it
@@ -848,6 +853,20 @@ namespace OneScreen
         }
     }
 
+    // The script opened a screen of the field's menu state (the Poke Finder's camera in its tutorial)
+    // and sits there: it calls nothing, waits for nothing and has no message up until the player
+    // is done.
+    static bool ScreenOverScript(u32 msgFunc, u16 waiting, u64 now)
+    {
+        if (!s_hooked || !s_menuState || msgFunc != 0 || waiting != 0 || s_nativeCalls != s_idleMark)
+        {
+            s_idleMark = s_nativeCalls;
+            s_idleAt = now;
+            return false;
+        }
+        return now - s_idleAt >= CameraIdleMs;
+    }
+
     static void CutsceneSkipFrameInner(void)
     {
         const u32 sys = System();
@@ -858,6 +877,7 @@ namespace OneScreen
         {
             const u64 now = osGetTime();
             s_runStart = 0;
+            s_idleAt = now;
             s_holdStart = 0;
             s_playingMs = 0;
             s_messages = 0;
@@ -900,8 +920,9 @@ namespace OneScreen
         s_lastNow = now;
         // The player's turn (a choice, a name, "move the Circle Pad"): nothing to skip right now.
         const bool menuUp = s_menuSeen != 0 && s_frame - s_menuSeen < 3;
-        // So is a Poke Mart's list: the shop runs with its script still going.
-        const bool playersTurn = ShopUp() || (msgFunc != 0 && msgFunc != s_talkFunc) || (waitFunc != 0 && waitFunc == s_padWaitFunc) || menuUp;
+        // So is a Poke Mart's list: the shop runs with its script still going. And the Finder's camera.
+        const bool screenUp = ScreenOverScript(msgFunc, waiting, now);
+        const bool playersTurn = ShopUp() || screenUp || (msgFunc != 0 && msgFunc != s_talkFunc) || (waitFunc != 0 && waitFunc == s_padWaitFunc) || menuUp;
         if (!s_engaged && s_chainUntil != 0 && !playersTurn)
         {
             s_chainUntil = 0;
@@ -935,7 +956,7 @@ namespace OneScreen
         s_hintEngaged = true;
         s_hintProgress = 1.0f;
         // A message that isn't a plain talk window (a yes/no or a list): the player answers it.
-        if (ShopUp() || (msgFunc != 0 && msgFunc != s_talkFunc) || menuUp)
+        if (ShopUp() || screenUp || (msgFunc != 0 && msgFunc != s_talkFunc) || menuUp)
         {
             s_engaged = false;
             s_choiceStops++;

@@ -1067,7 +1067,7 @@ namespace OneScreen
         s_tabByKey = delta == 1 || delta == -1;
         s_wantTab = to;
         s_turnDir = delta < 0 ? -1 : 1;
-        s_driver.Tab(to);
+        s_driver.Tab(to, s_turn.Active() || s_driver.Goal() == BagGoal::Tab);
         // The game's list is empty while it builds the new one (~0.4 s): until then the new pocket's
         // rows from MyItem, also on its first visit (on the device every pocket listed as in MyItem the
         // first time); corrected if the game's list comes out otherwise (CheckRows), and then not shown
@@ -1084,6 +1084,13 @@ namespace OneScreen
             s_slideIn = true;
         }
         log.push_back(std::string("bag: pocket -> ") + BagTabAt(to).name + (s_turn.Predicted() ? Utils::Format(" (%u rows from MyItem)", (unsigned)rows.size()) : ""));
+    }
+
+    // A Left / Right press while a pocket still loads.
+    static void TurnOn(u32 pressed, std::vector<std::string> &log)
+    {
+        const int d = (pressed & (MoveLeft | Key::L)) ? -1 : (pressed & (MoveRight | Key::R)) ? 1 : 0;
+        if (d != 0) SwitchTab(d, log);
     }
 
     // The game's list for the new pocket is in (BagTurn::In; the HD Bag shows it from this frame on): did
@@ -1379,22 +1386,11 @@ namespace OneScreen
         s_pressedDuringFollow = 0;
         const u32 dir = RepeatDir(held, pressed);
         // Stars Deluxe: Left / Right (L / R) while a pocket loads, from the press until the game lists
-        // the new pocket (BagTurn), was lost: the driver was busy, then the game's list still empty.
-        // One is held and sent once the game is ready, if within about a second. Nothing else is
-        // taken meanwhile (the rows shown may not be the game's yet).
-        const int turnKey = dir == MoveLeft || (pressed & Key::L) ? -1 : dir == MoveRight || (pressed & Key::R) ? 1 : 0;
+        // the new pocket (BagTurn): on to the next one at once. Presses only: the key held down turns one
+        // pocket per load. Nothing else is taken meanwhile (the rows shown may not be the game's yet).
         if (s_turn.Active() || s_driver.Goal() == BagGoal::Tab)
         {
-            if (turnKey != 0 && s_turn.Hold(turnKey, s_frames))
-                log.push_back(std::string("bag: ") + (turnKey < 0 ? "left" : "right") + " held until the pocket is in");
-            return;
-        }
-        const int again = s_turn.Release(!s_driver.Busy() && s_game.mode == BagMode::List, s_frames);
-        if (again != 0)
-        {
-            log.push_back(std::string("bag: held ") + (again < 0 ? "left" : "right") + " sent");
-            SwitchTab(again, log);
-            if (turnKey != 0) s_turn.Hold(turnKey, s_frames);
+            TurnOn(pressed, log);
             return;
         }
         if (s_driver.Walking())
@@ -1956,7 +1952,7 @@ namespace OneScreen
             FollowGame(sceneManager, log);
             RunDriver(sceneManager, log);
         }
-        else if (s_turn.Active() || s_turn.Holding())
+        else if (s_turn.Active())
             s_turn.Reset();
 
         // The Link Cable's Clamperl question stands over the Bag with a capture of its own, and its
@@ -1977,14 +1973,9 @@ namespace OneScreen
         // B while the row tap runs: kept for the item menu (LateB; HandleInput takes it while the menu comes up).
         if (interactive && !asking && !answered && ActionRunning() && s_driver.Opening() && (CaptureRealPressed() & Key::B))
             LateB(log);
-        // Left / Right while the tab tap runs (the action layer has the keys): held as in HandleInput.
+        // Left / Right while the tab tap runs (the action layer has the keys): as in HandleInput.
         if (interactive && !asking && !answered && ActionRunning() && (s_turn.Active() || s_driver.Goal() == BagGoal::Tab))
-        {
-            const u32 p = CaptureRealPressed();
-            const int d = (p & (MoveLeft | Key::L)) ? -1 : (p & (MoveRight | Key::R)) ? 1 : 0;
-            if (d != 0 && s_turn.Hold(d, s_frames))
-                log.push_back(std::string("bag: ") + (d < 0 ? "left" : "right") + " held until the pocket is in");
-        }
+            TurnOn(CaptureRealPressed(), log);
         s_takesTaps = interactive && !asking && UI::Record::HostTapsOnPicture();
         CursorHideTouch(32, shown && UI::Record::HostTapsOnPicture());
         FollowFinger(interactive && !asking && !answered, log);

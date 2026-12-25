@@ -174,7 +174,7 @@ namespace bag
     {
         bool Busy(void) { return s_in > 0; }
         BagGoal Goal(void) { return BagGoal::None; }
-        void Tab(int) { s_told++; }
+        void Tab(int, bool = false) { s_told++; }
         void Open(int, u16) { s_told++; Then(BagMode::Menu, s_shop ? YesNo : ItemMenu); }
         void Close(void) { s_told++; }
         // Every entry but Cancel asks (a toss, a Repel that still works, ...).

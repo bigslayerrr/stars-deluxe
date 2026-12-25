@@ -94,7 +94,8 @@ namespace Screens
         else if (v.yesNoChips) hints = { { Button::A, TR("online.yes", "Yes", "Online screens: A prompt on a question card. Max 10") },
                                          { Button::B, TR("online.no", "No", "Online screens: B prompt on a question card. Max 10") } };
         else if (v.okChip) hints = { { Button::A, TR("online.ok", "OK", "Online screens: A prompt on a yes/no card. Max 10") } };
-        const std::string text = v.title.empty() ? v.body : v.body.empty() ? v.title : v.title + " " + v.body;
+        else if (v.emptyList) hints = { { Button::B, BackWord() } };
+        const std::string text = v.title.empty() || v.emptyList ? v.body : v.body.empty() ? v.title : v.title + " " + v.body;
         Card(page, k, text, v.choices.empty(), v.choices, v.cursor, hints, c, plates);
     }
 

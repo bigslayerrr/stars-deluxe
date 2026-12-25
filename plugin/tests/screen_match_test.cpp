@@ -6,10 +6,12 @@
 // must recognise every variant and never take the Battle / Trade views or the captured
 // non-matching screens for Quit / Isle / Ask. Build and run: make -C tests.
 
+#include "PartyListProbe.hpp"
 #include "ScreenMatch.hpp"
 #include "Screens/FestivalPlaza.hpp"
 #include "Screens/Pelago.hpp"
 #include "festival_plaza_samples.hpp"
+#include "party_list_samples.hpp"
 #include "pelago_samples.hpp"
 #include "scaled_screens.hpp"
 
@@ -195,8 +197,25 @@ static void TestPrimitives()
     CHECK(none.r == 0 && none.g == 0 && none.b == 0);
 }
 
+// The Party's plain list: the HD Party takes buttons only while it is seen.
+static void TestPartyList()
+{
+    using namespace PartyCaptures;
+    static const SamplePoint points[6] = { { 5, 226 }, { 20, 232 }, { 30, 215 }, { 150, 220 }, { 240, 220 }, { 300, 222 } };
+    const auto list = [](const Sample *pixels, bool tolerant) {
+        const Match::Windows w = { points, pixels, 6, 1 };
+        return PartyListAt(Match::FromWindows(w), tolerant);
+    };
+    CHECK(list(ListPlain, false) && list(ListPlain, true));
+    CHECK(!list(ListAnime4x, false) && !list(ListAnime2x, false));      // the defect: no button did anything
+    CHECK(list(ListAnime4x, true) && list(ListAnime2x, true));
+    for (const Sample *other : { MovePlain, MoveAnime4x, PlaceAnime4x, MoveAnime2x, SlotPlain, SlotAnime4x, SlotAnime2x })
+        CHECK(!list(other, false) && !list(other, true));
+}
+
 int main(void)
 {
+    TestPartyList();
     TestPrimitives();
     TestFestivalCaptures();
     TestPelagoCaptures();

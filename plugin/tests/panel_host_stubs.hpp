@@ -6,7 +6,11 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+#include "PerfGate.hpp"
 #include "UI/ColumnMapping.hpp"
+
+static std::uint32_t testPerfGate = OneScreen::PerfGate::BlackGate;
+std::uint32_t OneScreen::PerfGate::Get(void) { return testPerfGate; }
 
 // Addresses must fit host pointers; pixel channels and signed offsets retain
 // their device widths. Host transfer mocks count every GX submission.
@@ -16,6 +20,8 @@ using u32 = std::uintptr_t;
 using u64 = std::uint64_t;
 using s32 = std::int32_t;
 static u64 svcGetSystemTick() { return 0; }
+static u64 testNowMs = 1000;
+static u64 osGetTime() { return testNowMs; }
 static constexpr u64 SYSCLOCK_ARM11 = 268123480;
 static int gxCommands = 0;
 static bool reverseY = false, cursorTouching = false;

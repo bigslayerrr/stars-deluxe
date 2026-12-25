@@ -9,6 +9,7 @@
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Record.hpp"
+#include "UI/StyleD.hpp"
 #include "UI/Theme.hpp"
 #include "UI/SpeakerColors.hpp"
 #include "Settings.hpp"
@@ -753,7 +754,10 @@ namespace OneScreen
             else
             {
                 const UI::Surface fb = SurfaceFromScreen(screen);
-                bool fresh = s_capDirty;
+                static u32 s_capFont = 0;                       // the font came in, or the player changed it
+                const u32 capFont = UI::Design::FontEpoch() * 8 + (u32)GetSettings().uiStyle * 2 + (T::UsingGameFont() ? 1 : 0);
+                bool fresh = s_capDirty || capFont != s_capFont;
+                s_capFont = capFont;
                 if (!s_capLayer.Matches(fb))
                 {
                     s_capLayer.Setup(fb, CapArea, 0, nullptr, 0);
@@ -770,9 +774,18 @@ namespace OneScreen
                         text.color = UI::Rgb(0xF2, 0xF4, 0xF8, a);
                         text.align = UI::Align::Center;
                         const bool two = !s_drawCap.line2.empty();
-                        T::DrawText(canvas, s_drawCap.line1, UI::Rect{ CapArea.x, CapArea.y + (two ? 6 : 16), CapArea.w, 22 }, text);
+                        auto line = [&](const std::string &words, s32 y) {
+                            const UI::Rect box{ CapArea.x, CapArea.y + y, CapArea.w, 22 };
+                            if (!Styled()) { T::DrawText(canvas, words, box, text); return; }
+                            UI::MenuKit::TextStyle s;           // Edge / Honeycomb: in the player's font, as the talk box
+                            s.size = 50.f;
+                            s.weight = 900;
+                            s.colour = text.color;
+                            UI::MenuKit::Text(canvas, words, box, s, UI::Align::Center);
+                        };
+                        line(s_drawCap.line1, two ? 6 : 16);
                         if (two)
-                            T::DrawText(canvas, s_drawCap.line2, UI::Rect{ CapArea.x, CapArea.y + 28, CapArea.w, 22 }, text);
+                            line(s_drawCap.line2, 28);
                         // A short gold rule under it, the Stars Deluxe accent.
                         const s32 rw = 48;
                         canvas.FillRoundRect(UI::Rect{ CapArea.x + (CapArea.w - rw) / 2, CapArea.Bottom() - 4, rw, 2 }, 1,

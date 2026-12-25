@@ -41,7 +41,10 @@ namespace OneScreen
     void ActionSetBurstAllowed(bool necrozma);   // the Mega button seen is Necrozma's Ultra Burst
     // the chooser's held item and the Moves menu's Z list (BattlePowerProbe.hpp).
     void ActionSetPowerHint(const struct BattlePowerHint &hint);
-    void ActionMoveListUp(bool up);       // is the game's battle move list up, as just read ([perf] battle_gate)
+    // Is the game's battle move list up, as just read ([perf] battle_gate); known false: not readable (up is a guess).
+    // `list` / `chooser`: the game's list object and the Pokémon it asks (doubles); another while up is a list come up.
+    void ActionMoveListUp(bool up, bool known = true, u32 list = 0, u8 chooser = 0);
+    void ActionPowerInput(void);          // R, a touch, back from the move details in battle: the button may change
     std::string PowerProbeReport(void);   // test: the battle power button probe
 
     // Stars Deluxe: Pokémon Refresh's Poké Bean tray is open (its yellow-green strip along the

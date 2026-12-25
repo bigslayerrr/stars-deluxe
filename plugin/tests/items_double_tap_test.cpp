@@ -143,7 +143,7 @@ namespace bag
     {
         bool Busy(void) { return s_in > 0 || s_tabGoal; }
         BagGoal Goal(void) { return s_tabGoal ? BagGoal::Tab : BagGoal::None; }
-        void Tab(int to) { s_chosen++; if (s_turnGame) GameTab(to); }
+        void Tab(int to, bool = false) { s_chosen++; if (s_turnGame) GameTab(to); }
         void Open(int, u16) { s_chosen++; s_next = BagMode::Menu; s_in = 8; }
         void Close(void) { s_chosen++; }
         void Choose(int) { s_chosen++; s_next = BagMode::Pick; s_in = 8; }

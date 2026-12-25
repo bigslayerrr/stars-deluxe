@@ -12,7 +12,7 @@ namespace OneScreen
     // script runs every step it would anyway, so flags, items and warps come out the same), and
     // it lets go at any choice (yes/no, list) so the player picks.
     // Every plugin frame; `field` is false outside the field scene (battles, menus' own scenes).
-    void CutsceneSkipFrame(bool field);
+    void CutsceneSkipFrame(bool field, bool menuState);
     // 0..1 while Y is held before the skip engages (for the ring), 1 while engaged, 0 otherwise.
     float CutsceneSkipProgress(void);
     bool CutsceneSkipScriptRunning(void);

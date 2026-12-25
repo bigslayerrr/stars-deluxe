@@ -473,33 +473,9 @@ namespace Plate
         return w;
     }
 
-    // PlayStation's shapes, drawn: their names ("Cross") don't fit a face and the fonts lack the signs.
-    // Colours as StyleD's badges, darkened for the white face.
     void Pen::Shape(Theme::Button button, float cx, float cy) const
     {
-        using Theme::Button;
-        const float t = 3.2f * m_k, r = 7.f * m_k, px = X(cx), py = Y(cy);
-        const auto line = [&](float x0, float y0, float x1, float y1, Color c) {
-            DZ::Line(*m_canvas, px + x0 * r, py + y0 * r, px + x1 * r, py + y1 * r, t, Fade(c, m_alpha));
-        };
-        const std::string name = Theme::ButtonName(button, GlyphFamily::PlayStation);
-        if (name == "Cross")
-        {
-            const Color c = Rgb(0x2E, 0x62, 0xC8);
-            line(-0.8f, -0.8f, 0.8f, 0.8f, c);
-            line(-0.8f, 0.8f, 0.8f, -0.8f, c);
-        }
-        else if (name == "Circle")
-            DZ::Stroke(*m_canvas, px - r, py - r, 2.f * r, 2.f * r, r, Fade(Rgb(0xD8, 0x34, 0x44), m_alpha), t);
-        else if (name == "Square")
-            DZ::Stroke(*m_canvas, px - 0.9f * r, py - 0.9f * r, 1.8f * r, 1.8f * r, 1.5f * m_k, Fade(Rgb(0xC0, 0x3C, 0x94), m_alpha), t);
-        else
-        {
-            const Color c = Rgb(0x1E, 0x96, 0x6E);
-            line(0.f, -1.f, 0.95f, 0.72f, c);
-            line(0.95f, 0.72f, -0.95f, 0.72f, c);
-            line(-0.95f, 0.72f, 0.f, -1.f, c);
-        }
+        DZ::PadShape(*m_canvas, Theme::ButtonName(button, GlyphFamily::PlayStation), X(cx), Y(cy), m_k, m_alpha);
     }
 
     void Pen::Face(Theme::Button button, float x, float y) const

@@ -26,11 +26,28 @@ TESTS += $(OUT)/battle_switch_prompt_test $(OUT)/battle_hud_test
 TESTS += $(OUT)/party_styled_test
 TESTS += $(OUT)/summary_styled_test $(OUT)/bag_styled_test $(OUT)/boxes_styled_test $(OUT)/dex_styled_test $(OUT)/battle_panel_styled_test $(OUT)/move_learn_styled_test $(OUT)/move_info_styled_test $(OUT)/battle_next_styled_test $(OUT)/level_up_styled_test $(OUT)/caught_styled_test $(OUT)/strip_styled_test $(OUT)/notice_styled_test $(OUT)/game_helper_styled_test $(OUT)/choice_styled_test $(OUT)/talk_styled_test $(OUT)/layer_boxes_test
 TESTS += $(OUT)/ride_pager_test $(OUT)/ride_styled_test
+TESTS += $(OUT)/fps60_pace_test
+$(OUT)/fps60_pace_test: fps60_pace_test.cpp ../Includes/Fps60Pace.hpp
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) fps60_pace_test.cpp -o $@
+
 TESTS += $(OUT)/perf_gate_test
 
 $(OUT)/perf_gate_test: perf_gate_test.cpp ../Sources/PerfGate.cpp ../Includes/PerfGate.hpp $(SETTINGS_SRCS) $(SETTINGS_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) perf_gate_test.cpp ../Sources/PerfGate.cpp $(SETTINGS_SRCS) -o $@
+perf_gate_run: $(OUT)/perf_gate_test
+	./$(OUT)/perf_gate_test
+
+# A probe the gate skips leaves no stale result: the shipped Actions.cpp, the game stubbed (actions_host).
+PROBE_STALE_SRCS := ../Sources/PerfGate.cpp ../Sources/ScreenMatch.cpp ../Sources/BattlePowerProbe.cpp ../Sources/ActionQueue.cpp
+TESTS += $(OUT)/probe_stale_test
+run: probe_stale_run
+probe_stale_run: $(OUT)/probe_stale_test
+	./$(OUT)/probe_stale_test
+$(OUT)/probe_stale_test: probe_stale_test.cpp actions_host/CTRPluginFramework.hpp stubs/3ds.h ../Sources/Actions.cpp $(PROBE_STALE_SRCS) $(wildcard ../Includes/*.hpp ../Includes/Screens/*.hpp ../Includes/UI/*.hpp)
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) -I actions_host -I stubs probe_stale_test.cpp $(PROBE_STALE_SRCS) -o $@
 RIDE_PAGER_PREVIEW := $(OUT)/ride-pager-preview.ppm
 TESTS += $(OUT)/blur_test $(OUT)/filter_test
 TESTS += $(OUT)/title_styled_test
@@ -749,8 +766,10 @@ $(OUT)/list_taps_test: list_taps_test.cpp $(OUT)/talk_taps.inc stubs/3ds.h stubs
 $(OUT)/level_card.inc: cut.py ../Sources/Screens/BattleScreen.cpp
 	@mkdir -p $(OUT)
 	$(PYTHON) -I cut.py ../Sources/Screens/BattleScreen.cpp "^            // The level-up panel: the game's own" "^            s_levelCardUp = want.valid" > $(OUT)/level_fill.inc
+	$(PYTHON) -I cut.py ../Sources/Screens/BattleScreen.cpp "^        if \(!UI::Record::HostActive\(\)\)$$" "^        if \(!s_drawLock.TryLock\(\)\)$$" > $(OUT)/battle_host_off.inc
+	$(PYTHON) -I cut.py ../Sources/Screens/BattleScreen.cpp "^    static bool AnyBattleLayerWanted" "^    bool BattleScreenOnScreen" > $(OUT)/battle_wanted.inc
 	$(PYTHON) -I cut.py ../Sources/Screens/BattleScreen.cpp "^    struct LevelCard" "^    static LevelCard s_drawLevel" > $@.tmp && mv $@.tmp $@
-$(OUT)/level_up_who_test: level_up_who_test.cpp $(OUT)/level_card.inc $(wildcard ../Includes/Screens/LevelUpWho.hpp) stubs/3ds.h $(UI_SRCS) $(UI_HDRS)
+$(OUT)/level_up_who_test: level_up_who_test.cpp $(OUT)/level_card.inc $(wildcard ../Includes/Screens/LevelUpWho.hpp) stubs/3ds.h stubs/CTRPluginFramework.hpp $(UI_SRCS) $(UI_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -I stubs level_up_who_test.cpp $(UI_SRCS) -o $@
 
@@ -924,7 +943,7 @@ $(OUT)/battle_styled_test: battle_styled_test.cpp $(OUT)/battle_tap.inc stubs/CT
 	$(CXX) $(CXXFLAGS) -I stubs battle_styled_test.cpp $(filter-out icon_service_stub.cpp lang_stub.cpp,$(BATTLE_SRCS) $(UI_SRCS)) -o $@
 
 # The Plaza / Pelago screen checks on scaled and filtered screens.
-$(OUT)/screen_match_test: screen_match_test.cpp festival_plaza_samples.hpp pelago_samples.hpp ../Sources/ScreenMatch.cpp ../Includes/ScreenMatch.hpp ../Sources/Screens/FestivalPlaza.cpp ../Sources/Screens/Pelago.cpp ../Sources/Screens/NativeScreen.cpp ../Sources/ActionQueue.cpp $(DLOOK_SRCS) $(THEME_SRCS) $(UI_SRCS) $(UI_HDRS) $(PLAZA_STYLED) $(BATTLE_SRCS)
+$(OUT)/screen_match_test: screen_match_test.cpp party_list_samples.hpp ../Includes/PartyListProbe.hpp festival_plaza_samples.hpp pelago_samples.hpp ../Sources/ScreenMatch.cpp ../Includes/ScreenMatch.hpp ../Sources/Screens/FestivalPlaza.cpp ../Sources/Screens/Pelago.cpp ../Sources/Screens/NativeScreen.cpp ../Sources/ActionQueue.cpp $(DLOOK_SRCS) $(THEME_SRCS) $(UI_SRCS) $(UI_HDRS) $(PLAZA_STYLED) $(BATTLE_SRCS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) screen_match_test.cpp $(sort ../Sources/ScreenMatch.cpp ../Sources/Screens/FestivalPlaza.cpp ../Sources/Screens/Pelago.cpp ../Sources/Screens/NativeScreen.cpp ../Sources/ActionQueue.cpp $(DLOOK_SRCS) $(THEME_SRCS) $(UI_SRCS) $(PLAZA_STYLED) $(BATTLE_SRCS)) -o $@
 
@@ -977,6 +996,14 @@ $(OUT)/online_flow_hook_test: online_flow_hook_test.cpp stubs/CTRPluginFramework
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -I stubs online_flow_hook_test.cpp $(FLOWHOOK_SRCS) -o $@
 
+# The guest list as the game lays it out, read by OnlinePlaza.cpp's own 3DS part (its texts' 32-bit addresses through the test).
+GUESTPAGE_SRCS := $(sort $(FLOWHOOK_SRCS) $(CARD_STYLED) ../Sources/Screens/OnlineFlow.cpp ../Sources/Screens/PlazaStyled.cpp)
+TESTS += $(OUT)/plaza_guest_page_test
+$(OUT)/plaza_guest_page_test: plaza_guest_page_test.cpp stubs/CTRPluginFramework.hpp stubs/3ds.h stubs/3ds/types.h ../Sources/Screens/OnlinePlaza.cpp $(GUESTPAGE_SRCS) $(DLOOK_HDRS) $(UI_HDRS)
+	@mkdir -p $(OUT)
+	LC_ALL=C sed -e 's/(const void \*)text/AtText(text)/g' -e 's/reinterpret_cast<const u16 \*>(text)/((const u16 *)AtText(text))/g' ../Sources/Screens/OnlinePlaza.cpp > $(OUT)/online_plaza_reader.inc
+	$(CXX) $(CXXFLAGS) -I stubs plaza_guest_page_test.cpp $(GUESTPAGE_SRCS) -o $@
+
 TESTS += $(OUT)/online_trade_hook_test
 TRADEHOOK_SRCS := $(sort ../Sources/Screens/OnlineBattle.cpp $(SPECIES_SRCS) $(DLOOK_SRCS) $(THEME_SRCS) $(UI_SRCS) ../Sources/Screens/PlazaStyled.cpp $(CARD_STYLED) $(BATTLE_SRCS))
 $(OUT)/online_trade_hook_test: online_trade_hook_test.cpp online_battle_host.hpp tap_host.hpp online_host_keys.hpp stubs/CTRPluginFramework.hpp stubs/3ds/types.h ../Sources/Screens/OnlineTrade.cpp ../Includes/Screens/OnlineTrade.hpp ../Includes/Screens/LinkTimes.hpp ../Includes/Screens/PromptTaps.hpp ../Includes/Screens/AnswerTap.hpp $(TRADEHOOK_SRCS) $(DLOOK_HDRS) $(UI_HDRS)
@@ -1016,6 +1043,7 @@ $(OUT)/side_panels_test: side_panels_test.cpp $(SIDE_PANEL_SRCS) ../Includes/Sid
 
 run: $(TESTS)
 	./$(OUT)/perf_gate_test
+	./$(OUT)/fps60_pace_test
 	./$(OUT)/ride_pager_test $(RIDE_PAGER_PREVIEW)
 	./$(OUT)/ride_styled_test ../lang ../art/ui
 	./$(OUT)/photo_mode_test
@@ -1064,6 +1092,7 @@ run: $(TESTS)
 	./$(OUT)/online_battle_hook_test
 	./$(OUT)/cable_question_test
 	./$(OUT)/online_flow_hook_test
+	./$(OUT)/plaza_guest_page_test
 	./$(OUT)/online_trade_hook_test
 	./$(OUT)/online_flow_test
 	./$(OUT)/online_modal_test

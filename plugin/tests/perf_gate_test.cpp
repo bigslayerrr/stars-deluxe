@@ -149,7 +149,257 @@ static void TestOtherScenes(void)
     CHECK(ProbeWant(in) == WantAll);                 // an action elsewhere: as before
 }
 
+// Back in the field: the first FieldEntryFrames read the X menu (back from a screen the menu opened), not after a
+// battle (with a Pokédex entry or an evolution between): the menu can't have been open. An X press still starts it.
+static void TestFieldEntry(void)
+{
+    ProbeInputs in = Field(0, 1000);
+    in.framesInField = 0;
+    CHECK(ProbeWant(in) == WantXMenu);                // back from the Bag, Party, Summary, Pokédex ...
+    CHECK(FieldActive(in));
+    in.noMenuBefore = true;
+    CHECK(ProbeWant(in) == 0);                        // back from a battle: nothing to read
+    CHECK(!FieldActive(in));
+    in.framesInField = FieldEntryFrames - 1;
+    CHECK(ProbeWant(in) == 0);
+    in.framesSinceXPress = 0;                         // X in the field's first frames after the battle
+    CHECK(ProbeWant(in) == WantXMenu);
+    in.framesSinceXPress = XPressFrames;
+    in.fieldState = 0x11;                             // the trainer's words after the battle: read, thinned below
+    CHECK(ProbeWant(in) & WantXMenu);
+}
+
+// What the field came up from: only a screen the X menu opened can give it back.
+static void TestFieldCameFrom(void)
+{
+    const ProbeScene F = ProbeScene::Field, B = ProbeScene::Battle, O = ProbeScene::Other;
+    FieldEntry e;
+    CHECK(e.Step(F, true, -1, false) && !e.noMenu);   // the first field of a run: not known
+    CHECK(!e.Step(F, true, 0, false));
+    // A door: state 30, no scene for a while, the field again.
+    CHECK(!e.Step(F, true, 30, false) && !e.Step(O, false, -1, false) && !e.Step(O, false, -1, false));
+    CHECK(e.Step(F, true, -1, false) && e.noMenu);
+    CHECK(!e.Step(F, true, 30, false) && e.noMenu);
+    // Out again at once, before the field ever said "closed": not known.
+    e.Step(O, false, -1, false);
+    CHECK(e.Step(F, true, 0, false) && !e.noMenu);
+    // The menu, then its Bag; also with a moment without a scene on both sides, and the state back at 0 before it goes.
+    for (int last : { 4, 0 })
+    {
+        e.Step(F, true, 1, false); e.Step(F, true, 4, true); e.Step(F, true, last, false);
+        e.Step(O, false, -1, false); e.Step(O, true, -1, false); e.Step(O, false, -1, false);
+        CHECK(e.Step(F, true, 4, false) && !e.noMenu);
+        e.Step(F, true, 0, false);
+    }
+    // The menu was up when the field went, whatever came (a scene we could not read).
+    e.Step(F, true, 4, true);
+    e.Step(O, false, -1, false);
+    CHECK(e.Step(F, true, 4, false) && !e.noMenu);
+    // Seen on the picture with a state that says otherwise.
+    e.Step(F, true, 0, true);
+    e.Step(O, false, -1, false);
+    CHECK(e.Step(F, true, 0, false) && !e.noMenu);
+    // A battle, also one with an evolution after it.
+    e.Step(B, true, -1, false);
+    CHECK(e.Step(F, true, 0, false) && e.noMenu);
+    e.Step(B, true, -1, false); e.Step(O, true, -1, false);
+    CHECK(e.Step(F, true, -1, false) && e.noMenu);
+    e.Step(F, true, 0, false); e.Step(O, true, -1, false);
+    CHECK(e.Step(F, true, 0, false) && !e.noMenu);    // the battle counts once
+}
+
+// The field's probe open with nothing changing (a conversation, a story scene, the menu still up): one read in
+// ThinEvery frames, the frames between thinned (gate open: the result stands), never closed.
+static void TestFieldThinning(void)
+{
+    const int states[] = { 0x11, -1, 4 };
+    for (int state : states)
+    {
+        ProbeInputs in = Field(state, 0);
+        in.xmenuSettled = true;
+        uint32_t lastRead = 0, reads = 0, thinned = 0, closed = 0, gap = 0, maxGap = 0;
+        for (uint32_t frame = 1; frame <= 30 * ThinEvery; frame++)
+        {
+            in.framesSinceXMenuRead = frame - lastRead;   // what Actions.cpp stamps on each read
+            const uint32_t want = ProbeWant(in);
+            CHECK((want & (WantParty | WantBattle | ThinBattle)) == 0);
+            CHECK(!((want & WantXMenu) && (want & ThinXMenu)));
+            if (want & WantXMenu) { reads++; lastRead = frame; gap = 0; }
+            else if (want & ThinXMenu) { thinned++; if (++gap > maxGap) maxGap = gap; }
+            else closed++;
+        }
+        CHECK(reads == 30);                           // 1 in 3
+        CHECK(thinned == 30 * (ThinEvery - 1));
+        CHECK(closed == 0);
+        CHECK(maxGap == ThinEvery - 1);               // never more than 2 frames without a read
+    }
+    // The battle probe's settled gap leaves the X menu at 1 in 3.
+    for (uint32_t battleGap : { 1u, 3u, 15u, 30u, 60u })
+    {
+        ProbeInputs in = Field(0x11, 0);
+        in.xmenuSettled = true;
+        in.battleGap = battleGap;
+        uint32_t lastRead = 0, reads = 0;
+        for (uint32_t frame = 1; frame <= 30 * ThinEvery; frame++)
+        {
+            in.framesSinceXMenuRead = frame - lastRead;
+            const uint32_t want = ProbeWant(in);
+            CHECK((want & (WantBattle | ThinBattle | SettledBattle)) == 0);
+            if (want & WantXMenu) { reads++; lastRead = frame; }
+        }
+        CHECK(reads == 30);
+    }
+    // The same with the menu still seen at state 0, and in the linger after it.
+    ProbeInputs in = Field(0, 1000, false, true);
+    in.xmenuSettled = true;
+    in.framesSinceXMenuRead = 1;
+    CHECK(ProbeWant(in) == ThinXMenu);
+    in = Field(0, FieldLinger - 1);
+    in.xmenuSettled = true;
+    in.framesSinceXMenuRead = ThinEvery - 1;
+    CHECK(ProbeWant(in) == ThinXMenu);
+    in.framesSinceXMenuRead = ThinEvery;
+    CHECK(ProbeWant(in) == WantXMenu);
+    in.framesSinceActive = FieldLinger;               // the linger is over: closed, not thinned
+    CHECK(ProbeWant(in) == 0);
+}
+
+// Every frame while something may change: an X press, the field's first frames (not after a battle), an action,
+// a result that has not held ThinSettle reads; and with the gate off.
+static void TestFieldEveryFrame(void)
+{
+    ProbeInputs base = Field(0x11, 0);
+    base.xmenuSettled = true;
+    base.framesSinceXMenuRead = 1;                    // read last frame: thinned unless urgent
+    CHECK(ProbeWant(base) == ThinXMenu);
+    ProbeInputs in = base;
+    for (uint32_t f = 0; f < XPressFrames; f++)
+    {
+        in.framesSinceXPress = f;
+        CHECK(ProbeWant(in) == WantXMenu);
+    }
+    in.framesSinceXPress = XPressFrames;
+    CHECK(ProbeWant(in) == ThinXMenu);
+    in = base;
+    in.framesInField = FieldEntryFrames - 1;
+    CHECK(ProbeWant(in) == WantXMenu);                // back from a screen the menu opened
+    in.noMenuBefore = true;
+    CHECK(ProbeWant(in) == ThinXMenu);                // after a battle: no entry window
+    in = base;
+    in.busy = true;
+    CHECK(ProbeWant(in) == WantXMenu);
+    in = base;
+    in.xmenuSettled = false;                          // the menu just came or went
+    CHECK(ProbeWant(in) == WantXMenu);
+    in = base;
+    in.gate = false;
+    CHECK(ProbeWant(in) == WantAll);
+}
+
+static ProbeInputs MovesUp(void)
+{
+    ProbeInputs in;
+    in.gate = true;
+    in.scene = ProbeScene::Battle;
+    in.battleGate = true;
+    in.framesSinceMoves = 0;
+    in.framesSinceMovesCame = PowerSettleFrames;
+    in.powerSettled = true;
+    in.framesSincePowerRead = 1;
+    return in;
+}
+
+// Battle, the move list waiting for a choice, settled: 1 in battleGap (BattleSettledGap, or "perfgate gap N"); every
+// frame for PowerSettleFrames after the list came up, after R / a touch / an action, while the 3-read confirmation
+// is going (also after a settled read that disagreed), and without battle_gate.
+static void TestBattleThinning(void)
+{
+    CHECK(MovesUp().battleGap == BattleSettledGap && BattleSettledGap == 15);
+    for (uint32_t battleGap : { 1u, 3u, 15u, 30u, 60u })
+    {
+        ProbeInputs in = MovesUp();
+        in.battleGap = battleGap;
+        uint32_t lastRead = 0, reads = 0, thinned = 0, maxGap = 0, gap = 0;
+        for (uint32_t frame = 1; frame <= 30 * battleGap; frame++)
+        {
+            in.framesSincePowerRead = frame - lastRead;   // what Actions.cpp stamps on each read
+            const uint32_t want = ProbeWant(in);
+            CHECK(want == (SettledBattle | WantBattle) || want == (SettledBattle | ThinBattle));
+            if (want & WantBattle) { reads++; lastRead = frame; gap = 0; }
+            else { thinned++; if (++gap > maxGap) maxGap = gap; }
+        }
+        CHECK(reads == 30 && thinned == 30 * (battleGap - 1));
+        CHECK(maxGap == battleGap - 1);
+    }
+    ProbeInputs in = MovesUp();
+    in.battleGap = 0;                                 // never below 1: every frame
+    CHECK(ProbeWant(in) == (SettledBattle | WantBattle));
+    in = MovesUp();
+    in.framesSincePowerRead = BattleSettledGap - 1;
+    CHECK(ProbeWant(in) == (SettledBattle | ThinBattle));
+    in.framesSincePowerRead = BattleSettledGap;
+    CHECK(ProbeWant(in) == (SettledBattle | WantBattle));
+    in = MovesUp();
+    CHECK(ProbeWant(in) == (SettledBattle | ThinBattle));
+    for (uint32_t f = 0; f < PowerSettleFrames; f++)
+    {
+        ProbeInputs a = in;
+        a.framesSinceMovesCame = f;                   // the list just came up: its button slides in
+        CHECK(ProbeWant(a) == WantBattle);
+        a = in;
+        a.framesSincePowerInput = f;                  // R or a touch on the button
+        CHECK(ProbeWant(a) == WantBattle);
+    }
+    ProbeInputs a = in;
+    a.powerSettled = false;                           // a sighting to confirm: 3 reads in 3 frames
+    CHECK(ProbeWant(a) == WantBattle);
+    a = in;
+    a.busy = true;
+    CHECK(ProbeWant(a) == WantBattle);
+    a = in;
+    a.battleGate = false;                             // the list not known: every frame, as before
+    CHECK(ProbeWant(a) == WantBattle);
+    a = in;
+    a.framesSinceMoves = MovesLinger - 1;             // the list gone a moment: still open, thinned
+    CHECK(ProbeWant(a) == (SettledBattle | ThinBattle));
+    a.framesSinceMoves = MovesLinger;                 // closed, not thinned
+    CHECK(ProbeWant(a) == 0);
+    a = in;
+    a.gate = false;
+    CHECK(ProbeWant(a) == WantAll);
+    // The X menu's Thin bit never shows in battle, nor the battle's in the field.
+    CHECK((ProbeWant(in) & ThinXMenu) == 0);
+}
+
 // The HUD's fade check: two black frames in a row, or the first one a layer meets.
+static void TestReadPace(void)
+{
+    // A game at 30 or 60 fps: every picture is read. Uneven frames too.
+    ReadPace p;
+    for (uint64_t t = 1000; t < 3000; t += 33) CHECK(p.Due(t, ReadGap));
+    p.Reset();
+    for (uint64_t i = 0; i < 120; i++) CHECK(p.Due(5000 + i * 50 / 3 + i % 3, ReadGap));
+    // A loading screen: 290 swaps a second for a second, at most one read in 12 ms, in the dark one in 30.
+    for (const uint32_t gap : { ReadGap, BlackGap })
+    {
+        p.Reset();
+        int reads = 0;
+        uint64_t last = 0;
+        for (int i = 0; i < 290; i++)
+        {
+            const uint64_t t = 9000 + (uint64_t)i * 1000 / 290;
+            if (!p.Due(t, gap)) { CHECK(t - last < gap); continue; }
+            CHECK(reads == 0 || t - last >= gap);
+            last = t;
+            reads++;
+        }
+        CHECK(reads >= (int)(1000 / (gap + 4)) && reads <= (int)(1000 / gap) + 1);
+    }
+    CHECK(p.Due(5, BlackGap));                       // a clock that went back doesn't stop the reads
+    p.Reset();
+    CHECK(p.Due(6, BlackGap));                       // after a reset at once
+}
+
 static void TestBlackWatch(void)
 {
     BlackWatch w;
@@ -207,6 +457,37 @@ static void TestCommand(void)
     CHECK(ParseCommand("off", bits) && bits == 0);
     CHECK(ParseCommand("probes on", bits) && bits == ProbeGate);
     CHECK(!ParseCommand("probes maybe", bits) && bits == ProbeGate);
+    // gap N: the settled battle probe's gap, clamped to 1..60, answered; log on|off; neither touches the bits.
+    std::string reply;
+    CHECK(BattleGap() == BattleSettledGap);
+    CHECK(ParseCommand("gap 30", bits, &reply) && bits == ProbeGate && BattleGap() == 30);
+    CHECK(reply == "perfgate: battle probe gap 30 (settled: 1 read in 30 frames)");
+    CHECK(ParseCommand(" GAP  3 ", bits, &reply) && BattleGap() == 3 && reply.find("gap 3 ") != std::string::npos);
+    CHECK(ParseCommand("gap 0", bits, &reply) && BattleGap() == BattleGapMin);
+    CHECK(ParseCommand("gap 999999", bits, &reply) && BattleGap() == BattleGapMax);
+    CHECK(ParseCommand("gap", bits, &reply) && BattleGap() == BattleGapMax && reply.find("gap 60 ") != std::string::npos);
+    CHECK(!ParseCommand("gap fast", bits, &reply) && BattleGap() == BattleGapMax);
+    CHECK(!ParseCommand("gap -3", bits, &reply) && BattleGap() == BattleGapMax);
+    CHECK(!ParseCommand("gap 1234567", bits, &reply) && BattleGap() == BattleGapMax);
+    CHECK(ParseCommand("gap 15", bits) && BattleGap() == 15);   // no reply wanted
+    CHECK(!LogOn());                                  // off by default
+    CHECK(ParseCommand("log on", bits, &reply) && LogOn() && reply == "perfgate: log on" && bits == ProbeGate);
+    CHECK(ParseCommand("status", bits, &reply)
+          && reply == "perfgate: probes gated, black check always, battle always; battle probe gap 15, log on");
+    CHECK(ParseCommand("log off", bits, &reply) && !LogOn() && reply == "perfgate: log off");
+    CHECK(!ParseCommand("log maybe", bits, &reply));
+    const std::string usage = Usage;
+    CHECK(usage.find("gap N") != std::string::npos && usage.find("log on|off") != std::string::npos
+          && usage.find("battle on|off") != std::string::npos);
+    // The Z / Burst hold: 30 frames, or 10 settled reads.
+    CHECK(PowerHold(false) == 30 && PowerHold(true) == 150);
+    SetBattleGap(3);
+    CHECK(PowerHold(true) == 30);
+    SetBattleGap(1);
+    CHECK(PowerHold(true) == 30);
+    SetBattleGap(30);
+    CHECK(PowerHold(true) == 300 && PowerHold(false) == 30);
+    SetBattleGap(BattleSettledGap);
     CHECK(Describe(ProbeGate) == "perfgate: probes gated, black check always, battle always");
     CHECK(Describe(0) == "perfgate: probes always, black check always, battle always");
     Set(0xFF);
@@ -215,23 +496,52 @@ static void TestCommand(void)
     CHECK(Get() == 0);
 }
 
+// "perfgate log on": a line once a second with the menu and the counts of that second; nothing while off.
+static void TestLogLine(void)
+{
+    std::string line;
+    SetLog(false);
+    CountBattleRead();
+    CHECK(!TakeLogLine(5000, line) && line.empty());
+    SetLog(true);
+    CHECK(!TakeLogLine(10000, line));                 // the second starts here
+    NoteMenu(LogMenu::Moves);
+    for (int i = 0; i < 4; i++) CountBattleRead();
+    for (int i = 0; i < 56; i++) CountBattleThinned();
+    for (int i = 0; i < 10; i++) CountFadeRead();
+    CHECK(!TakeLogLine(10999, line) && line.empty());
+    CHECK(TakeLogLine(11000, line));
+    CHECK(line == "perfgate: move list, 1000 ms: battle probe 4 reads, 56 thinned; x menu 0 reads; fade check 10 reads; gap 15");
+    NoteMenu(LogMenu::Command);
+    CountXMenuRead();
+    CHECK(!TakeLogLine(11500, line));
+    CHECK(TakeLogLine(12004, line));
+    CHECK(line == "perfgate: command menu, 1004 ms: battle probe 0 reads, 0 thinned; x menu 1 reads; fade check 0 reads; gap 15");
+    NoteMenu(LogMenu::Other);
+    CHECK(TakeLogLine(13004, line) && line.compare(0, 21, "perfgate: other, 1000") == 0);
+    SetLog(false);
+    CHECK(!TakeLogLine(20000, line));
+}
+
 static void TestSettingsKeys(void)
 {
     std::vector<std::string> warnings;
     Settings s = ParseSettings("", warnings);
-    CHECK(!s.probeGate && !s.blackGate && !s.battleGate);   // off by default
-    CHECK(ParseSettings(DefaultSettingsText(), warnings).probeGate == false);
+    CHECK(s.probeGate && s.blackGate && s.battleGate);      // on by default
+    CHECK(ParseSettings(DefaultSettingsText(), warnings).probeGate);
+    s = ParseSettings("[perf]\nprobe_gate = off\nblack_check = always\nbattle_gate = off\n", warnings);
+    CHECK(!s.probeGate && !s.blackGate && !s.battleGate);   // the way back
     warnings.clear();
     s = ParseSettings("[perf]\nprobe_gate = on\nblack_check = gated\n", warnings);
     CHECK(warnings.empty());
-    CHECK(s.probeGate && s.blackGate && !s.battleGate);
-    s = ParseSettings("[perf]\nbattle_gate = on\n", warnings);
+    CHECK(s.probeGate && s.blackGate);
+    s = ParseSettings("[perf]\nbattle_gate = off\n", warnings);
     CHECK(warnings.empty());
-    CHECK(s.battleGate && !s.probeGate);
+    CHECK(!s.battleGate && s.probeGate);
     warnings.clear();
     s = ParseSettings("[perf]\nprobe_gate = yes\nblack_check = sometimes\n", warnings);
     CHECK(warnings.size() == 2);
-    CHECK(!s.probeGate && !s.blackGate);
+    CHECK(s.probeGate && s.blackGate);               // a bad value leaves the default
 }
 
 int main()
@@ -240,8 +550,15 @@ int main()
     TestField();
     TestFieldSequence();
     TestOtherScenes();
+    TestFieldEntry();
+    TestFieldCameFrom();
+    TestFieldThinning();
+    TestFieldEveryFrame();
+    TestBattleThinning();
+    TestReadPace();
     TestBlackWatch();
     TestCommand();
+    TestLogLine();
     TestSettingsKeys();
     std::printf("perf_gate_test: %d checks, %d failures\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

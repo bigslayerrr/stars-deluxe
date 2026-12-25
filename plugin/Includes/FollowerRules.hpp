@@ -205,6 +205,16 @@ namespace OneScreen
             return up > most ? most : up > 0 ? up : 0;
         }
 
+        // Its motions are lifted to where its idle stands, but that is only known once it has stood still for a moment. Someone
+        // who runs on right after Continue, with it circling at every short stop, had it half in the ground for as long
+        // (Rowlet's run drops the whole body). Till then: up to the ground (its root), never down. All in model units: low is
+        // the lowest joint over the root now, motionLow over the whole motion (0 when not known yet).
+        inline void LiftBeforeIdle(float low, float motionLow, float height, float &target, float &floorLift)
+        {
+            target = motionLow < 0 ? -motionLow : 0;
+            floorLift = -low - 0.02f * height;
+        }
+
         // A shadow disc of radius r along the body: laid on the ground at its two ends, never under its middle, so neither
         // a slope nor the foot of one cuts it. Heights over the ground under the body; along, across: the slope at its middle.
         struct Disc { float y = 0, along = 0, across = 0; };

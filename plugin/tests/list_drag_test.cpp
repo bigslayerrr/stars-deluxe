@@ -492,7 +492,7 @@ namespace bag
     {
         bool Busy(void) { return s_busy; }
         BagGoal Goal(void) { return BagGoal::None; }
-        void Tab(int) { s_chosen++; }
+        void Tab(int, bool = false) { s_chosen++; }
         void Open(int, u16) { s_chosen++; }
         void Close(void) { s_chosen++; }
         void Choose(int) { s_chosen++; }

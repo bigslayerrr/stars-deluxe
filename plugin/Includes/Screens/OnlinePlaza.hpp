@@ -167,7 +167,7 @@ namespace OneScreen
     void OnlinePlazaUpdate(const std::string &scene, u32 sceneManager);   // plugin thread, every frame
     bool OnlinePlazaOnScreen(const CTRPluginFramework::Screen &screen);  // OSD callback
     bool OnlinePlazaTakesTaps(void);                                      // its buttons take taps (phones, Mac)
-    // The Widescreen pane hook, for every pane whose name starts with 'T' (game thread). `up` and
+    // The Widescreen pane hook, for every pane whose name starts with 'T' or "Pa" (game thread). `up` and
     // `up2` are its parent's and grandparent's names ("" when unreadable).
     void OnlinePanesVisit(const u8 *pane, const char *name, const char *up, const char *up2);
 #endif
@@ -177,6 +177,23 @@ namespace OneScreen
     // x / y: the text's centre on the bottom screen in layout units (centre 0, up +y); a tap at
     // (160 + x, 120 - y) lands on its button.
     struct OnlineNativeButton { std::string text; float x = 0.f, y = 0.f; };
+    // The guest list with nobody in it: no name to read, so the page is known by its eight rows alone (the panes
+    // Parts_18..25). The game lays them out whether they hold a name or are hidden. "Nobody" only once that has been so for
+    // Settle ticks: the names come a moment after the page.
+    struct GuestPage
+    {
+        static constexpr u32 Gone = 10, Settle = 20;
+        u32 first = 0, last = 0;        // when its top and bottom row were last laid out (0: never)
+        u32 since = 0, named = 0;       // when the page came up; when a name was last on it
+        void Row(bool bottom, u32 tick)
+        {
+            if (!Up(tick)) since = tick;
+            (bottom ? last : first) = tick;
+        }
+        void Name(u32 tick) { named = tick; }
+        bool Up(u32 tick) const { return first != 0 && last != 0 && tick - first <= Gone && tick - last <= Gone; }
+        bool Nobody(u32 tick) const { return Up(tick) && tick - since >= Settle && (named == 0 || tick - named >= Settle); }
+    };
     struct OnlineNativeText
     {
         std::string msgB, msgC;                 // the Plaza menus' questions (MessageB_00 / MessageC_00)
@@ -187,6 +204,7 @@ namespace OneScreen
         std::vector<OnlineNativeButton> nbr;    // NBR's buttons, top first (ButtonS_0N, Button_L2, Button_Green_0N)
         std::vector<OnlineNativeButton> video;  // the battle video question's Yes / No (Button_00 / 01)
         std::vector<OnlineNativeButton> guests; // the guest list's rows, top first (Parts_18..25)
+        bool noGuests = false;                  // the guest list is up with nobody in it (GuestPage)
         std::vector<OnlineNativeButton> commands; // a question's Yes / No (All < Command_00 / 01)
         std::string pickTime;                   // the pick screen's "TIME REMAINING" value ("01:27")
         // The lobby's rules (NBR top screen), kept for the session: the player who didn't pick

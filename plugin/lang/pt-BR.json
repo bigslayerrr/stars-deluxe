@@ -1836,6 +1836,10 @@
     "text": "60 FPS explorando: {value}",
     "note": "Stars menu entry; {value} is on/off. Max 30"
   },
+  "stars.fps60.slow": {
+    "text": "60 FPS fica lento aqui: volta a 30. Para 60: Configurações > Depuração > Velocidade do Clock da CPU em 200%.",
+    "note": "Notice when 60 FPS Field turned itself off; the app menu names as the app writes them. Max 115"
+  },
   "stars.fps60.note": {
     "text": "60 quadros por segundo andando pelo mapa (batalhas e menus ficam em 30). Um Pokémon seguindo você pesa mais: se o mapa ficar lento, desligue isto. Salvo em usum-onescreen.ini."
   },

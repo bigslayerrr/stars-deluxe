@@ -1193,6 +1193,15 @@ namespace OneScreen
             s_levelLayer.Hide();
             s_msgLayer.Hide();
             s_caughtLayer.Hide();
+            // A card on its way out goes with them: kept, it would have the top screen read
+            // for black every frame in every scene until the host draws again. Under the lock
+            // the plugin thread hands them over with; busy, the next frame.
+            if (!s_drawLock.TryLock())
+            {
+                s_drawCaughtWas.valid = false;
+                s_drawLevelWas.valid = false;
+                s_drawLock.Unlock();
+            }
             return;
         }
         if (!s_drawLock.TryLock())
@@ -2460,10 +2469,12 @@ namespace OneScreen
         Screens::BattleSnapshot snap;
         BattleState state = ReadBattle(sceneManager);
         s_gameMenuWaits = state.valid && (state.menu == BattleMenu::Command || state.menu == BattleMenu::Moves);
-        ActionMoveListUp(!state.valid || state.menu == BattleMenu::Moves);   // not readable: look for the button as before
+        PerfGate::NoteMenu(!state.valid ? PerfGate::LogMenu::Other : state.menu == BattleMenu::Command ? PerfGate::LogMenu::Command
+                           : state.menu == BattleMenu::Moves ? PerfGate::LogMenu::Moves : PerfGate::LogMenu::Other);
         snap.inBattle = state.valid;
         if (!state.valid)
         {
+            ActionMoveListUp(true, false);   // not readable: look for the button as before
             s_caughtSpecies = 0;
             s_caughtMark[0] = s_caughtMark[1] = CaughtMark();
             s_caught = false;
@@ -2529,6 +2540,9 @@ namespace OneScreen
                 state.choosing = 1;
             }
         }
+        // [perf] battle_gate: the list up, and which: the second Pokémon's list after the first's comes up afresh.
+        ActionMoveListUp(state.menu == BattleMenu::Moves, true, state.menu == BattleMenu::Moves ? state.listAddress : 0,
+                         state.menu == BattleMenu::Moves ? state.choosing : 0);
         // Ultra Burst's loose button probe counts only for Necrozma (Windows, 13 Dec).
         ActionSetBurstAllowed(state.player.species == 800);
         // The chooser's held item and the Moves menu's Z list, read from the
@@ -3099,6 +3113,7 @@ namespace OneScreen
         if (!inBattle)
         {
             s_gameMenuWaits = false;
+            PerfGate::NoteMenu(PerfGate::LogMenu::Other);
             // Back in the field the battle is over: its foe is no "Caught!" card any more. A
             // catch reaches its Pokedex questions without the field (Battle -> Zukan, maybe via
             // an evolution or a summary); a gift or a QR scan comes from the field and showed the
@@ -3231,6 +3246,20 @@ namespace OneScreen
                                           s_menu.Layout() == BattleLayout::Bar, s_menu.DescriptionOpen(), s_menu.Area(),
                                           s_menu, s_snap);
         const Screens::BattleMenuOutput out = s_menu.Update(s_snap, pressed | tapKeys);
+        {
+            // [perf] battle_gate: R (or the chip that stands for it) and a new touch may change the Mega / Z / Burst
+            // button; its probe reads every frame for a while (PerfGate::PowerSettleFrames).
+            static bool s_touchWas = false;
+            u32 tx = 0, ty = 0;
+            const bool touch = inBattle && CaptureRealTouch(tx, ty);
+            // Back on the list from the move details (L / B, no touch) as well.
+            static bool s_detailsWas = false;
+            const bool details = inBattle && s_menu.DescriptionOpen();
+            if (inBattle && (((pressed | tapKeys) & Screens::BattleKeys::R) || (touch && !s_touchWas) || (s_detailsWas && !details)))
+                ActionPowerInput();
+            s_touchWas = touch;
+            s_detailsWas = details;
+        }
         // fast_input's device-test lines (timing per choice, flashed menus,
         // ready-byte candidates).
         for (std::string &line : s_menu.TakeFastLog()) log.push_back(std::move(line));
@@ -3404,8 +3433,13 @@ namespace OneScreen
         // while a battle layer is wanted.
         const bool gated = (PerfGate::Get() & PerfGate::BlackGate) != 0;
         const bool calm = s_gameMenuWaits && (PerfGate::Get() & PerfGate::BattleGate) != 0;
-        if (s_black.Due(gated, !gated || AnyBattleLayerWanted(), calm))
+        static PerfGate::ReadPace s_blackPace;
+        if (s_black.Due(gated, !gated || AnyBattleLayerWanted(), calm)
+            && (!gated || s_blackPace.Due(osGetTime(), s_black.StepAside() ? PerfGate::BlackGap : PerfGate::ReadGap)))
+        {
+            PerfGate::CountFadeRead();
             s_black.Note(GameScreenBlack(SurfaceFromScreen(screen)));
+        }
         // Not presented: the host lets a layer go once it is not presented for 150 ms, and
         // shows it again as it was when presenting resumes. (Hide() here made the layers come
         // back as black boxes: they were presented again without being set up.)

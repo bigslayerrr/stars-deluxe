@@ -37,6 +37,9 @@ static void Use(const char *code) { Lang::SetOverride(code); Lang::Update(); }
 // until they are translated anew: none now, every translation matches the English again.
 static bool Stale(const std::string &) { return false; }
 
+// New English texts that wait for their translations: English shows until then. Take a key out once it is translated.
+static bool Waiting(const std::string &k) { return k == "online.flow.no_guests"; }
+
 static void P3(void)
 {
     static const char *const all[] = { "es", "de", "it", "pt-BR", "fr", "en" };
@@ -74,7 +77,7 @@ static void Texts(void)
     for (const char *l : { "es", "pt-BR", "de", "it" })
     {
         Use(l);
-        for (const std::string &k : keys) { s_what = std::string(l) + " " + k; CHECK(Stale(k) || std::strcmp(Lang::Get(k.c_str(), none), none) != 0); }
+        for (const std::string &k : keys) { s_what = std::string(l) + " " + k; CHECK(Stale(k) || Waiting(k) || std::strcmp(Lang::Get(k.c_str(), none), none) != 0); }
         // The Stars menu card's strip label: 140 px at 19 / 1 (CardStrip; InfoRow widens by itself). 8 % more is squeezed unseen.
         Dz::Style crumb = Dz::Label(19.f, 1.f);
         for (const char *k : { "settings.default", "settings.kept_in" })

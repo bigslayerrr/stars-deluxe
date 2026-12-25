@@ -225,7 +225,10 @@ namespace OneScreen
     class BagDriver
     {
     public:
-        void Tab(int tab);
+        // `loading`: turned on while the pocket before is still loading. The game drops a tap then: its list first (or
+        // EmptyTabFrames without one, an empty pocket).
+        void Tab(int tab, bool loading = false);
+        static const u32 EmptyTabFrames = 45, ReturnFrames = 12;
         void Open(int index, u16 id);
         void Choose(int entry);
         void Pick(int slot);
@@ -295,6 +298,7 @@ namespace OneScreen
         u32 m_startSignature = 0;   // Choose / Answer: the menu when the goal began
         std::string m_failure;
         bool m_noTab = false;
+        bool m_loading = false;     // Tab: the pocket before may still be loading
         u32 m_finished = 0;
     };
 
@@ -324,11 +328,11 @@ namespace OneScreen
 
     // --- Stars Deluxe: a pocket change, from the press until the game has listed the new pocket ---
 
-    // The game's list is empty for about 0.4 s after its tab turns (it builds the new one), and a
-    // Left / Right meanwhile was lost. BagTurn says what the HD Bag shows meanwhile and holds one such
-    // press until the game is ready. Bag.cpp: Begin at each pocket change (SwitchTab), Predict when
+    // The game's list is empty for about 0.4 s after its tab turns (it builds the new one). BagTurn says
+    // what the HD Bag shows meanwhile. Bag.cpp: Begin at each pocket change (SwitchTab), Predict when
     // the new pocket's rows are known (Screens/BagRead.hpp BagPocketRows), Update once a frame with
-    // the game's read; Rows / Cursor / Top while Active. Hold / Release for the press.
+    // the game's read; Rows / Cursor / Top while Active. A Left / Right meanwhile begins the next turn at
+    // once: the game goes straight to the last pocket asked for, the ones between are only shown.
     class BagTurn
     {
     public:
@@ -339,8 +343,6 @@ namespace OneScreen
         static const u32 EmptyFrames = 45;
         // The game never got there (the pocket change failed): show what the game has.
         static const u32 GiveUpFrames = 150;
-        // A held press is dropped this long after it was pressed (about 1 s).
-        static const u32 HoldFrames = 60;
 
         enum class Event : u8 { None, In, Lost };
 
@@ -368,14 +370,6 @@ namespace OneScreen
         int  Cursor(void) const { return m_cursor; }
         int  Top(void) const { return m_top; }
 
-        // A Left (-1) / Right (1) pressed while a pocket loads. At most one is held: false (and
-        // nothing changes) if one is already.
-        bool Hold(int delta, u32 frame);
-        // The held press, once `ready` (the turn is over, the driver idle, the game in its list): its
-        // delta, once; 0 otherwise. A press older than HoldFrames is dropped here.
-        int  Release(bool ready, u32 frame);
-        bool Holding(void) const { return m_held != 0; }
-
     private:
         bool m_active = false;
         int  m_to = -1, m_pocket = -1, m_rowsTab = -1;
@@ -387,8 +381,6 @@ namespace OneScreen
         bool m_on = false;
         u32  m_stable = 0, m_lastSize = 0;
         int  m_lastPocket = -2;
-        int  m_held = 0;
-        u32  m_heldAt = 0;
     };
 
     // --- What the native Bag shows ---

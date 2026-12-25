@@ -148,10 +148,11 @@ namespace OneScreen
         std::string  fastReadyCommand, fastReadyMoves;
         BattleSpeed  battleMessages = BattleSpeed::Normal;
         BattleSpeed  battleBars = BattleSpeed::Normal;
-        // [perf] (PerfGate.hpp): skip framebuffer reads nothing uses. Off until measured.
-        bool         probeGate = false;             // probe_gate = on: bottom-screen probes only where used
-        bool         blackGate = false;             // black_check = gated: battle fade check only with a battle layer up
-        bool         battleGate = false;            // battle_gate = on: in battle, both only when they can matter
+        // [perf] (PerfGate.hpp): skip framebuffer reads nothing uses. On: each read makes the
+        // emulator fetch that screen from the GPU and wait for it, every frame, walking included.
+        bool         probeGate = true;              // probe_gate = on: bottom-screen probes only where used
+        bool         blackGate = true;              // black_check = gated: battle fade check only with a battle layer up
+        bool         battleGate = true;             // battle_gate = on: in battle, both only when they can matter
 
         // Mode per scene ID (SceneModule() names). Later entries win.
         // "FieldRo.xmenu" is the X menu overlay inside FieldRo; "default" is

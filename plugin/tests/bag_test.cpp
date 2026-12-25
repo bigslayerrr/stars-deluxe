@@ -1433,7 +1433,7 @@ static bool SameIds(const std::vector<BagItem> &a, const std::vector<BagItem> &b
 
 // The pocket-change part of Bag.cpp, frame by frame in its order: the turn's Update with the game's
 // read, the driver, then input (SwitchTab: driver.Tab and BagTurn::Begin, Predict where the rows are
-// known; HandleInput: a Left / Right while the pocket loads is held, sent once the game is ready).
+// known; HandleInput: a Left / Right while the pocket loads turns to the next one at once).
 struct TurnRig
 {
     FakeBag f;
@@ -1447,7 +1447,6 @@ struct TurnRig
     std::vector<std::string> log;
     BagTurn::Event last = BagTurn::Event::None;
     bool sawEmpty = false;              // a frame with the game on the new pocket and its list still empty
-    bool sentEarly = false;             // a held press went out while the game's list was empty
     int mixed = 0;                      // frames whose view (BagShowPocket) wasn't of one pocket
 
     // What Bag.cpp's Publish shows this frame (BagShowPocket): rows drawn under a pocket's name are that
@@ -1479,7 +1478,7 @@ struct TurnRig
         const int from = wantTab >= 0 ? wantTab : f.g.tab, tabs = f.g.tabs;
         const int to = ((from + delta) % tabs + tabs) % tabs;
         wantTab = to;
-        d.Tab(to);
+        d.Tab(to, turn.Active() || d.Goal() == BagGoal::Tab);
         if (turn.Active())
             turn.Begin(to, BagTabPocket(to), turn.Rows(), turn.RowsTab(), turn.Cursor(), turn.Top(), frame);
         else
@@ -1510,21 +1509,7 @@ struct TurnRig
             wantTab = -1;
         sawEmpty = sawEmpty || (turn.Active() && f.g.tab == turn.Target() && f.g.items.empty());
         CheckShown();
-        if (turn.Active() || d.Goal() == BagGoal::Tab)
-        {
-            if (press != 0)
-                turn.Hold(press, frame);
-            return;
-        }
-        const int again = turn.Release(!d.Busy() && f.g.mode == BagMode::List, frame);
-        if (again != 0)
-        {
-            sentEarly = sentEarly || f.g.items.empty();
-            Switch(again);
-            if (press != 0)
-                turn.Hold(press, frame);
-        }
-        else if (press != 0 && !d.Busy())
+        if (press != 0 && (turn.Active() || d.Goal() == BagGoal::Tab || !d.Busy()))
             Switch(press);
     }
 };
@@ -1735,66 +1720,55 @@ static void TestShowPocket(void)
     CHECK(!v.turning);
 }
 
-// A Left / Right pressed while a pocket loads (BagTurn::Hold / Release): it was lost (the game's list
-// still empty, the driver busy; 0.625 s after the first press was still too early).
-static void TestHeldTurn(void)
+// Left / Right pressed while a pocket loads: each shows its pocket at once, and the game goes straight to the
+// last one. Before, one press was held and the rest were lost (4K Windows tester: three or four presses a pocket).
+static void TestQuickTurns(void)
 {
-    {
-        BagTurn t;
-        CHECK(!t.Holding() && t.Release(true, 0) == 0);
-        CHECK(!t.Hold(0, 50) && !t.Holding());
-        CHECK(t.Hold(1, 100) && t.Holding());
-        CHECK(!t.Hold(-1, 101));                    // one at most: the first stays
-        CHECK(t.Release(false, 150) == 0 && t.Holding());
-        CHECK(t.Release(true, 160) == 1 && !t.Holding());
-        CHECK(t.Release(true, 161) == 0);           // sent once
-        CHECK(t.Hold(-1, 200));
-        CHECK(t.Release(false, 200 + BagTurn::HoldFrames) == 0 && t.Holding());
-        CHECK(t.Release(true, 201 + BagTurn::HoldFrames) == 0 && !t.Holding());   // too late: dropped
-        // It outlives the turn it was pressed in (lost or in) and a new Begin; Reset drops it.
-        CHECK(t.Hold(1, 300));
-        t.Begin(2, (int)Pocket::Items, std::vector<BagItem>(), 1, 0, 0, 300);
-        CHECK(t.Holding() && t.Update(BagGame(), true, 301) == BagTurn::Event::Lost && t.Holding());
-        t.Reset();
-        CHECK(!t.Holding());
-    }
-    // Against the fake Bag with the game's load (list mode or Busy): pressed twice while the game's list
-    // is empty, one press is held, sent once after the game has listed the new pocket, and the Bag ends
-    // two pockets on.
+    // Against the fake Bag with the game's load (list mode or Busy): the game's list still empty, three presses.
     for (int busy = 0; busy < 2; busy++)
     {
         TurnRig r(24, busy != 0);
+        r.predict = true;
         r.Switch(1);
         for (int i = 0; i < 100 && !(r.f.g.tab == 2 && r.f.g.items.empty()); i++)
             r.Step();
         CHECK(r.f.g.tab == 2 && r.f.g.items.empty() && r.turn.Active());
-        r.Step(1);
-        CHECK(r.turn.Holding());
-        r.Step(1);                                  // a third press: not held as well
-        CHECK(r.switched.size() == 1);
-        bool sentWithList = false;
-        for (int i = 0; i < 600 && (r.turn.Active() || r.d.Busy() || r.turn.Holding()); i++)
+        for (int to = 3; to <= 5; to++)
         {
-            const size_t before = r.switched.size();
+            r.Step(1);
+            CHECK(r.turn.Active() && r.turn.Target() == to && SameIds(r.Shown(), r.f.pockets[to]));
             r.Step();
-            if (r.switched.size() != before)
-                sentWithList = r.f.g.tab == 2 && SameIds(r.f.g.items, r.f.pockets[2]);
         }
-        CHECK(r.switched.size() == 2 && r.switched[1] == 3 && !r.sentEarly && r.mixed == 0);
-        CHECK(sentWithList);
-        CHECK(r.f.g.tab == 3 && SameIds(r.Shown(), r.f.pockets[3]) && r.f.commands == 2 && r.d.Failure().empty());
+        CHECK(r.f.commands == 1);                   // no tap while the game's list is empty
+        for (int i = 0; i < 600 && (r.turn.Active() || r.d.Busy()); i++)
+            r.Step();
+        CHECK(r.switched.size() == 4 && r.mixed == 0);
+        CHECK(r.f.g.tab == 5 && SameIds(r.Shown(), r.f.pockets[5]) && r.f.commands == 2 && r.d.Failure().empty());
     }
-    // The game stays unready longer than HoldFrames: the press is dropped, nothing turns twice.
+    // There and back before the game has turned: it ends where it was, whatever the first tap still does.
+    for (int gap = 0; gap < 30; gap++)
     {
-        TurnRig r(90, true);
+        TurnRig r(24);
+        r.predict = true;
+        const int start = r.f.g.tab;
         r.Switch(1);
-        for (int i = 0; i < 100 && !(r.f.g.tab == 2 && r.f.g.items.empty()); i++)
+        for (int i = 0; i < gap; i++) r.Step();
+        r.Step(-1);
+        for (int i = 0; i < 600 && (r.turn.Active() || r.d.Busy()); i++)
+            r.Step();
+        CHECK(r.f.g.tab == start && SameIds(r.Shown(), r.f.pockets[start]) && r.d.Failure().empty());
+    }
+    // An empty pocket on the way (no list to wait for): on after EmptyTabFrames.
+    {
+        TurnRig r(24);
+        r.f.pockets[2].clear();
+        r.Switch(1);
+        for (int i = 0; i < 100 && r.f.g.tab != 2; i++)
             r.Step();
         r.Step(1);
-        CHECK(r.turn.Holding());
-        for (int i = 0; i < 600 && (r.turn.Active() || r.d.Busy() || r.turn.Holding()); i++)
+        for (int i = 0; i < 600 && (r.turn.Active() || r.d.Busy()); i++)
             r.Step();
-        CHECK(r.switched.size() == 1 && !r.turn.Holding() && r.f.g.tab == 2 && r.f.commands == 1);
+        CHECK(r.f.g.tab == 3 && SameIds(r.Shown(), r.f.pockets[3]) && r.d.Failure().empty());
     }
 }
 
@@ -1940,7 +1914,7 @@ int main(int argc, char **argv)
     TestPocketRows();
     TestTurn();
     TestShowPocket();
-    TestHeldTurn();
+    TestQuickTurns();
     TestDraw(argc > 1 ? argv[1] : nullptr);
     if (s_failures != 0)
     {

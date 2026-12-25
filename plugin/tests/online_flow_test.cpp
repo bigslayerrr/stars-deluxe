@@ -121,6 +121,53 @@ int main()
         q.commands = { B("Yes", 0, 20), B("No", 0, -28) };
         check(BuildNativePrompt(q, "NBR", OnlineMode::Trade).card.mode == OnlineMode::Battle, "the rest as before");
     }
+    // Nobody in it. Still our page, with a line instead of the names; whatever else the game shows goes first, and never over
+    // the Plaza itself or a later page of the link.
+    {
+        OnlineNativeText t;
+        t.noGuests = true;
+        const NativePrompt p = BuildNativePrompt(t, "JoinFestaPlayerListSelect", OnlineMode::Trade);
+        check(p.kind == NativeKind::Guests && p.card.choices.empty() && p.card.emptyList && !p.card.body.empty(), "no guests: ours");
+        check(!p.card.title.empty() && p.card.mode == OnlineMode::Trade && !p.card.okChip && !p.card.yesNoChips, "no guests: title, no answers");
+        // Party, Bag, Summary, a page we don't know and no scene at all: never.
+        for (const char *s : { "FieldRo", "Box", "NBR", "RegulationSelect", "TeamSelect", "main:006481A0", "Battle", "P2PTrade", "Zukan",
+                               "main:00647FCC", "main:006488C8", "Status", "SomePage", "" })
+            check(BuildNativePrompt(t, s).kind == NativeKind::None, s);
+        // As OnlineNativeRead has it: a name on the list, so not nobody.
+        t.noGuests = false; t.guests = { B("Kai", -102, 60) };
+        check(!BuildNativePrompt(t, "").card.emptyList && BuildNativePrompt(t, "").card.choices.size() == 1, "a name: the list");
+        t.guests.clear(); t.noGuests = true;
+        t.block = "Communicating... Please wait.";
+        check(BuildNativePrompt(t, "JoinFestaPlayerListSelect").kind == NativeKind::Message, "a message goes first");
+        t.block.clear(); t.msgC = "What would you like to do?"; t.plazaC = { B("Link Battle", 0, 52), B("Cancel", 0, -92) };
+        check(BuildNativePrompt(t, "JoinFestaPlayerListSelect").kind == NativeKind::PlazaMenu, "the menu goes first");
+        check(BuildNativePrompt(OnlineNativeText(), "").kind == NativeKind::None, "no list, nothing of ours");
+    }
+    // The empty list as read: its rows laid out for a while with no name on them.
+    {
+        GuestPage g;
+        u32 tick = 100;
+        const auto run = [&](int ticks, bool rows, bool name) {
+            for (int i = 0; i < ticks; i++) { tick++; if (rows) { g.Row(false, tick); g.Row(true, tick); } if (name) g.Name(tick); } };
+        check(!g.Up(tick) && !g.Nobody(tick), "never seen");
+        run(10, true, false);
+        check(g.Up(tick) && !g.Nobody(tick), "just up: the names may still come");
+        run(15, true, false);
+        check(g.Nobody(tick), "up for a while: nobody");
+        run(1, true, true);
+        check(!g.Nobody(tick), "somebody came");
+        run(19, true, false);
+        check(!g.Nobody(tick), "a name gone for a moment");
+        run(5, true, false);
+        check(g.Nobody(tick), "everybody left");
+        run(11, false, false);
+        check(!g.Up(tick) && !g.Nobody(tick), "the page closed");
+        run(10, true, false);
+        check(!g.Nobody(tick), "opened again: from the start");
+        GuestPage half;
+        for (u32 i = 1; i < 60; i++) half.Row(false, i);
+        check(!half.Nobody(59), "one row alone isn't the list");
+    }
     // Link Trade's party: our two columns (0 2 4 | 1 3 5) as steps through the game's one list.
     {
         struct Case { int slot; PartyDir dir; int steps; bool own; };

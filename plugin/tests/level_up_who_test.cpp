@@ -1,12 +1,14 @@
 // Host test: the level-up card names the Pokemon that levelled up.
 // BattleScreen.cpp's lines that fill the card are cut out (cut.py) and run against a stand-in battle.
 #include "Settings.hpp"
+#include "UI/Layer.hpp"
 #include "UI/Record.hpp"
 #if __has_include("Screens/LevelUpWho.hpp")
 #include "Screens/LevelUpWho.hpp"
 #endif
 
 #include <3ds.h>
+#include <CTRPluginFramework.hpp>
 #include <algorithm>
 #include <cstdio>
 #include <string>
@@ -84,6 +86,46 @@ static void LevelUp(int i, const std::string &line1, const std::string &line2, b
     for (int f = 0; f < 5; f++) Check(!Frame(true).valid, what + ": the card goes");
 }
 
+// A caught or level-up card on its way out when the host stops drawing: PresentPlates' branch for
+// that and the check that has the top screen read for black each frame are the shipped lines.
+struct Plate { bool valid = false; std::string name; };
+static constexpr int PlateCount = 4;
+static Plate s_drawPlates[PlateCount], s_drawCaught, s_drawCaughtWas;
+static LevelCard s_drawLevel, s_drawLevelWas;
+static bool s_visible = false, s_drawStyled = true;
+static u8 s_drawToastCount = 0;
+static u64 s_drawFlagOutMs = 0;
+[[maybe_unused]] static CTRPluginFramework::Mutex s_drawLock;     // the cut branch takes it
+static UI::Layer s_plateLayer[PlateCount], s_levelLayer, s_msgLayer, s_caughtLayer;
+static void HostOff(void)
+{
+#include "build/battle_host_off.inc"
+}
+#include "build/battle_wanted.inc"
+static void CardsLeaveWhileHostOff(void)
+{
+    for (int which = 0; which < 3; which++)
+    {
+        const std::string what = which == 0 ? "caught card" : which == 1 ? "level-up card" : "both cards";
+        UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws;
+        // Shown, then handed over as on their way out (the plugin thread's lines).
+        if (which != 1) { s_drawCaught = Plate(); s_drawCaught.valid = true; s_drawCaught.name = "Rowlet"; }
+        if (which != 0) { s_drawLevel = LevelCard(); s_drawLevel.valid = true; s_drawLevel.name = "Rowlet"; s_drawLevel.level = 12; }
+        if (s_drawCaught.valid) { s_drawCaughtWas = s_drawCaught; s_drawCaught = Plate(); }
+        if (s_drawLevel.valid) { s_drawLevelWas = s_drawLevel; s_drawLevel = LevelCard(); }
+        Check(AnyBattleLayerWanted(), what + ": on its way out, the screen is checked");
+        UI::Record::BlockForTest().hostFlags = 0;
+        s_stubBusy = true;      // the plugin thread holds the lock this frame
+        HostOff();
+        Check(AnyBattleLayerWanted(), what + ": the lock busy, it waits for the next frame");
+        s_stubBusy = false;
+        HostOff();
+        Check(!AnyBattleLayerWanted(), what + ": the host stopped drawing while it left, and the screen is still checked every frame");
+        Check(!s_drawCaughtWas.valid && !s_drawLevelWas.valid, what + ": still on its way out");
+    }
+    s_stubBusy = true;
+}
+
 int main(void)
 {
     UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws;
@@ -111,6 +153,7 @@ int main(void)
             Frame(false);
             LevelUp(i, "", "", true, read, "no line");
         }
+    CardsLeaveWhileHostOff();
     std::printf("level_up_who_test: %d checks, %d failed\n", s_checks, s_fail);
     return s_fail ? 1 : 0;
 }

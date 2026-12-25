@@ -1,5 +1,5 @@
 diff --git a/src/citra_qt/stars_overlay.cpp b/src/citra_qt/stars_overlay.cpp
-index 0e03168..1dc3be3 100644
+index fbafdd5..e9aecad 100644
 --- a/src/citra_qt/stars_overlay.cpp
 +++ b/src/citra_qt/stars_overlay.cpp
 @@ -11,6 +11,7 @@
@@ -19,7 +19,7 @@ index 0e03168..1dc3be3 100644
  #include <QSettings>
  #include <QFontDatabase>
  #include <QFontMetricsF>
-@@ -1100,7 +1103,95 @@ StarsOverlay::~StarsOverlay() {
+@@ -1102,7 +1105,95 @@ StarsOverlay::~StarsOverlay() {
  #endif
  }
  
@@ -115,7 +115,7 @@ index 0e03168..1dc3be3 100644
      found = 0;
      applied_panel = 0xFF;
      layers.clear();
-@@ -1223,6 +1314,7 @@ bool StarsOverlay::ReadBlock(std::vector<u8>& block) {
+@@ -1226,6 +1317,7 @@ bool StarsOverlay::ReadBlock(std::vector<u8>& block) {
              for (u32 i = 0; i + sizeof(magic) <= page.size(); i += 4) {
                  if (std::memcmp(page.data() + i, magic, sizeof(magic)) == 0 && (block_size = probe(addr + i)) != 0) {
                      found = addr + i;
@@ -123,7 +123,7 @@ index 0e03168..1dc3be3 100644
                      LOG_INFO(Frontend, "Stars Deluxe overlay block found at {:08X}, {} bytes", found, block_size);
                      break;
                  }
-@@ -1251,7 +1343,15 @@ bool StarsOverlay::ReadBlock(std::vector<u8>& block) {
+@@ -1254,7 +1346,15 @@ bool StarsOverlay::ReadBlock(std::vector<u8>& block) {
      // layers itself.
      // 32 (as the Android app): this host draws OP_SLICE from Resources/stars-ui (battle D / E).
      // 256: it knows panel 5, Poke Pelago's place.
@@ -140,7 +140,7 @@ index 0e03168..1dc3be3 100644
      if (want_flags != host_flags)
          memory.Write32(*process, found + 12, want_flags);
      // The plugin's bottom-screen fallback: the renderer shows the real bottom screen as a corner
-@@ -1262,6 +1362,27 @@ bool StarsOverlay::ReadBlock(std::vector<u8>& block) {
+@@ -1265,6 +1365,27 @@ bool StarsOverlay::ReadBlock(std::vector<u8>& block) {
          // clears byte 31 then (battle commands, the field's lists and message box, the X menu,
          // the name keyboard) and maps the click onto its own layer.
          render_window->SetStarsTouchBlocked(new_panel == 0 && block[31] != 0);
@@ -168,7 +168,7 @@ index 0e03168..1dc3be3 100644
      const auto& layout = render_window->GetFramebufferLayout();
      // The window changed size while the panel is up: the custom layout below is in fixed pixels, so
      // the picture stayed at its old size until the panel closed. Take the single-screen rectangle
-@@ -1471,6 +1592,28 @@ void StarsOverlay::Tick() {
+@@ -1474,6 +1595,28 @@ void StarsOverlay::Tick() {
      if (++calls_until_shot_check >= 15) {
          calls_until_shot_check = 0;
          const std::string sdmc = FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir);
@@ -197,7 +197,7 @@ index 0e03168..1dc3be3 100644
          // usum-rec.req: "FRAMES [SCALE [QUALITY]] DIR" records FRAMES frames as DIR/00000.jpg...
          // (the picture at SCALE x the 3DS screen, the overlay on it), then writes DIR/done.txt.
          if (rec_left == 0 && FileUtil::Exists(sdmc + "usum-rec.req")) {
-@@ -2153,6 +2296,8 @@ void StarsOverlay::PaintPlan(QPainter& p, const Plan& plan) {
+@@ -2156,6 +2299,8 @@ void StarsOverlay::PaintPlan(QPainter& p, const Plan& plan) {
      p.save();
      p.translate(top_rect.left() + (top_rect.width() - 400.0 * scale) / 2.0, top_rect.top());
      p.scale(scale, scale);
@@ -207,10 +207,10 @@ index 0e03168..1dc3be3 100644
          Layer* layer = item.layer;
          const float pr = item.progress;
 diff --git a/src/citra_qt/stars_overlay.h b/src/citra_qt/stars_overlay.h
-index 6dc2b4e..abde0dd 100644
+index aa8f5db..41d6713 100644
 --- a/src/citra_qt/stars_overlay.h
 +++ b/src/citra_qt/stars_overlay.h
-@@ -317,6 +317,10 @@ private:
+@@ -348,6 +348,10 @@ private:
      float display_scale = 1.0f;
      // The top screen's rectangle in this widget (logical pixels).
      QRectF top_rect;

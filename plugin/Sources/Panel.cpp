@@ -18,6 +18,7 @@
 
 #include "Cursor.hpp"
 #include "Framebuffer.hpp"
+#include "PerfGate.hpp"
 #include "Screens/BattleScreen.hpp"
 #include "Settings.hpp"
 #include "Shot.hpp"
@@ -764,8 +765,14 @@ namespace OneScreen
         // Nothing to show: the game's bottom screen is black (it is during a Fly, a fade),
         // or a corner panel would sit on the HD dialogue box.
         static int s_blackBottom = 0;
+        static PerfGate::ReadPace s_blackPace;   // not in every swap of a loading screen; the last answer stands
         bool black = s_bottomFb != 0 && s_mode != PanelMode::Off;
-        if (black)
+        const bool paced = (PerfGate::Get() & PerfGate::BlackGate) != 0;
+        if (!black)
+            s_blackPace.Reset();
+        const bool read = !black || !paced
+            || s_blackPace.Due(osGetTime(), s_blackBottom >= 2 && !s_flyingMap ? PerfGate::BlackGap : PerfGate::ReadGap);
+        if (black && read)
         {
             const u8 *fb = reinterpret_cast<const u8 *>(s_bottomFb);
             for (u32 iy = 1; iy <= 3 && black; iy++)
@@ -775,7 +782,8 @@ namespace OneScreen
                     black = p[0] < 12 && p[1] < 12 && p[2] < 12;
                 }
         }
-        s_blackBottom = black ? s_blackBottom + 1 : 0;
+        if (read)
+            s_blackBottom = black ? s_blackBottom + 1 : 0;
         // Our frame round the flying map goes with the map's first black frame, not one later.
         const bool flying = s_flyingMap && UI::Record::HostPlacesFlyingMap();
         std::string l1, l2, nm;
@@ -1001,6 +1009,8 @@ namespace OneScreen
         case PanelMode::Full:  SetPanelMode(PanelMode::Off);   break;
         }
     }
+
+    unsigned long PanelTopFrames(void) { return s_topFrames; }
 
     std::string PanelStatus(void)
     {

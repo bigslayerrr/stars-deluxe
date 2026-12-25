@@ -260,6 +260,16 @@ namespace Hud
             return;
         }
         Slices::Draw(canvas, "button_blank_31", x, y, alpha);
+        if (GetSettings().glyphs == GlyphFamily::PlayStation)
+        {
+            // Its shape, on the design grid: the same numbers with the stretch off (see EdgeFont).
+            float a = 1.f, c = 0.f;
+            Record::StretchOf(canvas.RecordSlot(), a, c);
+            Record::SetStretch(canvas.RecordSlot(), 1.f, 0.f);
+            UI::Design::PadShape(canvas, T::ButtonName(b, GlyphFamily::PlayStation), x + 15.5f, y + 15.5f, 31.f / 32.f, alpha);
+            Record::SetStretch(canvas.RecordSlot(), a, c);
+            return;
+        }
         Text(canvas, T::ButtonName(b, GetSettings().glyphs), x + 15.5f, y + 15.5f, 17.f, Rgb(0x14, 0x18, 0x2B), NoInk, alpha,
              31.f, Align::Center);
     }
@@ -1802,7 +1812,9 @@ namespace Hud
         {
             HSlice(canvas, "button_blank_31", x + 7.f, y + 6.5f, alpha);
             static const HFont face = { 17.f, 1000, false, 0.f, 0.f, 0.f };
-            HText(canvas, T::ButtonName(b, GetSettings().glyphs), x + 22.5f, y + 22.f, face, Rgb(0x14, 0x18, 0x2B), NoInk, alpha,
+            if (GetSettings().glyphs == GlyphFamily::PlayStation)
+                DZ::PadShape(canvas, T::ButtonName(b, GlyphFamily::PlayStation), x + 22.5f, y + 22.f, 31.f / 32.f, alpha);
+            else HText(canvas, T::ButtonName(b, GetSettings().glyphs), x + 22.5f, y + 22.f, face, Rgb(0x14, 0x18, 0x2B), NoInk, alpha,
                   DZ::Anchor::Mid, DZ::Align::Center);
         }
         HText(canvas, label, x + 48.f, y + 22.f, ChipFont, White, NoInk, alpha, DZ::Anchor::Mid);

@@ -107,6 +107,7 @@ static void TestHostPanel()
     std::vector<u8> bottom(320 * 720, 0xA0), top(400 * 720, 0xA0);
     const Screen bs = {false, 1, 720, (u32)bottom.data()}, ts = {true, 1, 720, (u32)top.data()};
     const auto told = [&](PanelMode mode) {
+        testNowMs += 33;   // the next picture of a 30 fps scene
         SetPanelMode(mode);
         R::sent = -1;
         DrawPanel(bs);
@@ -173,6 +174,37 @@ static void TestHostPanel()
         CHECK(told(GetPanelMode()) == 2);
     }
     PanelSetBattleCovered(false);
+    // A loading screen behind Refresh's large window: hundreds of swaps a second. The picture is read now and then only
+    // (a swap in between that would be lit doesn't count), and the window is away while it is black and back after it.
+    const auto swap = [&](int ms) {
+        testNowMs += ms;
+        SetPanelMode(PanelMode::Full);
+        R::sent = -1;
+        DrawPanel(bs);
+        DrawPanel(ts);
+        return R::sent;
+    };
+    const auto paint = [&](u8 v) { std::fill(bottom.begin(), bottom.end(), v); };
+    for (bool gated : {true, false})
+    {
+        testPerfGate = gated ? PerfGate::BlackGate : 0;
+        paint(0xA0);
+        CHECK(swap(33) == 2);
+        paint(0);
+        CHECK(swap(3) == 2);
+        int until = 0;
+        while (swap(3) != 0 && until < 20) until++;
+        CHECK(gated ? until >= 5 && until <= 9 : until == 0);
+        swap(30);                        // read here
+        paint(0xA0);
+        CHECK(swap(3) == (gated ? 0 : 2));
+        paint(0);
+        CHECK(swap(3) == (gated ? 0 : 2));
+        CHECK(swap(33) == 0);
+        paint(0xA0);
+        CHECK(swap(33) == 2);
+    }
+    testPerfGate = PerfGate::BlackGate;
     R::active = R::placesFlyingMap = R::placesPelago = false;
 }
 

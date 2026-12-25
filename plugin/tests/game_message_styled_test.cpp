@@ -37,7 +37,7 @@ static std::vector<State> States(void)
             return Screens::LinkMoving(clock);
         }, [v, mode, hits](const std::vector<Op> &ops, bool honey) {
             CHECK(v.mode == mode && Says(ops, mode == OnlineMode::None ? T("online.festival_plaza", "Festival Plaza") : OnlineModeTitle(mode)));
-            CHECK(Says(ops, v.title.empty() ? v.body : v.title));
+            CHECK(Says(ops, v.title.empty() || v.emptyList ? v.body : v.title));
             for (const std::string &c : v.choices) CHECK(Says(ops, c));
             CHECK(s_hits.size() == hits && s_plates.size() == v.choices.size());
             // The answers' tap areas: one after the other, none on another, big enough for a finger.
@@ -104,6 +104,9 @@ static std::vector<State> States(void)
     t = OnlineNativeText();
     t.guests = Buttons({ "Kai" });
     card("guests-1", BuildNativePrompt(t, "FieldRo").card, OnlineMode::None, 2);
+    t = OnlineNativeText();
+    t.noGuests = true;
+    card("guests-0", BuildNativePrompt(t, "JoinFestaPlayerListSelect", OnlineMode::Trade).card, OnlineMode::Trade, 1);
     t = OnlineNativeText();
     t.block = "What would you like to do?"; t.nbr = Buttons({ "Let the battle begin!", "Check the rules", "Back" });
     card("lobby", BuildNativePrompt(t, "NBR").card, OnlineMode::Battle, 2);

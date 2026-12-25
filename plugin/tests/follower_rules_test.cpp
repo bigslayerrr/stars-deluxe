@@ -520,6 +520,16 @@ static void TestSlopes()
         float q[4]; TiltedYaw(0.7f, 0, 0, q);
         CHECK(q[0] == 0 && q[1] == std::sin(0.35f) && q[2] == 0 && q[3] == std::cos(0.35f));
     }
+    // Its idle not known yet (it hasn't stood still since it came out): up to the ground, never down.
+    {
+        float target = 9, floorLift = 9;
+        LiftBeforeIdle(-18, -18.4f, 50, target, floorLift);          // Rowlet's run
+        CHECK(Near(target, 18.4f) && Near(floorLift, 17));
+        LiftBeforeIdle(-10, 0, 50, target, floorLift);               // a motion that isn't known either: this picture's own joint
+        CHECK(target == 0 && Near(floorLift, 9));
+        LiftBeforeIdle(30, 12, 50, target, floorLift);               // one that hovers stays up there
+        CHECK(target == 0 && floorLift < 0);
+    }
     // Up and down: the right height, both discs of a long body lie on the ground; flat ones went 5 cm and more into it.
     for (float g : { tan5, -tan5, 0.25f })
     {

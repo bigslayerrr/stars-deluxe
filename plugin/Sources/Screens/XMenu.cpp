@@ -11,6 +11,7 @@
 #include "AutoPanel.hpp"
 #include "Buttons.hpp"
 #include "Framebuffer.hpp"
+#include "PerfGate.hpp"
 #include "Panel.hpp"
 #include "Scene.hpp"
 #include "Widescreen.hpp"
@@ -26,6 +27,7 @@
 #include "UI/Device.hpp"
 #include "UI/ScreenBuffer.hpp"
 #include "UI/Layer.hpp"
+#include "UI/StyleD.hpp"
 #include "UI/Theme.hpp"
 #include "Settings.hpp"
 
@@ -334,6 +336,12 @@ namespace OneScreen
             UI::Record::Path(slot, band1, 4, UI::Rgb(255, 255, 255, 0x12));
             UI::Record::Path(slot, band2, 4, UI::Rgb(255, 255, 255, 0x0C));
         }
+        UI::Surface surface{};
+        surface.format = UI::PixelFormat::RGBA8;
+        surface.width = 400;
+        surface.height = 240;
+        UI::Canvas canvas(surface, 0, 0, 1.0f);
+        canvas.SetRecord(slot);
         if (stage >= 2)
         {
             // Sunlit rings behind the icon: they grow out of the centre.
@@ -348,21 +356,32 @@ namespace OneScreen
             // The name, large, white with an outline in the card's dark tone.
             const std::string label = XMenuEntryLabel(entry);
             const s32 h = 26;
-            const s32 w = std::min<s32>(380, UI::Theme::MeasureText(label, UI::Theme::TextSize::Body) * h / 19 + 4);
-            const bool game = UI::Theme::UsingGameFont();
-            UI::Record::Tag(slot, (u16)(tag + 3), 220);
-            UI::Record::Text(slot, label, (s32)cx - w / 2, (s32)cy + 58, w, h, white, CardMix(e.color, black, 150),
-                             (UI::Record::Font)((game ? UI::Record::FontGame : UI::Record::FontSystem) | UI::Record::FontFit));
+            if (GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices())
+            {
+                // Edge / Honeycomb: in the player's font (ui_font), as the menu it comes from and the screen it opens.
+                UI::MenuKit::TextStyle name;
+                name.size = 80.f;
+                name.colour = white;
+                name.outline = UI::Design::Outline::O3;
+                name.outlineColour = CardMix(e.color, black, 150);
+                // Faded in as a group: the hosts cut a tagged OpText2's fade at its baseline (they take that for its top).
+                const bool off = UI::Entrance::MotionOf(GetSettings().menuMotion) == UI::Entrance::Motion::Off;
+                if (!off) canvas.Group((u16)(tag + 3), UI::Entrance::Pack(UI::Entrance::From::Still, 0));
+                UI::MenuKit::Text(canvas, label, UI::Rect{ (s32)cx - 190, (s32)cy + 58, 380, h }, name, UI::Align::Center);
+                if (!off) canvas.Group(0);
+            }
+            else
+            {
+                const s32 w = std::min<s32>(380, UI::Theme::MeasureText(label, UI::Theme::TextSize::Body) * h / 19 + 4);
+                const bool game = UI::Theme::UsingGameFont();
+                UI::Record::Tag(slot, (u16)(tag + 3), 220);
+                UI::Record::Text(slot, label, (s32)cx - w / 2, (s32)cy + 58, w, h, white, CardMix(e.color, black, 150),
+                                 (UI::Record::Font)((game ? UI::Record::FontGame : UI::Record::FontSystem) | UI::Record::FontFit));
+            }
         }
         if (stage >= 3)
         {
             // The icon in the halo, drawn as the X menu draws it, larger.
-            UI::Surface surface{};
-            surface.format = UI::PixelFormat::RGBA8;
-            surface.width = 400;
-            surface.height = 240;
-            UI::Canvas canvas(surface, 0, 0, 1.0f);
-            canvas.SetRecord(slot);
             XMenuDrawIcon(canvas, e.name, cx, cy, 22.0f, white, CardMix(e.color, white, 60));
             // Three dots under the name, one lit, going round while the game loads.
             for (int i = 0; i < 3; i++)
@@ -386,7 +405,9 @@ namespace OneScreen
         }
         // Under the return card: is the game's own picture (no overlay in it) lit yet? A sparse
         // grid's mean brightness; a dark cave or night field is still far above the fade's black.
-        if (s_cardReturn && s_cardEntry >= 0)
+        static PerfGate::ReadPace s_litPace;
+        if (s_cardReturn && s_cardEntry >= 0
+            && ((PerfGate::Get() & PerfGate::BlackGate) == 0 || s_litPace.Due(osGetTime(), PerfGate::ReadGap)))
         {
             const FbLayout fb = GetLayout(screen);
             u32 sum = 0, n = 0;

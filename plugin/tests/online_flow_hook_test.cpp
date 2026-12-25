@@ -75,7 +75,8 @@ namespace OneScreen
     void CaptureNativeChoiceHits(std::vector<UI::Rect> *sink) { s_sink = sink; }
     void DrawOnlineNativeCard(UI::Canvas &canvas, const OnlineNativeCardView &view)
     {
-        UI::Theme::DrawText(canvas, "old " + view.title + view.body, UI::Rect{ 10, 10, 300, 20 }, UI::Theme::TextStyle());
+        UI::Theme::DrawText(canvas, "old " + (view.emptyList ? view.body : view.title + view.body), UI::Rect{ 10, 10, 300, 20 }, UI::Theme::TextStyle());
+        if (view.emptyList) UI::Theme::DrawText(canvas, "over " + view.title, UI::Rect{ 10, 30, 300, 20 }, UI::Theme::TextStyle());
         for (size_t i = 0; i < view.choices.size(); i++) if (s_sink != nullptr) s_sink->push_back(UI::Rect{ 100, 50 + 20 * (UI::s32)i, 200, 18 });
     }
     void CursorMoveTo(u32 x, u32 y) { s_cursorAt = { x, y }; }
@@ -259,6 +260,62 @@ int main()
     CHECK(Draws("Festival Plaza") && !Draws("Link Battle") && !Draws("Link Trade"));
     s_text = OnlineNativeText();
     Play(10);
+
+    // Nobody in the list yet. Our page all the same, in each look: the link's title, the line, B Back. No A for it.
+    for (int look = 0; look < 3; look++)
+    {
+        Look(look == 0 ? UiStyle::Current : look == 1 ? UiStyle::AlolaEdge : UiStyle::Honeycomb);
+        s_scene = "JoinFestaPlayerListSelect";
+        s_link = OnlineMode::Trade;
+        s_text = OnlineNativeText();
+        s_text.noGuests = true;
+        Play(40);
+        CHECK(OnlineFlowShown() && Draws("Nobody") && s_captured == (KEY_A | KEY_DUP | KEY_DDOWN | KEY_B) && s_plates.empty());
+        CHECK(look == 0 ? Draws("over Guests") : Draws("Link Trade"));
+        // A does nothing, here or in the game's page; B is a tap on the game's own Back.
+        Clear();
+        s_pad = KEY_A; Play(3);
+        CHECK(s_taps.empty() && s_pressed.empty() && OnlineFlowShown());
+        s_pad = KEY_B; Play(3);
+        CHECK(s_taps.size() == 1 && s_taps[0].x == 20 && s_taps[0].y == 226 && s_pressed.empty() && !s_heldAtTap && s_captured == 0);
+        Play(60);
+        // Somebody arrives: the list, its cursor on them, A taps their row. Then a second one, and both leave.
+        s_text = OnlineNativeText();
+        s_text.guests = { { "Kai", -102.f, 60.f } };
+        Play(40);
+        CHECK(!Draws("Nobody") && s_plates.size() == 1 && s_captured == (KEY_A | KEY_DUP | KEY_DDOWN | KEY_B));
+        Clear();
+        s_pad = KEY_A; Play(2);
+        CHECK(s_taps.size() == 1 && s_taps[0].x == 58 && s_taps[0].y == 60);
+        Play(60);
+        s_text.guests.push_back({ "Mo", -102.f, 20.f });
+        Play(40);
+        CHECK(s_plates.size() == 2);
+        s_text = OnlineNativeText();
+        s_text.noGuests = true;
+        Play(40);
+        CHECK(Draws("Nobody") && s_plates.empty() && s_captured == (KEY_A | KEY_DUP | KEY_DDOWN | KEY_B));
+        if (look > 0)
+        {
+            // By touch: Back only, once, the finger off the game's button.
+            Clear();
+            CHECK(s_hits.size() == 1 && Tap(B::B) && s_taps.size() == 1 && s_taps[0].x == 20 && s_pressed.empty() && !s_heldAtTap);
+            Play(60);
+        }
+        // The page closed: nothing of ours, no button taken.
+        s_text = OnlineNativeText();
+        Play(10);
+        CHECK(!OnlineFlowShown() && s_captured == 0 && !OnlineFlowTakesTaps());
+        // The Plaza under it is never covered, nor a Summary opened there.
+        for (const char *other : { "FieldRo", "Status" })
+        {
+            s_scene = other; s_text.noGuests = true;
+            Play(40);
+            CHECK(!OnlineFlowShown() && s_captured == 0);
+        }
+        s_text = OnlineNativeText();
+        Play(10);
+    }
 
     // Link Trade, choosing from the party: two columns drawn (0 2 4 left, 1 3 5 right) over the game's one list. Our moves are the
     // game's presses to the slot drawn there; Right from the right column goes into the box as before; nothing past the edges.

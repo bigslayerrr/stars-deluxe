@@ -1451,6 +1451,10 @@
     "text": "60 FPS sur la carte : {value}",
     "note": "Stars menu entry; {value} is on/off. Max 30"
   },
+  "stars.fps60.slow": {
+    "text": "60 FPS trop lent ici : retour à 30. Pour 60 : Paramètres > Débogage > Fréquence d’horloge du CPU à 200 %.",
+    "note": "Notice when 60 FPS Field turned itself off; the app menu names as the app writes them. Max 115"
+  },
   "stars.fps60.note": {
     "text": "60 images par seconde sur la carte (combats et menus restent à 30). Un Pokémon qui vous suit alourdit le jeu : si la carte ralentit, désactivez. Enregistré dans usum-onescreen.ini.",
     "note": "Stars menu description. Max 200"

@@ -229,9 +229,9 @@ namespace Cable
     [[maybe_unused]] static bool StopWalk(Log &) { return false; }
     // A B kept for the item menu (the row tap): none here.
     [[maybe_unused]] static void LateB(Log &) {}
-    static struct { bool Active(void) const { return false; } bool Hold(int, u32) { return false; } } s_turn;
-    static const u32 MoveLeft = Key::DPadLeft | Key::CPadLeft, MoveRight = Key::DPadRight | Key::CPadRight;
-    static u32 s_frames = 0;
+    static struct { bool Active(void) const { return false; } } s_turn;
+    // A Left / Right press while a pocket loads: no pocket changes here.
+    [[maybe_unused]] static void TurnOn(u32, Log &) {}
     struct UI { struct Record { static bool HostTapsOnPicture(void) { return false; } }; };
     static int s_bagA = 0;
     static void HandleInput(u32, Log &) { if (CaptureRealPressed() & KEY_A) s_bagA++; }

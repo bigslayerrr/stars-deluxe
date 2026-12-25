@@ -6,6 +6,10 @@
 #include <cstdio>
 
 #include "ActionQueue.hpp"
+#include "Fps60Pace.hpp"
+#include "Panel.hpp"
+#include "Screens/Notice.hpp"
+#include "Lang.hpp"
 #include "Where.hpp"
 
 // Read by the asm below (game threads): 0 stock step, 1 whole steps on even vblanks only,
@@ -820,12 +824,27 @@ namespace OneScreen
         if (s_fastRun > s_fastMax) s_fastMax = s_fastRun;
     }
 
+    static Fps60Pace s_pace;
+    static bool s_tooSlow = false;   // the app can't make 60: 30 until the setting is switched off and on again
+
     std::string Fps60Update(bool enabled, const std::string &scene, int fieldState)
     {
         CountMismatch(Manager());
         // Only while walking freely: events, menus, battles and everything else stay at 30,
         // because nothing but the player and model animation is rescaled.
-        const bool want = enabled && scene == SceneField && fieldState == 0;
+        bool want = enabled && scene == SceneField && fieldState == 0 && !s_tooSlow;
+        if (!enabled)
+        {
+            s_tooSlow = false;
+            s_pace.Reset();
+        }
+        if (want && s_on && s_pace.TooSlow(osGetTime(), PanelTopFrames()))
+        {
+            s_tooSlow = true;
+            want = false;
+            ShowNotice(TR("stars.fps60.slow", "60 FPS runs too slow here, so back to 30. For 60: Settings > Debug > CPU Clock Speed at 200%.",
+                          "Notice when 60 FPS Field turned itself off; the app menu names as the app writes them. Max 115"), NoticeKind::Problem, 480);
+        }
         const u32 gm = Manager();
         // Debug (ledge hops, tester 7 Dec): field state changes and sudden player moves while on.
         static int s_lastState = -2;
@@ -855,6 +874,9 @@ namespace OneScreen
             if (gm != 0 && *(const u8 *)(gm + FrameMode) == 0)
                 *(u8 *)(gm + ReqFrameMode) = 1;
             s_on = false;
+            if (s_tooSlow)
+                return (trace.empty() ? "" : trace + "\n")
+                       + Utils::Format("fps60: off, only %lu pictures a second (the CPU clock is too low)", (unsigned long)s_pace.lastRate);
             return (trace.empty() ? "" : trace + "\n") + "fps60: off";
         }
         if (scene == SceneField)

@@ -2160,6 +2160,8 @@ namespace OneScreen
                     if (s_curLowOk) ceilLift = g.lo[s_animIdle] - s_curLow + (Leaper(s_gSpecies) ? 0.05f : LeapCeil) * s_fp.height * upm / (s_scale > 0.0001f ? s_scale : 1.0f);
                 }
                 const float h = s_fp.height * upm / (s_scale > 0.0001f ? s_scale : 1.0f);   // model units
+                if (s_groundOn && !idleKnown && s_curLowOk)
+                    FollowerRules::LiftBeforeIdle(s_curLow, s_curAnim >= 0 && s_curAnim < 8 && g.have[s_curAnim] ? g.lo[s_curAnim] : 0.0f, h, target, floorLift);
                 if (target > h) target = h;
                 if (target < -0.6f * h) target = -0.6f * h;
                 // The idle itself on the ground (owner, 14 Dec: Haunter only showed the top of its
@@ -2704,9 +2706,58 @@ namespace OneScreen
         u32 s_leadAge = 0;
         const u32 LeadEvery = 15;
 
+        // Outlines: the game has a drawing pass only for a story scene's own Pokemon, off while none is loaded. It takes
+        // everything of the scene marked for it, also things never meant to be seen that way: the square around each
+        // footprint in sand, small parts of the surfboards at a beach. While ours is out, only our model gets its outline
+        // there. The pass (vtable 0x64DA1C) draws in slot 3, (pass, picture to draw into); for each entry it asks a picker
+        // (0x64E5B4) for the shader, 0 = not in this pass (the game's own answer for materials of outline type 2). An
+        // entry's object is at +0x18 (its +0x48), its material's type at [[+0x48] +0x28] +0x25C. Type 3 stays in: people,
+        // who only hide the outline of what is behind them.
+        const u32 OutlinePassSlot = 0x64DA28, FnOutlinePass = 0x431080, OutlinePickSlot = 0x64E5B4, FnOutlinePick = 0x4C4474;
+        bool s_fixLines = true;
+        bool s_linesOn = false;                         // only while the pass draws
+        u32 s_linesNode[2] = { 0, 0 };                  // our model's object (0: still loading)
+        u32 s_linesKept = 0, s_linesOut = 0;            // the last frame's
+
+        u32 OutlinePick(u32 self, u32 context, u32 entry)
+        {
+            if (s_linesOn)
+            {
+                const u32 node = *(const u32 *)(entry + 0x18) - 0x48;
+                if (node != s_linesNode[0] && node != s_linesNode[1]
+                    && *(const u32 *)(*(const u32 *)(*(const u32 *)(entry + 0x48) + 0x28) + 0x25C) != 3) { s_linesOut++; return 0; }
+                s_linesKept++;
+            }
+            return ((u32 (*)(u32, u32, u32))FnOutlinePick)(self, context, entry);
+        }
+        void OutlinePass(u32 pass, u32 target)
+        {
+            const u32 trial = s_owned && s_fixLines ? Trial() : 0;
+            if (trial)
+            {
+                s_linesKept = s_linesOut = 0;
+                for (u32 slot = 0; slot < 2; slot++)
+                {
+                    const u32 m = SlotModelOf(trial, slot), pm = m ? Read32(m + 0x20) : 0;
+                    s_linesNode[slot] = pm ? Read32(pm + 4) : 0;
+                }
+                s_linesOn = true;
+            }
+            ((void (*)(u32, u32))FnOutlinePass)(pass, target);
+            s_linesOn = false;
+        }
+        void InstallOutlinePass(void)
+        {
+            if (Read32(OutlinePassSlot) != FnOutlinePass || Read32(OutlinePickSlot) != FnOutlinePick) return;
+            Process::Patch(OutlinePickSlot, (u32)&OutlinePick);
+            Process::Patch(OutlinePassSlot, (u32)&OutlinePass);
+        }
+        u32 s_brightLoader = 0;         // the loader whose brightness byte we set (Brighten), and in which zone:
+        u16 s_brightZone = 0;           // the next map's loader can stand at the same address
         // Our model is gone, or was never ours: drop every flag of it without calling the game.
         void ForgetModel(void)
         {
+            s_brightLoader = 0;
             s_owned = false; s_shown = false; s_follow = false; s_placed = false; s_tick = false;
             s_tinted = false; s_rec = Rec::Out; s_recallScale = 1.0f; s_blockT = 0; s_trailBlockT = 0; s_noRoom = false; s_shWant = false;
             s_recallNow = false; s_loadStuck = false; s_finishTried = false; s_loadFrames = 0; s_tearFrames = 0;
@@ -2737,6 +2788,31 @@ namespace OneScreen
                 RemoveShim();   // a scene's own Pokemon must not get our form and colours
                 s_log.Say("follower: load of species %u stuck in state %u, given up", (unsigned)s_loaded.species, (unsigned)state);
             }
+        }
+
+        // The game's shared Pokémon loader (trial +0x10) notes at +0x3C that it made memory blocks for a model, and
+        // its own teardown (FieldRo 0x6E61AC) frees them but leaves the note standing. The Poké Finder uses the same
+        // loader without such blocks: closing its camera then freed what was never made, and the game ended on a
+        // black screen. Taken back once our model is wholly gone; without a follower it is 0 there too.
+        void ClearBlocksNote(u32 trial)
+        {
+            const u32 loader = Read32(trial + 0x10);
+            if (loader != 0 && (loader & 3) == 0 && Readable(loader, 0x58)) *(volatile u8 *)(loader + 0x3C) = 0;
+        }
+
+        // Indoors the game shows a scene's own Pokemon at 70 % brightness: the loader's byte +0x3D, from the area's data
+        // when it is made, is 0 there and its frame step (FieldRo 0x6E5F88) then tints them 0.7 instead of 1.0. Beside
+        // the people, who keep their light, ours looked too dark. Set while ours is out, and taken back for the scenes.
+        bool s_fixBright = true;
+        void Brighten(u32 trial, bool on)
+        {
+            const u32 loader = trial ? Read32(trial + 0x10) : 0;
+            if (loader == 0 || (loader & 3) != 0 || !Readable(loader, 0x58)) { s_brightLoader = 0; return; }
+            volatile u8 &full = *(volatile u8 *)(loader + 0x3D);
+            const u16 zone = ReadWhere().zone;
+            if (on && full == 0) { full = 1; s_brightLoader = loader; s_brightZone = zone; }
+            else if (!on && s_brightLoader == loader && s_brightZone == zone) full = 0;
+            if (!on) s_brightLoader = 0;
         }
 
         void Unload(u32 trial)
@@ -2771,6 +2847,7 @@ namespace OneScreen
                     s_gaveUp = false;
                     s_log.Say("follower: species %u finished unloading after %lu frames", (unsigned)s_loaded.species, (unsigned long)s_tearFrames);
                 }
+                if (s_owned) { ClearBlocksNote(trial); Brighten(trial, false); }
                 s_owned = false; s_tearFrames = 0;
             }
             else if (++s_tearFrames == FollowerRules::TeardownMax)
@@ -2952,13 +3029,14 @@ namespace OneScreen
                 s_shMidOk = false; s_slopeOk = false; s_jWMax = 0;
                 SizeFor(want.species, want.form);
                 s_plazaRefusedNow = false;
-                if (StartLoad(trial, 0, want.species, 0, 0x3F800000)) { s_owned = true; s_ownTrial = trial; s_loadFrames = 0; s_finishTried = false; s_loadStuck = false; s_lifeLoads++; s_plaza = FollowerRules::PlazaMemo(); }
+                if (StartLoad(trial, 0, want.species, 0, 0x3F800000)) { s_owned = true; InstallOutlinePass(); s_ownTrial = trial; s_loadFrames = 0; s_finishTried = false; s_loadStuck = false; s_lifeLoads++; s_plaza = FollowerRules::PlazaMemo(); }
                 else if (s_plazaRefusedNow) FollowerRules::PlazaRemember(s_plaza, w.zone, s_gameFrames);
                 return;
             }
             if (ready && model && !s_shown && !s_offWant)
             {
                 SayMemory(trial);
+                Brighten(trial, s_fixBright);
                 ((void (*)(u32, s32, bool))FnDisp)(trial, 0, true);
                 s_trackSlot = 0; s_placed = false; s_curAnim = -1; s_lastTick = 0; s_follow = !s_actor.on; s_shown = true;
                 s_callOffs = 0;   // three in a row end it for the session, not three in ten hours
@@ -3579,11 +3657,12 @@ namespace OneScreen
         if (std::sscanf(args.c_str(), "fix %31s %d", word, &a) == 2)
         {
             const std::string n = word;
-            if (n == "safety") s_fixSafety = a != 0; else if (n == "water") s_fixWater = a != 0; else if (n == "ride") s_fixRide = a != 0; else if (n == "push") s_fixPush = a != 0; else if (n == "slope") s_fixSlope = a != 0; else if (n == "ball") s_fixBall = a != 0; else if (n == "fainted") s_fixFainted = a != 0;
-            else return "follow: fix safety|ball|fainted|water|ride|push|slope 0|1";
+            if (n == "lines") s_fixLines = a != 0; else if (n == "bright") { s_fixBright = a != 0; if (s_owned) Brighten(Trial(), s_fixBright); } else if (n == "safety") s_fixSafety = a != 0; else if (n == "water") s_fixWater = a != 0; else if (n == "ride") s_fixRide = a != 0; else if (n == "push") s_fixPush = a != 0; else if (n == "slope") s_fixSlope = a != 0; else if (n == "ball") s_fixBall = a != 0; else if (n == "fainted") s_fixFainted = a != 0;
+            else return "follow: fix lines|bright|safety|ball|fainted|water|ride|push|slope 0|1";
         }
         if (args.compare(0, 3, "fix") == 0)
-            return Utils::Format("follow: net water %d ride %d push %d; given up %d, called off %lu, stuck loads %lu, stuck unloads %lu, pushed and stood %lu, put away for it %lu\n",
+            return Utils::Format("follow: lines %d: %lu parts drawn, %lu left out; bright %d, set %d\n", (int)s_fixLines, (unsigned long)s_linesKept, (unsigned long)s_linesOut, (int)s_fixBright, (int)(s_brightLoader != 0))
+                 + Utils::Format("follow: net water %d ride %d push %d; given up %d, called off %lu, stuck loads %lu, stuck unloads %lu, pushed and stood %lu, put away for it %lu\n",
                                  (int)s_fixWater, (int)s_fixRide, (int)s_fixPush, (int)s_gaveUp, (unsigned long)s_callOffs, (unsigned long)s_stuckLoads,
                                  (unsigned long)s_stuckTears, (unsigned long)s_pushStills, (unsigned long)s_pushAways)
                  + Utils::Format("follow: fix safety %d ball %d fainted %d; stale fixes %lu, plaza skips %lu, swap recalls %lu",

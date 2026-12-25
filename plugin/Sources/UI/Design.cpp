@@ -337,6 +337,31 @@ namespace OneScreen
                 if (slot >= 0) Record::StrokeRectF(slot, Sx(x), Sy(y), Sl(w), Sl(h), Sl(radius), c, Sl(thickness));
             }
 
+            void PadShape(Canvas &canvas, const std::string &name, float cx, float cy, float k, float alpha, const Color *flat)
+            {
+                const bool cross = name == "Cross", circle = name == "Circle", square = name == "Square";
+                Color c = flat != nullptr ? *flat : cross ? Rgb(0x2E, 0x62, 0xC8) : circle ? Rgb(0xD8, 0x34, 0x44) : square ? Rgb(0xC0, 0x3C, 0x94)
+                                                                                                              : Rgb(0x1E, 0x96, 0x6E);
+                c.a = (u8)std::lround(c.a * (alpha < 0.f ? 0.f : alpha > 1.f ? 1.f : alpha));
+                const float t = 3.2f * k, r = 7.f * k;
+                const auto line = [&](float x0, float y0, float x1, float y1) { Line(canvas, cx + x0 * r, cy + y0 * r, cx + x1 * r, cy + y1 * r, t, c); };
+                if (cross)
+                {
+                    line(-0.8f, -0.8f, 0.8f, 0.8f);
+                    line(-0.8f, 0.8f, 0.8f, -0.8f);
+                }
+                else if (circle)
+                    Stroke(canvas, cx - r, cy - r, 2.f * r, 2.f * r, r, c, t);
+                else if (square)
+                    Stroke(canvas, cx - 0.9f * r, cy - 0.9f * r, 1.8f * r, 1.8f * r, 1.5f * k, c, t);
+                else
+                {
+                    line(0.f, -1.f, 0.95f, 0.72f);
+                    line(0.95f, 0.72f, -0.95f, 0.72f);
+                    line(-0.95f, 0.72f, 0.f, -1.f);
+                }
+            }
+
             void Inset(Canvas &canvas, float x, float y, float w, float h, float radius, Color c, float thickness)
             {
                 Stroke(canvas, x, y, w, h, radius, c, thickness);

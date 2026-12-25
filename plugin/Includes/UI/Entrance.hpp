@@ -34,7 +34,7 @@ namespace UI
 {
 namespace Entrance
 {
-    enum class From : uint8_t { Legacy = 0, Right = 1, Left = 2, Below = 3, Above = 4 };
+    enum class From : uint8_t { Legacy = 0, Right = 1, Left = 2, Below = 3, Above = 4, Still = 5 };   // Still: it only fades in (every host moves 1-4 alone)
     enum class Motion : uint8_t { Full = 0, Reduced = 1, Off = 2 };      // Settings::menuMotion
     // The page tag's byte. Legacy: the host's own cross-fade with a slide.
     enum PageMode : uint8_t { PageLegacy = 0, PageEnter = 1, PageFade = 2, PageInstant = 3 };
@@ -72,6 +72,7 @@ namespace Entrance
         case From::Left:  f.dx = -TravelX * left; break;
         case From::Below: f.dy = TravelY * left; break;
         case From::Above: f.dy = -TravelY * left; break;
+        case From::Still: break;
         default: f.alpha = 1.f; break;      // Legacy: the host's own (not described here)
         }
         return f;

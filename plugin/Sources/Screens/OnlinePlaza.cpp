@@ -963,6 +963,7 @@ namespace OneScreen
     static Captured s_cap[SlotCount];
     struct GuestRow { u16 text[24]; volatile u32 seen; float x, y; };
     static GuestRow s_guestRow[kGuestRowLast - kGuestRowFirst + 1];
+    static GuestPage s_guestPage;
     static volatile u32 s_timeParent = 0, s_timeLabelSeen = 0;
     static volatile u32 s_tick = 1;
     static volatile bool s_session = false;      // in the Plaza or a link started from it
@@ -988,6 +989,13 @@ namespace OneScreen
             && Process::CheckAddress(text + units * 2 - 1, MEMPERM_READ) ? text : 0;
     }
 
+    // No name, or the layout's placeholder: what Text() below reads as empty, without building a string (game thread).
+    static bool Blank(const u16 *t)
+    {
+        return t[0] == 0 || (t[0] >= 0xFF10 && t[0] <= 0xFF19) || t[0] == 0x3042 || (t[0] == '-' && t[1] == '-' && t[2] == '-')
+            || (t[0] == '1' && t[1] == '2' && t[2] == '3');
+    }
+
     static void Capture(Slot slot, const u8 *pane)
     {
         const u32 text = TextOf(pane, CapUnits);
@@ -1009,6 +1017,14 @@ namespace OneScreen
     void OnlinePanesVisit(const u8 *pane, const char *name, const char *up, const char *up2)
     {
         if (!s_session) return;
+        if (name[0] == 'P')
+        {
+            // The guest list's top and bottom row, empty or hidden too (GuestPage), on a page that shows.
+            const bool top = NameCmp(name, "Parts_18", 9) == 0, bottom = NameCmp(name, "Parts_25", 9) == 0;
+            const u8 *holder = *reinterpret_cast<const u8 *const *>(pane + PaneParent);
+            if ((top || bottom) && holder != nullptr && PaneShown(holder)) s_guestPage.Row(bottom, s_tick);
+            return;
+        }
         if (name[1] == 'e' && NameCmp(name, "TextBox_", 8) == 0)
         {
             const char *k = name + 8;
@@ -1064,8 +1080,10 @@ namespace OneScreen
                     const int row = (up2[6] - '0') * 10 + (up2[7] - '0');
                     const float x = *reinterpret_cast<const float *>(pane + PaneX);
                     const u32 text = TextOf(pane, 24);
-                    if (row >= kGuestRowFirst && row <= kGuestRowLast && x > -125.f && x < -80.f && text != 0
-                        && pane[PaneAlpha] >= 200 && PaneShown(pane))
+                    const bool shown = row >= kGuestRowFirst && row <= kGuestRowLast && x > -125.f && x < -80.f && text != 0 && PaneShown(pane);
+                    // A name still fading in counts as somebody.
+                    if (shown && !Blank(reinterpret_cast<const u16 *>(text))) s_guestPage.Name(s_tick);
+                    if (shown && pane[PaneAlpha] >= 200)
                     {
                         GuestRow &g = s_guestRow[row - kGuestRowFirst];
                         std::memcpy(g.text, (const void *)text, sizeof(g.text) - 2);
@@ -1169,6 +1187,7 @@ namespace OneScreen
         s_mode = OnlineMode::None;
         for (Captured &c : s_cap) c.seen = 0;
         for (GuestRow &g : s_guestRow) g.seen = 0;
+        s_guestPage = GuestPage();
     }
 
     static bool PlazaScreenUp(void);
@@ -1540,6 +1559,7 @@ namespace OneScreen
                 if (!name.empty()) out.guests.push_back(OnlineNativeButton{ name, g.x, g.y });
             }
         byHeight(out.guests);
+        out.noGuests = out.guests.empty() && s_guestPage.Nobody(s_tick);
         out.pickTime = Read(SPickTime);
         // Kept for the session (the pick screen comes after NBR's top screen is gone).
         auto kept = [](Slot slot) { return s_cap[slot].seen != 0 ? Text(s_cap[slot].text, CapUnits) : std::string(); };
@@ -1712,7 +1732,8 @@ namespace OneScreen
             out = std::string("online: session ") + (s_session ? "on" : "off") + ", mode " + std::to_string((int)s_mode)
                 + ", partner '" + s_partner + "', rules '" + s_rules + "', trade risk " + (s_tradeRisk ? "yes" : "no")
                 + ", trade scene " + (s_tradeSceneAt == 0 ? std::string("never") : std::to_string((s_tick - s_tradeSceneAt) / 60) + " s ago")
-                + ", card " + std::to_string((int)s_now.card) + ", guests " + std::to_string(s_guests.size());
+                + ", card " + std::to_string((int)s_now.card) + ", guests " + std::to_string(s_guests.size())
+                + ", guest page " + (s_guestPage.Nobody(s_tick) ? "empty" : s_guestPage.Up(s_tick) ? "up" : "no");
             for (int i = 0; i < SlotCount; i++)
                 if (s_cap[i].seen != 0)
                     out += std::string("\n  ") + names[i] + (Fresh((Slot)i) ? " (now)" : " (old)") + Utils::Format(" (%.0f,%.0f)", (double)s_cap[i].x, (double)s_cap[i].y) + ": '" + Text(s_cap[i].text, CapUnits) + "'";

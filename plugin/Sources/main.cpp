@@ -1111,12 +1111,14 @@ namespace CTRPluginFramework
         else if (line == "perfgate" || line.compare(0, 9, "perfgate ") == 0)
         {
             // Framebuffer-read gates, live, for before/after speed runs (PerfGate.hpp).
+            // "gap N": the settled battle probe's gap; "log on|off": a line a second with the reads.
             u32 bits = OneScreen::PerfGate::Get();
-            if (OneScreen::PerfGate::ParseCommand(line.size() > 9 ? line.substr(9) : std::string(), bits))
+            std::string reply;
+            if (OneScreen::PerfGate::ParseCommand(line.size() > 9 ? line.substr(9) : std::string(), bits, &reply))
                 OneScreen::PerfGate::Set(bits);
             else
-                WriteLog("perfgate: use on, off, probes on|off, black on|off, battle on|off or status", false);
-            WriteLog(OneScreen::PerfGate::Describe(OneScreen::PerfGate::Get()), false);
+                WriteLog(OneScreen::PerfGate::Usage, false);
+            WriteLog(reply.empty() ? OneScreen::PerfGate::Describe(OneScreen::PerfGate::Get()) : reply, false);
         }
         else if (line == "prof on" || line == "prof off")
         {
@@ -2264,7 +2266,8 @@ namespace CTRPluginFramework
         if (!encLog.empty())
             WriteLog(encLog, false);
 
-        OneScreen::CutsceneSkipFrame(scene == OneScreen::SceneField);
+        OneScreen::CutsceneSkipFrame(scene == OneScreen::SceneField, scene == OneScreen::SceneField
+                                      && OneScreen::FieldState(s_game->offsets.sceneManager) == OneScreen::FieldStateMenu);
         ProfMark("CutsceneSkipFrame");
 
         const std::string battleWideLog = OneScreen::BattleWidescreenFrame(s_game->offsets.sceneManager);
@@ -2303,6 +2306,11 @@ namespace CTRPluginFramework
         ProfMark("ActionsUpdate");
         for (const std::string &line : actionLog)
             WriteLog(line, false);
+        {
+            std::string perfLine;   // "perfgate log on": once a second
+            if (OneScreen::PerfGate::TakeLogLine(osGetTime(), perfLine))
+                WriteLog(perfLine, false);
+        }
 
         std::vector<std::string> saveLog;
         OneScreen::QuickSaveUpdate(s_game->offsets.sceneManager, saveLog);

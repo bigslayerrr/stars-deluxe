@@ -2169,8 +2169,8 @@ namespace OneScreen
             const u8 *grand = parentOk ? reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(parent + 0xC)) : nullptr;
             const bool grandOk = grand != nullptr && PaneReadable((u32)grand + PaneName + 23);
             const char *up2 = grandOk ? reinterpret_cast<const char *>(grand + PaneName) : "";
-            // The online screens' texts (Screens/OnlinePlaza.cpp; mockups 01-03, 12, 17): text boxes only.
-            if (name[0] == 'T')
+            // The online screens' texts (Screens/OnlinePlaza.cpp; mockups 01-03, 12, 17): text boxes, and the guest list's rows.
+            if (name[0] == 'T' || (name[0] == 'P' && name[1] == 'a'))
                 OnlinePanesVisit(pane, name, up, up2);
             // The logo itself is only recalculated while it moves; the flares around it animate
             // every frame for as long as the logo is up.

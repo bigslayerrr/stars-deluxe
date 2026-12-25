@@ -1836,6 +1836,10 @@
     "text": "60 FPS unterwegs: {value}",
     "note": "Stars menu entry; {value} is on/off. Max 30"
   },
+  "stars.fps60.slow": {
+    "text": "60 FPS läuft hier zu langsam, daher wieder 30. Für 60: Einstellungen > Debug > CPU-Takt-Rate auf 200 %.",
+    "note": "Notice when 60 FPS Field turned itself off; the app menu names as the app writes them. Max 115"
+  },
   "stars.fps60.note": {
     "text": "60 Bilder pro Sekunde beim Laufen in der Spielwelt (Kämpfe und Menüs: 30). Ein Begleiter-Pokémon kostet Leistung: Ruckelt es, schalte 60 FPS aus. Wird in usum-onescreen.ini gespeichert.",
     "note": "Stars menu description. Max 200"

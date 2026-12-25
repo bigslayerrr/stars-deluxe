@@ -1117,6 +1117,12 @@ namespace OneScreen
                                                 TR("online.no", "No", "Online screens: B prompt on a question card. Max 10") };
                 ChipRow(canvas, x + W / 2.f, y + H + 26.f, buttons, labels, 2);
             }
+            else if (view.emptyList)
+            {
+                const T::Button buttons[1] = { T::Button::B };
+                const std::string labels[1] = { TR("online.back", "Back", "Online screens: B prompt. Max 14") };
+                ChipRow(canvas, x + W / 2.f, y + H + 26.f, buttons, labels, 1);
+            }
             else if (view.okChip)
             {
                 const T::Button buttons[1] = { T::Button::A };

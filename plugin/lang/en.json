@@ -1511,6 +1511,10 @@
     "text": "Guests in your Plaza",
     "note": "Online: the guest list's heading. Max 30"
   },
+  "online.flow.no_guests": {
+    "text": "Nobody is here yet. Go back and look again to see new guests.",
+    "note": "Online: the guest list with nobody in it. Max 80"
+  },
   "online.flow.partner_ended": {
     "text": "{name} stopped playing, so the battle is over.",
     "note": "Online: the partner left the battle lobby. Max 70"
@@ -3550,6 +3554,10 @@
   "stars.fps60.note": {
     "text": "60 frames per second while walking in the overworld (battles and menus stay at 30). A following Pokémon adds work: if the overworld runs slow, set this off. Saved to usum-onescreen.ini.",
     "note": "Stars menu description. Max 200"
+  },
+  "stars.fps60.slow": {
+    "text": "60 FPS runs too slow here, so back to 30. For 60: Settings > Debug > CPU Clock Speed at 200%.",
+    "note": "Notice when 60 FPS Field turned itself off; the app menu names as the app writes them. Max 115"
   },
   "stars.instant_text.name": {
     "text": "Instant text: {value}",

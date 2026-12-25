@@ -152,6 +152,9 @@ namespace OneScreen
             // An arc of a circle (stroke `width`, round caps), clockwise from 12 o'clock over `turn` (0..1).
             void Arc(Canvas &canvas, float cx, float cy, float r, float width, float turn, Color c);
             void Shape(Canvas &canvas, const float *xy, int points, Color c);   // design-px polygon
+            // PlayStation's shapes, drawn round (cx, cy): the names ("Cross") don't fit a face and the fonts lack the
+            // signs. k 1: for a face 32 px wide. In their own colours, darkened for a white face, or all in `flat`.
+            void PadShape(Canvas &canvas, const std::string &name, float cx, float cy, float k, float alpha, const Color *flat = nullptr);
 
             // §3 parts built from the above.
             // A button-hint chip at (x, y) (h 46): its width. `button` names a slice (button_A_32,
