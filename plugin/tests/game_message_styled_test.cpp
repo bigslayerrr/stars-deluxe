@@ -4,6 +4,7 @@
 #include "online_styled_kit.hpp"
 #include "Screens/GameMessageStyled.hpp"
 #include "Screens/OnlineFlow.hpp"
+#include "online_notice_samples.hpp"
 
 using Screens::LinkClock;
 using UI::Theme::Button;
@@ -73,6 +74,14 @@ static std::vector<State> States(void)
     card("message-long", BuildNativePrompt(t, "FieldRo").card, OnlineMode::None, 1);
     t.notice += " " + t.notice + " " + t.notice;
     card("message-longest", BuildNativePrompt(t, "FieldRo").card, OnlineMode::None, 1);
+    // The trade's notice as long and in as many lines as in the game's longest language and in Japanese, as the reader gives
+    // it, under Link Trade.
+    for (const NoticeSamples::Sample &sample : NoticeSamples::All())
+    {
+        t = OnlineNativeText();
+        t.notice = NoticeSamples::Body(sample);
+        card(std::string("notice-") + sample.name, BuildNativePrompt(t, "P2PTrade").card, OnlineMode::Trade, 1);
+    }
 
     const std::string who = "Who do you want to play with?";
     t = OnlineNativeText();

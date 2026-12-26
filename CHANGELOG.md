@@ -6,6 +6,33 @@ All notable changes to Stars Deluxe, one section per release
 
 ## [Unreleased]
 
+## [0.2.2]
+
+Fixes for Android, Mac and Windows, and online play and the new menus for iPhone and iPad. Install over the old version: your
+saves and settings stay.
+
+### Added
+
+- iPhone / iPad (community build by goldn): the mod package has the Alola Edge and Honeycomb menus and Stars Deluxe Online.
+
+### Fixed
+
+- Cutscene Skip: skipping right up to a trainer battle ran the scene's script past the start of the battle. After it people could
+  stand frozen and the scene never ended, or the game stopped on a black screen after a win (seen with Gladion on Route 5).
+- Battle: a Pokémon's HP bar falls when the move hits it. With the foe moving first, or a long move, it could fall too early.
+- Battle, Classic and Rail: the HP boxes no longer lie over the Bag and Pokémon pages.
+- Festival Plaza: GTS, Wonder Trade and the Battle Spot say that Nintendo's servers have closed, and Back returns to the Plaza.
+  Before, our card waited for a partner who couldn't come.
+- Online: the game's notice before a trade stands on our card in full, with "Link Trade" over it. An invite whose card didn't
+  come up at first: one cause is fixed.
+- Windows and Mac: the menus' pictures are in one file (`stars-ui.pack`) instead of about 2,600. On some PCs opening them all took
+  minutes, and the menus were slow until then. The app needs that file beside it.
+- Windows and Mac with OpenGL: the window no longer waits for the game's next picture (after Alt+Tab, minimizing, or on closing).
+- Following Pokémon: about half the processor time. One too wide for a gap the player ran through no longer stands there, slowing
+  the game (seen on Royal Avenue): off the screen it skips the tight spot and catches up.
+- Vulkan texture filters (Anime4K, xBRZ and the others) could use a picture before the graphics chip had finished it.
+- Party: the held item's name is in the row's text colour.
+
 ## [0.2.1]
 
 Fixes and more speed for Android, Mac and Windows. Install over the old version: your saves and settings stay.

@@ -121,6 +121,11 @@ namespace OneScreen
     void DrawError(UI::Canvas &canvas, const ErrorView &v, const PlazaView *behind = nullptr);
 
     // --- Pure helpers (host tested) ---
+    // The game's scene for going on the Internet: GTS and Wonder Trade from the Plaza's Trade menu ask "You will be connected to
+    // the Internet..." there, then save and wait ("Connecting. Please stand by...") until they give up (device, 25 Dec). Nintendo's
+    // servers are closed, so nobody can be on the other side: no link title, no partner, no wait card (OnlineFlow says why instead).
+    // A Link Trade or Link Battle wasn't seen there (the Plaza, the guest list, NBR, its rules and team pick, the box, the battle).
+    inline bool OnlineInternetScene(const std::string &scene) { return scene == "Connection"; }
     // Reads the game's English lines. Unknown wording: None, so the game's own screen stays.
     struct OnlineMessage
     {
@@ -165,6 +170,7 @@ namespace OneScreen
     bool OnlinePlazaShown(void);        // a card of ours is up
 #ifdef __3DS__
     void OnlinePlazaUpdate(const std::string &scene, u32 sceneManager);   // plugin thread, every frame
+    std::string OnlinePlazaTakeLog(void);   // a line for the log since the last call ("" none): the Plaza screen gone, no card
     bool OnlinePlazaOnScreen(const CTRPluginFramework::Screen &screen);  // OSD callback
     bool OnlinePlazaTakesTaps(void);                                      // its buttons take taps (phones, Mac)
     // The Widescreen pane hook, for every pane whose name starts with 'T' or "Pa" (game thread). `up` and

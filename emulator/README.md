@@ -143,6 +143,11 @@ and HD game font). It is a frameless, transparent, click-through tool window kep
 render window's top screen, polled every 16 ms on the GUI thread; the bottom-screen panel
 switches the renderer to a custom layout just as on Android. Nunito is bundled into the app's
 Resources. Without the plugin there is no block and the window stays hidden.
+The menus' and battle screens' D / E pictures (`plugin/art/ui/battle-d`, `battle-e`, `menu-d`, `menu-e`,
+`common-d`) go into one file, `stars-ui.pack` in Resources (beside the exe on Windows), written by
+`tools/pack-ui.py` when packaging (`tools/package-mac.sh`, `package-windows.ps1`) and read by
+`src/citra_qt/stars_ui_pack.h`: one file opened instead of some 2,600. Without a whole pack the app
+takes single files from `stars-ui/` there, as a build of one's own may have them.
 
 Built on an Apple Silicon Mac without Homebrew or admin rights (tools in a local venv,
 Qt 6.10.3 and MoltenVK downloaded by Azahar's own CMake):

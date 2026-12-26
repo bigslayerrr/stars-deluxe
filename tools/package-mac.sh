@@ -22,9 +22,14 @@ cp art/music/stars-deluxe-title.m4a "$APP/Contents/Resources/title-theme.m4a"
 cp .local/azahar-src/src/android/app/src/main/assets/fonts/Nunito.ttf "$APP/Contents/Resources/Nunito.ttf"
 # The UI styles' pre-rendered panels (OP_ASSET), as the Android app carries them in assets/ui.
 rm -rf "$APP/Contents/Resources/ui" && cp -R .local/azahar-src/src/android/app/src/main/assets/ui "$APP/Contents/Resources/ui"
-# The battle screens' D / E slices (OP_SLICE; the host sets flag 32 and draws them from here).
-rm -rf "$APP/Contents/Resources/stars-ui" && mkdir -p "$APP/Contents/Resources/stars-ui"
-cp plugin/art/ui/battle-d/*.png plugin/art/ui/battle-e/*.png plugin/art/ui/menu-d/*.png plugin/art/ui/menu-e/*.png plugin/art/ui/common-d/*.png "$APP/Contents/Resources/stars-ui/"
+# The battle screens' and menus' D / E slices (OP_SLICE; the host sets flag 32 and draws them from here), in one file,
+# stars-ui.pack (tools/pack-ui.py), not ~2,600. No stars-ui/ folder (the build's own copy goes): the app reads the pack
+# first and single files only without a (whole) pack. It stops if one is missing.
+STARS_UI=(plugin/art/ui/battle-d plugin/art/ui/battle-e plugin/art/ui/menu-d plugin/art/ui/menu-e plugin/art/ui/common-d)
+rm -rf "$APP/Contents/Resources/stars-ui" "$APP/Contents/Resources/stars-ui.pack"
+python3 -I tools/pack-ui.py "$APP/Contents/Resources/stars-ui.pack" "${STARS_UI[@]}" || die "tools/pack-ui.py failed (stars-ui.pack)"
+python3 -I tools/pack-ui.py --check "$APP/Contents/Resources/stars-ui.pack" "${STARS_UI[@]}" --table plugin/Includes/UI/SliceTable.inc \
+  || die "stars-ui.pack lacks pictures"
 # The plugin, built now from this commit: the app installs it into its SD folder at start
 # (stars_overlay.cpp InstallBundledPlugin), so players copy nothing.
 tools/build-plugin.sh > .local/package-mac-plugin.log 2>&1 || die "plugin build failed (.local/package-mac-plugin.log)"

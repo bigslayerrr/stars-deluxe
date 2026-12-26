@@ -120,6 +120,10 @@ namespace OneScreen
         // long a block there sends it into the ball. "follow tune trailhold S".
         u32 s_passAge = 0; bool s_passLast = false;
         float s_aheadMb = -1; volatile float s_passMb = 0.35f;   // "follow tune passmb M"   // the least a spot ahead on their trail was blocked by (last back-off check)
+        FollowerRules::LogRing s_log;      // for the log file (FollowerFrameLog)
+        FollowerRules::Held s_heldBack; volatile u32 s_heldBacks = 0; volatile bool s_fixHeld = true;   // "follow held 0|1"
+        u32 s_backAge = 0; float s_backAt = 0;   // the spot the last search back found, and for how many frames it has held
+        volatile bool s_qaMap = false;   // the wall statistics of "follow qa", from "follow qa reset" on
         volatile u32 s_passes = 0, s_fBack[5] = { 0, 0, 0, 0, 0 };   // s_f pulled back by: aside, cap, their body, stop gap, map back-off   // frames a big body walked on past a prop instead of backing off
         volatile float s_stopGap = 0.20f;   // metres clear of them where it stops on their trail ("follow tune stopgap M")
         volatile float s_trailBlockHold = 3.0f; float s_trailBlockT = 0; volatile u32 s_trailFalls = 0;
@@ -267,6 +271,14 @@ namespace OneScreen
             const float ux = std::sin(s_camOff), uz = -std::cos(s_camOff);   // away from the camera
             const float dx = px - hx, dz = pz - hz, fwd = dx * ux + dz * uz, lat = dx * -uz + dz * ux;
             return std::fabs(lat) <= s_frameSide && fwd <= s_frameFar && fwd >= -s_frameNear;
+        }
+        // Off the screen for sure: the field's camera shows about 5.2 m to either side of them.
+        bool OffScreen(float px, float pz, float hx, float hz, float body)
+        {
+            if (!s_camKnown) return false;
+            const float ux = std::sin(s_camOff), uz = -std::cos(s_camOff);
+            const float dx = px - hx, dz = pz - hz, fwd = dx * ux + dz * uz, lat = dx * -uz + dz * ux;
+            return std::fabs(lat) > 5.6f + body || fwd > 9.0f + body || fwd < -4.5f - body;
         }
         volatile u32 s_rounds = 0, s_roundFrames = 0, s_turnArounds = 0; float s_graceT = 0; bool s_turnDone = false; float s_turnYaw = 0; bool s_invalidLogged = false; volatile u32 s_tolerated = 0;
         bool s_aside = false; float s_asideX = 0, s_asideZ = 0, s_asideT = 0, s_asideLX = 0, s_asideLZ = 0, s_asideStrain = 0;
@@ -641,11 +653,16 @@ namespace OneScreen
             return true;
         }
 
-        // Push a circle (world units) out of the map; returns how far it had to move.
-        float PushOutCircle(float &wx, float wy, float &wz, float radius)
+        // Tests: a round post of its own at x/z with radius r, in game units ("follow post X Z R", 0 = none).
+        volatile float s_postX = 0, s_postZ = 0, s_postR = 0;
+
+        // Push a circle (world units) out of the map; returns how far it had to move. hits: what the game
+        // counted, 0 = nothing within the circle at all.
+        float AskMap(float &wx, float wy, float &wz, float radius, u32 &hits)
         {
             ProfScope _prof(4);
             const u32 mm = s_player;
+            hits = 1;   // can't ask: nothing to remember
             if (!ActorsOf(mm)) return 0;
             u32 act[6] = {}, shape[6] = {}, hit[6] = {};
             float pos[6][3] = {}, rad[6] = {};
@@ -666,7 +683,7 @@ namespace OneScreen
                 }
             }
             float in[3] = { wx, wy, wz }, out[3] = { wx, wy, wz };
-            ((u32 (*)(u32, const float *, float *))FnHitCnt)(mm, in, out);
+            hits = ((u32 (*)(u32, const float *, float *))FnHitCnt)(mm, in, out);
             for (int i = 0; i < 6; i++)
             {
                 if (!act[i]) continue;
@@ -675,10 +692,62 @@ namespace OneScreen
                 if (shape[i]) std::memcpy((void *)(shape[i] + 0x10), &rad[i], 4);
             }
             s_mapQueries++;
+            if (s_postR > 0)
+            {
+                const float ex = out[0] - s_postX, ez = out[2] - s_postZ, d = std::sqrt(ex * ex + ez * ez), in2 = s_postR + radius - d;
+                if (in2 > 0) { hits++; const float k = d > 0.01f ? in2 / d : 0.0f; out[0] += d > 0.01f ? ex * k : in2; out[2] += ez * k; }
+            }
             const float dx = out[0] - wx, dz = out[2] - wz;
-            if (!(dx == dx) || !(dz == dz)) return 0;   // NaN: ignore
+            if (!(dx == dx) || !(dz == dz)) { hits = 1; return 0; }   // NaN: ignore
             wx = out[0]; wz = out[2];
             return std::sqrt(dx * dx + dz * dz);
+        }
+
+        // Open ground: circles the game found nothing in, in this frame and the MemoFrames after it. A smaller circle
+        // wholly inside one has nothing in it either, so it isn't asked. The follower asked the map dozens of times a
+        // frame (6.5 ms of the 16.7 at 60 a second, Royal Avenue), nearly all of it on open ground.
+        // "follow free 0|1|2": 2 asks anyway and counts where the short cut would have been wrong.
+        struct FreeSpot { float x, y, z, r; u32 frame; };
+        const u32 FreeMax = 6, FreeFrames = 4;
+        FreeSpot s_free[FreeMax] = {};
+        u32 s_freeNext = 0;
+        volatile int s_freeMode = 1;
+        u32 s_freeWait = 0;
+        volatile u32 s_freeHits = 0, s_freeAsks = 0, s_freeWrong = 0;
+        bool KnownFree(float wx, float wy, float wz, float radius)
+        {
+            for (const FreeSpot &f : s_free)
+            {
+                if (f.frame == 0 || s_mapFrame - f.frame >= FreeFrames || std::fabs(f.y - wy) > 20.0f || f.r <= radius) continue;
+                const float dx = wx - f.x, dz = wz - f.z, room = f.r - radius;
+                if (dx * dx + dz * dz <= room * room) return true;
+            }
+            return false;
+        }
+        // Whether nothing at all is within radius of a spot (world units); remembered when so.
+        bool AskFree(float wx, float wy, float wz, float radius)
+        {
+            if (s_freeMode == 0) return false;
+            if (KnownFree(wx, wy, wz, radius)) return true;
+            s_freeAsks++;
+            float x = wx, z = wz; u32 hits = 0;
+            const float push = AskMap(x, wy, z, radius, hits);
+            if (hits != 0 || push > 0.001f) return false;
+            s_free[s_freeNext++ % FreeMax] = { wx, wy, wz, radius, s_mapFrame };
+            return true;
+        }
+        float PushOutCircle(float &wx, float wy, float &wz, float radius)
+        {
+            u32 hits = 0;
+            if (s_freeMode != 0 && KnownFree(wx, wy, wz, radius))
+            {
+                s_freeHits++;
+                if (s_freeMode == 1) return 0;
+                const float push = AskMap(wx, wy, wz, radius, hits);
+                if (push > 0.5f) s_freeWrong++;   // half a unit = 3 mm
+                return push;
+            }
+            return AskMap(wx, wy, wz, radius, hits);
         }
 
         // MapBlocked's answers, remembered for MemoFrames follower frames by spot (1 cm), heading
@@ -699,7 +768,7 @@ namespace OneScreen
             ProfScope _prof(5);
             if (!s_mapCheck || !s_player) return 0;
             const s32 qx = Quant(fx, 100.0f), qz = Quant(fz, 100.0f), qa = Quant(WrapPi(yaw), 57.3f);
-            const s32 qs = Quant(fp.side, 100.0f), qf = Quant(fp.front, 100.0f), qb = Quant(fp.back, 100.0f);
+            const s32 qs = Quant(fp.side + s_wallMargin, 100.0f), qf = Quant(fp.front, 100.0f), qb = Quant(fp.back, 100.0f);
             for (const MapMemo &m : s_memo)
                 if (m.frame != 0 && s_mapFrame - m.frame < MemoFrames && m.x == qx && m.z == qz && m.a == qa && m.s == qs && m.f == qf && m.b == qb)
                 { s_memoHits++; return m.push; }
@@ -730,6 +799,9 @@ namespace OneScreen
             if (!s_mapCheck || !s_player) return false;
             const float dx = x1 - x0, dz = z1 - z0, len = std::sqrt(dx * dx + dz * dz);
             if (len < skip + 0.05f) return false;
+            // One circle round the whole of it first: nothing in there, nothing on the line.
+            if (len - skip > 0.36f && AskFree((x0 + dx * (skip + len) * 0.5f / len) * upm, y * upm, (z0 + dz * (skip + len) * 0.5f / len) * upm,
+                                              ((len - skip) * 0.5f + 0.11f) * upm) && s_freeMode == 1) return false;
             for (float d = skip; d <= len; d += 0.12f)
             {
                 float wx = (x0 + dx * d / len) * upm, wz = (z0 + dz * d / len) * upm;
@@ -804,10 +876,11 @@ namespace OneScreen
 
         void ClearTrail(float x, float y, float z, float gx = 0, float gz = 0)
         {
+            for (FreeSpot &f : s_free) f.frame = 0;
             for (MapMemo &m : s_memo) m.frame = 0;   // placed somewhere new: the map is asked afresh
             s_trailHead = 0; s_trailCount = 0; s_headS = 0;
             s_trail[0] = { x, y, z, 0, gx, gz }; s_trailHead = 1; s_trailCount = 1;
-            s_capF = 1e9f; s_capHead = -1e9f; s_restHave = false;
+            s_capF = 1e9f; s_capHead = -1e9f; s_restHave = false; s_backAge = 0; s_heldBack = {};
             s_settled = false; s_setStep = -1;   // its stop spot was an arc of the old trail
         }
 
@@ -857,6 +930,9 @@ namespace OneScreen
             const float upm = s_upm;
             const float x = w.x / upm, y = w.y / upm, z = w.z / upm;   // metres
             s_player = w.player;
+            // Round where it is, wide enough for what this frame will ask about; near a wall not again for 4 frames.
+            if (s_mapCheck && s_freeMode != 0 && s_rec == Rec::Out && (s32)(s_mapFrame - s_freeWait) >= 0 &&
+                !AskFree(s_px * upm, s_py * upm, s_pz * upm, (1.5f + s_rMon) * upm)) s_freeWait = s_mapFrame + 4;
             if (s_probeR > 0)
             {
                 // follow probe R: from the player, 16 directions (0 = +z, clockwise from above), the
@@ -1138,6 +1214,29 @@ namespace OneScreen
             {
                 if (s_rec == Rec::Out && !s_recallNow) { s_recallNow = true; Ev("10 m behind: back into its ball"); }
             }
+            // Held back by a gap it doesn't fit through while they run on (a Martial Artist beside a flower bed on
+            // Royal Avenue: Dartrix stood there until 10 m). Out of the picture it skips just the tight place: on to
+            // the first spot of their trail past it that has room and is out of the picture too, and runs up from there.
+            else if (s_fixHeld && s_rec == Rec::Out && !s_recallNow && FollowerRules::HeldStep(s_heldBack, s_f, err, dt) && OffScreen(s_px, s_pz, x, z, s_rMon))
+            {
+                // The first with all the room it needs, else the roomiest (they run along a wall).
+                float to = -1, least = 0.45f;
+                for (float sF = s_f + 0.6f; sF < sHead - s_dist - 0.5f && least > 0.03f; sF += 0.4f)
+                {
+                    const Crumb c = TrailAt(sF), n = TrailAt(sF + 0.2f);
+                    if (!OffScreen(c.x, c.z, x, z, s_rMon)) break;
+                    const float mb = MapBlocked(c.x, c.y, c.z, std::atan2(n.x - c.x, n.z - c.z), s_fp, upm);
+                    if (mb < least) { least = mb; to = sF; }
+                }
+                if (to > 0)
+                {
+                    const Crumb c = TrailAt(to), n = TrailAt(to + 0.2f);
+                    if (++s_heldBacks <= 5) s_log.Say("follower: species %u held back %.1f m in a tight place in zone %u, %.1f m skipped", (unsigned)s_gSpecies, (double)err, (unsigned)w.zone, (double)(to - s_f));
+                    Ev("held back %.1f m: %.1f m skipped", err, to - s_f);
+                    s_f = to; s_px = c.x; s_py = c.y; s_pz = c.z; s_yaw = std::atan2(n.x - c.x, n.z - c.z);
+                    s_vf = s_vPlayer; err = (sHead - s_dist) - s_f; s_capHead = -1e9f; s_backAge = 0; s_haveGood = false; s_haveTol = false; s_blockT = 0; s_trailBlockT = 0;
+                }
+            }
             else if (err > 10.0f)
             {
                 s_f = sHead - s_dist; s_vf = 0; err = 0; s_respawns++; Ev("teleport (10 m behind)");
@@ -1368,12 +1467,16 @@ namespace OneScreen
                 if (passing) s_capHead = -1e9f;
                 if (here && !passing)
                 {
+                    // The spot found holds for 8 frames, like the search ahead (each up to 10 map checks).
                     float sB = sT; bool fits = false;
-                    for (int i = 0; i < 10 && sB > sOld + 0.05f; i++)
+                    if (s_fixHeld && s_backAge > 0 && s_backAge < 8 && sT >= s_backAt && sT - s_backAt < 1.5f && s_backAt > sOld)
+                    { s_backAge++; sB = s_backAt; fits = true; }
+                    else s_backAge = 0;
+                    for (int i = 0; !fits && i < 10 && sB > sOld + 0.05f; i++)
                     {
                         sB -= 0.15f; if (sB < sOld) sB = sOld;
                         const Crumb b = TrailAt(sB);
-                        if (Clearance(xl, zl, b.x, b.z, s_yaw, s_fp) >= 0 && MapBlocked(b.x, b.y, b.z, s_yaw, s_fp, upm) <= 0.03f) { fits = true; break; }
+                        if (Clearance(xl, zl, b.x, b.z, s_yaw, s_fp) >= 0 && MapBlocked(b.x, b.y, b.z, s_yaw, s_fp, upm) <= 0.03f) { fits = true; s_backAt = sB; s_backAge = 1; break; }
                     }
                     if (fits && sB < s_f) { s_f = sB; s_fBack[4]++; if (s_vf > s_vPlayer) s_vf = s_vPlayer; s_backoffs++; s_capF = sB; s_capHead = sHead; }
                 }
@@ -2208,8 +2311,9 @@ namespace OneScreen
                 }
             }
             // QA: where it is really drawn, does its body (no margin) overlap anything the player
-            // can't pass? Frames and the deepest overlap.
-            if (s_rec == Rec::Out && s_mapCheck && s_fp.valid)
+            // can't pass? Frames and the deepest overlap. Only once a test asked ("follow qa reset"): the line
+            // to the camera alone cost 3 to 5 ms of every frame, in everyone's game.
+            if (s_qaMap && s_rec == Rec::Out && s_mapCheck && s_fp.valid)
             {
                 const float keep = s_wallMargin; s_wallMargin = 0;
                 const float ov = MapBlocked(s_px, s_py, s_pz, s_yaw, s_fp, upm);
@@ -2409,7 +2513,6 @@ namespace OneScreen
         // game thread while the plugin's thread reads it.
         char s_opLog[128] = "";
         void OpLog(const char *fmt, ...) { va_list ap; va_start(ap, fmt); FollowerRules::Text(s_opLog, sizeof s_opLog, fmt, ap); va_end(ap); }
-        FollowerRules::LogRing s_log;      // for the log file (FollowerFrameLog)
         // The safety net (FollowerRules::JudgeLoad and friends).
         FollowerRules::Hold s_hold;
         FollowerRules::Push s_push;
@@ -3492,6 +3595,7 @@ namespace OneScreen
             s_qaOutlier = 0;
             s_dLat[0] = s_dAl[0] = 9e9f; s_dLat[1] = s_dAl[1] = s_dUp = -9e9f;
             for (int i = 0; i < 4; i++) s_qaRec[i] = 0;
+            s_qaMap = true;
             for (int i = 0; i < 9; i++) s_qaAnim[i] = 0;
             s_tk = TrackQa{}; s_shortcuts = 0; s_asides = 0; s_rounds = 0; s_turnArounds = 0;
             s_settles = 0; s_settleShifted = 0; s_settleFallback = 0; s_settleNone = 0; s_settleLost = 0;
@@ -3606,6 +3710,18 @@ namespace OneScreen
             return Utils::Format("follow: cam %s up %.0f deg, shifts %lu, adj %.2f %.2f, margin %.2f", s_camKnown ? "known" : "unknown",
                                  s_camOff * 57.2958f, (unsigned long)s_camShifts, s_camAdjX, s_camAdjZ, s_camMargin);
         if (std::sscanf(args.c_str(), "map %d", &a) == 1) { s_mapCheck = a != 0; return Utils::Format("follow: map check %d", a); }
+        if (std::sscanf(args.c_str(), "free %d", &a) == 1) { s_freeMode = a; s_freeWrong = 0; return Utils::Format("follow: free %d", a); }
+        {
+            float px = 0, pz = 0, pr = 0;
+            if (std::sscanf(args.c_str(), "post %f %f %f", &px, &pz, &pr) == 3) { s_postR = 0; s_postX = px; s_postZ = pz; s_postR = pr; return Utils::Format("follow: post at %.0f %.0f, %.0f wide", px, pz, 2 * pr); }
+        }
+        if (std::sscanf(args.c_str(), "held %d", &a) == 1) { s_fixHeld = a != 0; return Utils::Format("follow: held %d, %lu so far", a, (unsigned long)s_heldBacks); }
+        if (args == "free")
+        {
+            const std::string r = Utils::Format("follow: free %d, %lu asked wide, %lu spots skipped, %lu wrong", (int)s_freeMode, (unsigned long)s_freeAsks, (unsigned long)s_freeHits, (unsigned long)s_freeWrong);
+            s_freeAsks = 0; s_freeHits = 0; s_freeWrong = 0;
+            return r;
+        }
         if (args == "clipstat")
         {
             const std::string r = Utils::Format("follow: clip min clearance %.3f m, pushes %lu, backoffs %lu, footprint %s side %.2f front %.2f back %.2f, rmon %.2f | map queries %lu blocks %lu memo hits %lu, recalls %lu, state %d",

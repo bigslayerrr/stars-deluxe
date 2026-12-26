@@ -3914,5 +3914,13 @@
   "notice.photo_not_now": {
     "text": "Der Fotomodus geht gerade nicht",
     "note": "Notice when photo mode can't start. Max 44"
+  },
+  "online.internet.title": {
+    "text": "Das lief über Nintendos Server.",
+    "note": "Online: the heading where the game wants the Internet (GTS, Wonder Trade, Battle Spot). Max 34"
+  },
+  "online.internet.body": {
+    "text": "Sie sind abgeschaltet. Linktausch und Linkkampf mit Freunden gehen weiter.",
+    "note": "Online: the line under online.internet.title. Max 80"
   }
 }

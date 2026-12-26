@@ -9,6 +9,7 @@
 #include "PcAnywhere.hpp"
 #include "Settings.hpp"
 #include "UI/Design.hpp"
+#include "Screens/BattleWire.hpp"
 #include "Screens/Map.hpp"
 #include "Screens/OnlinePlaza.hpp"
 #include <atomic>
@@ -313,18 +314,21 @@ namespace OneScreen
     // animation is over (the damage itself is computed before it): each change counts here, so
     // the HUD knows when to come back after a move (BattleScreen's cinematic moves).
     static volatile u32 s_gaugeMoves = 0;
+    static volatile u32 s_gaugeSideMoves[2] = {}, s_gaugeSideSeen[2] = {};   // 0 the player's bars, 1 the foes'
     static u32 s_gaugePane[8] = {};
     static float s_gaugeW[8] = {};
-    static float s_gaugeX[8] = {};
+    static float s_gaugeX[8] = {}, s_gaugeY[8] = {};
     static char s_gaugeName[8] = {};
     uint32_t BattleHpGaugeMoves(void) { return s_gaugeMoves; }
+    uint32_t BattleHpGaugeMoves(bool foe) { return s_gaugeSideMoves[foe ? 1 : 0]; }
+    bool BattleHpGaugeSeen(bool foe) { return s_gaugeSideSeen[foe ? 1 : 0] != 0 && s_tick - s_gaugeSideSeen[foe ? 1 : 0] <= 30; }
     std::string BattleGaugeDebug(void)
     {
         std::string out;
         for (int k = 0; k < 8; k++)
             if (s_gaugePane[k])
-                out += Utils::Format(" [%c x %.0f w %.1f]", s_gaugeName[k] ? s_gaugeName[k] : '?', (double)s_gaugeX[k], (double)s_gaugeW[k]);
-        return out;
+                out += Utils::Format(" [%c x %.0f y %.0f w %.1f]", s_gaugeName[k] ? s_gaugeName[k] : '?', (double)s_gaugeX[k], (double)s_gaugeY[k], (double)s_gaugeW[k]);
+        return out + Utils::Format(" own %lu foe %lu", (unsigned long)s_gaugeSideMoves[0], (unsigned long)s_gaugeSideMoves[1]);
     }
 
     bool BattleExpShare(uint16_t &share)
@@ -2809,7 +2813,10 @@ namespace OneScreen
                 if (slot < 0 && free >= 0) { slot = free; s_gaugePane[slot] = (u32)pane; s_gaugeW[slot] = gw; }
                 if (slot >= 0)
                 {
-                    s_gaugeX[slot] = *reinterpret_cast<const float *>(pane + 0x60);
+                    s_gaugeX[slot] = *reinterpret_cast<const float *>(pane + 0x54);
+                    s_gaugeY[slot] = *reinterpret_cast<const float *>(pane + 0x64);
+                    const int side = Screens::Wire::GaugeIsFoe(s_gaugeX[slot], s_gaugeY[slot]) ? 1 : 0;
+                    s_gaugeSideSeen[side] = s_tick;
                     s_gaugeName[slot] = name[16];
                     // A known bar whose drawn width changed: it is draining (or filling). This
                     // check sat in an `else` after `slot >= 0` and never ran, so the count stayed 0
@@ -2818,6 +2825,7 @@ namespace OneScreen
                     {
                         s_gaugeW[slot] = gw;
                         s_gaugeMoves = s_gaugeMoves + 1;
+                        s_gaugeSideMoves[side] = s_gaugeSideMoves[side] + 1;
                     }
                 }
                 else

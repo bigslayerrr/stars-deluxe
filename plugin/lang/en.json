@@ -1543,6 +1543,14 @@
     "text": "GUESTS IN YOUR PLAZA · {count} ONLINE",
     "note": "Plaza card section label, caps; {count} is a number. Max 34"
   },
+  "online.internet.body": {
+    "text": "They have closed. Link Trade and Link Battle with friends still work.",
+    "note": "Online: the line under online.internet.title. Max 80"
+  },
+  "online.internet.title": {
+    "text": "This needed Nintendo's servers.",
+    "note": "Online: the heading where the game wants the Internet (GTS, Wonder Trade, Battle Spot). Max 34"
+  },
   "online.invite.block": {
     "text": "Block list",
     "note": "Invite prompt (X). Max 14"

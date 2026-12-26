@@ -92,6 +92,16 @@ namespace Wire
     LagTiming LagFor(bool foe);
     u16 LagHp(u16 from, u16 to, float since, bool foe);
     bool LagFollowing(float since, bool foe);   // the lag bar has not yet reached the new HP
+    // Whose bar one of the game's own HP gauges is, by its middle on the top screen (y up): the foes' at
+    // the top; the player's at the bottom left, where a Battle Royal has a foe at the bottom right.
+    inline bool GaugeIsFoe(float x, float y) { return y >= 0.f || x >= 80.f; }
+    // A plate's HP has dropped in the battle data, which has it before the move is even shown (`waited`
+    // frames ago). True: the plate may show it now, as that side's own bar in the game has moved, or the
+    // turn is over (the menu is back). With no bar to watch, after 4 s.
+    inline bool HpDropShows(bool barMoved, bool barSeen, u32 waited, bool menuUp)
+    {
+        return barMoved || menuUp || waited > (barSeen ? 1800u : 240u);
+    }
     // Whether the rail goes with this plate: the player's on plate 0, the foe's on plate 1 (singles)
     // or on the lower foe row (doubles).
     bool RailWithPlate(int plate, PlateDraw draw);

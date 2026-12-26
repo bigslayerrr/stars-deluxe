@@ -2427,6 +2427,11 @@ namespace CTRPluginFramework
         OneScreen::BattleTreeUpdate(scene, s_game->offsets.sceneManager);
         ProfMark("BattleTreeUpdate");
         OneScreen::OnlinePlazaUpdate(scene, s_game->offsets.sceneManager);
+        {
+            const std::string onlineLog = OneScreen::OnlinePlazaTakeLog();
+            if (!onlineLog.empty())
+                WriteLog(onlineLog, false);
+        }
         ProfMark("OnlinePlazaUpdate");
         OneScreen::OnlineFlowUpdate(scene);
         ProfMark("OnlineFlowUpdate");

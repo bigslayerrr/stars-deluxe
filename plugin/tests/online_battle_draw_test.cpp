@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "PartyData.hpp"
+#include "online_notice_samples.hpp"
 
 namespace OneScreen
 {
@@ -301,6 +302,38 @@ static void TestReady(void)
     CHECK(Find(UI::Record::OpText2, "Elio is ready") != nullptr && Find(UI::Record::OpText2, "Lv. 50 \xC2\xB7 3 Pok\xC3\xA9mon each") != nullptr);
 }
 
+// The Current look's card for the trade's notice (DrawOnlineNativeCard), as long and in as many lines as in the game's longest
+// language and in Japanese: every word on the card, no line wider than the card's text (none squeezed), none below the card.
+static void TestNotice(void)
+{
+    const auto bare = [](const std::string &s) { std::string o; for (char c : s) if (c != ' ') o += c; return o; };
+    for (const NoticeSamples::Sample &sample : NoticeSamples::All())
+    {
+        OnlineNativeCardView v;
+        v.body = NoticeSamples::Body(sample);
+        v.okChip = true;
+        v.mode = OnlineMode::Trade;
+        RecordScreen([&](UI::Canvas &c) { DrawOnlineNativeCard(c, v); });
+        CheckList("native notice");
+        CHECK(SliceAt("card_steps3_920x426", 500, 297));
+        std::string said;
+        int lines = 0;
+        for (const Op &o : s_ops)
+        {
+            if (o.op != UI::Record::OpText2 || o.text == "OK") continue;
+            said += o.text;
+            lines++;
+            const float natural = D::TextWidth(o.text, O2(Plain(o.h)));
+            if (!(o.x >= 548.f - 0.6f && natural <= 824.f + 0.5f && o.y + 0.25f * o.h <= 297.f + 426.f))
+            {
+                std::printf("FAIL notice %s: '%s' x %.1f width %.1f (824) baseline %.1f\n", sample.name, o.text.c_str(), o.x, natural, o.y);
+                s_failures++;
+            }
+        }
+        CHECK(lines >= 2 && lines <= 7 && bare(said) == bare(v.body));
+    }
+}
+
 static void TestAgain(void)
 {
     Preview("again");
@@ -385,6 +418,7 @@ int main()
     TestTeam();
     TestReady();
     TestAgain();
+    TestNotice();
     if (s_failures == 0) std::printf("online_battle_draw_test: all passed\n");
     return s_failures == 0 ? 0 : 1;
 }

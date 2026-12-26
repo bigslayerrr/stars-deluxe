@@ -438,6 +438,18 @@ namespace OneScreen
             return a.species == b.species && a.form == b.form && a.shiny == b.shiny && a.sex == b.sex && (a.species != Spinda || a.pid == b.pid);
         }
 
+        // Held back: more than HeldGap behind and not HeldMove further along their trail in HeldTime. The player ran
+        // through a gap its body doesn't fit; Follower.cpp lets it skip the tight place once it is out of the picture.
+        constexpr float HeldGap = 3.0f, HeldMove = 0.5f, HeldTime = 0.7f;
+        struct Held { float at = 0, t = 0; };
+        inline bool HeldStep(Held &h, float s, float behind, float dt)
+        {
+            if (behind <= HeldGap || s > h.at + HeldMove || s < h.at - HeldMove) { h.at = s; h.t = 0; return false; }
+            h.t += dt;
+            if (h.t < HeldTime) return false;
+            h.t = HeldTime - 0.1f; return true;   // asked again ten times a second until it has moved
+        }
+
         // A model we can ask the game for at all (a misread party must not send its loader after a file that isn't there).
         constexpr uint16_t SpeciesMax = 807;
         inline bool Loadable(uint16_t species, uint8_t form) { return species >= 1 && species <= SpeciesMax && form < 32; }

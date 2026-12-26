@@ -79,7 +79,7 @@ left, was refused or lost the connection, in an open or a friends' room, with ni
 shortened internet addresses and times. The log is deleted after 14 days. If a player is
 banned, the server also keeps that console's hash or that internet address in its list of bans.
 Leave the room and the connection ends. (An older room, which this version doesn't use, still
-runs for earlier test versions and the iPhone / iPad app. Its log holds nicknames, full internet
+runs for earlier versions of the iPhone / iPad package. Its log holds nicknames, full internet
 addresses and times, also for 14 days.)
 
 ## Disclaimer

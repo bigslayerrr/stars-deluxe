@@ -3422,5 +3422,13 @@
   "notice.photo_not_now": {
     "text": "Mode photo : impossible pour le moment",
     "note": "Notice when photo mode can't start. Max 44"
+  },
+  "online.internet.title": {
+    "text": "Il fallait les serveurs Nintendo.",
+    "note": "Online: the heading where the game wants the Internet (GTS, Wonder Trade, Battle Spot). Max 34"
+  },
+  "online.internet.body": {
+    "text": "Ils sont fermés. Les échanges et combats entre amis fonctionnent toujours.",
+    "note": "Online: the line under online.internet.title. Max 80"
   }
 }

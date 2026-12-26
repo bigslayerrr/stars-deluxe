@@ -1,8 +1,8 @@
 # package-windows.ps1 [-Version V] [-Plugin path.3gx]: a portable Windows build of Stars Deluxe in
 # dist/ (git-ignored). Takes the self-built azahar.exe (emulator/README.md, "Desktop (Windows)
 # build"), bundles Qt (windeployqt, incl. the Qt Multimedia backend for the title theme), adds the
-# HD font, the title logo, the title theme and the plugin next to the exe (stars_overlay.cpp looks
-# beside the executable first), and zips it.
+# HD font, the title logo, the title theme, the menus' pictures (stars-ui.pack) and the plugin next
+# to the exe (stars_overlay.cpp looks beside the executable first), and zips it.
 param(
     [string]$Version = "0.1.0-beta.2",
     [string]$Plugin = ""
@@ -53,9 +53,19 @@ Copy-Item art/music/stars-deluxe-title.m4a "$Out/title-theme.m4a"
 Copy-Item "$Src/src/android/app/src/main/assets/fonts/Nunito.ttf" "$Out/Nunito.ttf"
 # The UI styles' pre-rendered panels (OP_ASSET), as the Android app carries them in assets/ui.
 Copy-Item -Recurse -Force "$Src/src/android/app/src/main/assets/ui" "$Out/ui"
-# The battle screens' D / E slices (OP_SLICE; the host sets flag 32 and draws them from here).
-New-Item -ItemType Directory -Force "$Out/stars-ui" | Out-Null
-Copy-Item plugin/art/ui/battle-d/*.png, plugin/art/ui/battle-e/*.png, plugin/art/ui/menu-d/*.png, plugin/art/ui/menu-e/*.png, plugin/art/ui/common-d/*.png "$Out/stars-ui/"
+# The battle screens' and menus' D / E slices (OP_SLICE; the host sets flag 32 and draws them from here), in one file,
+# stars-ui.pack (tools/pack-ui.py), not ~2,600: on some PCs opening a file costs far more than reading it. No stars-ui/
+# folder: the app reads the pack first and single files only without a (whole) pack. It stops if one is missing.
+$StarsUi = "plugin/art/ui/battle-d", "plugin/art/ui/battle-e", "plugin/art/ui/menu-d", "plugin/art/ui/menu-e", "plugin/art/ui/common-d"
+$PyExe = $null; $PyArgs = @()
+if (Get-Command py -ErrorAction SilentlyContinue) { $PyExe = "py"; $PyArgs = @("-3") }
+elseif (Get-Command python -ErrorAction SilentlyContinue) { $PyExe = "python" }
+if (-not $PyExe) { Die "no Python 3 (py or python) to write stars-ui.pack" }
+Remove-Item -Recurse -Force "$Out/stars-ui", "$Out/stars-ui.pack" -ErrorAction SilentlyContinue
+& $PyExe @PyArgs -I tools/pack-ui.py "$Out/stars-ui.pack" @StarsUi
+if ($LASTEXITCODE -ne 0) { Die "tools/pack-ui.py failed (stars-ui.pack)" }
+& $PyExe @PyArgs -I tools/pack-ui.py --check "$Out/stars-ui.pack" @StarsUi --table plugin/Includes/UI/SliceTable.inc
+if ($LASTEXITCODE -ne 0) { Die "stars-ui.pack lacks pictures" }
 Copy-Item $Plugin "$Out/usum-onescreen.3gx"
 Copy-Item emulator/known-files.txt "$Out/"   # every plugin and translation we released (InstallCarriedFile)
 # The menu translations (but en.json: English is built into the plugin); the app installs them

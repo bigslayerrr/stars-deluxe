@@ -978,13 +978,61 @@ static void Plates(void)
 }
 #endif
 
+// UNDER  The Bag and Pokemon pages and the plates (PlateUnderPage): Bar's pages are docks on the right, so the player's plate
+//        (bottom left, BattleScreen's PlateArea 0) stays; Classic's and Rail's are the whole screen, and the player's plate lay
+//        over the Bag's hint row (Thor, 25 Dec). Each page as drawn: a plate stays only where the page draws nothing.
+static void Under(void)
+{
+    UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws | UI::Record::HostTouchSpansPicture;
+    Size(BattleSize::Medium);
+    const UI::Rect own = { 8, 152, 188, 82 };
+    for (BattleLayout layout : { BattleLayout::Classic, BattleLayout::Bar, BattleLayout::Rail })
+        for (GameMenu at : { GameMenu::Bag, GameMenu::Pokemon })
+        {
+            s_what = std::string("under, layout ") + std::to_string((int)layout) + (at == GameMenu::Bag ? ", Bag" : ", Pokemon");
+            Game g;
+            g.menu.SetLayout(layout);
+            g.snap.inBattle = true;
+#ifdef STYLED
+            g.snap.uiStyle = UiStyle::Current;
+            g.snap.nowMs = 1000;
+            s_drawStyled = false;
+#endif
+            g.snap.menu = at;
+            g.snap.partyCount = 3;
+            const char *const names[3] = { "Mon A", "Mon B", "Mon C" };
+            for (int i = 0; i < 3; i++) { g.snap.party[i].name = names[i]; g.snap.party[i].hp = 30; g.snap.party[i].maxHp = 50; }
+            g.snap.bagItemCount = 1;
+            g.snap.bagItems[0].id = 17;
+            g.snap.bagItems[0].count = 3;
+            g.snap.bagItems[0].name = "Potion";
+            g.Wait(30);
+            Check(g.menu.Page() == (at == GameMenu::Bag ? BattlePage::Bag : BattlePage::Party), "the page is up");
+            int drawn = 0;
+            for (const Op &o : Draw(g.menu, g.snap))
+            {
+                const float x = o.x + o.w / 2.f, y = o.y + o.h / 2.f;
+                if (x >= own.x && x < own.x + own.w && y >= own.y && y < own.y + own.h) drawn++;
+            }
+            Check(PlateUnderPage(0, true, false, layout) == (drawn > 0),
+                  "the player's plate " + std::string(PlateUnderPage(0, true, false, layout) ? "goes" : "stays") + ", the page draws " + std::to_string(drawn) + " there");
+            Check(PlateUnderPage(0, true, false, layout) == (layout != BattleLayout::Bar), "Bar keeps it, Classic and Rail don't");
+            for (int i = 0; i < 4; i++)
+            {
+                Check(!PlateUnderPage(i, false, false, layout), "no page: every plate stays");
+                Check(!PlateUnderPage(i, true, true, layout), "the D / E panel: every plate stays");
+            }
+            Check(PlateUnderPage(1, true, false, layout) && PlateUnderPage(3, true, false, layout), "the foe's go");
+        }
+}
+
 int main(int argc, char **argv)
 {
     const struct { const char *name; void (*run)(void); } parts[] = {
 #ifdef STYLED
         { "HELPER", Helper }, { "EARLY", Early }, { "PLACES", Places }, { "PLATES", Plates },
 #endif
-        { "WINDOW", Window }, { "DOUBLE", DoubleTaps } };
+        { "WINDOW", Window }, { "DOUBLE", DoubleTaps }, { "UNDER", Under } };
     for (const auto &p : parts)
     {
         if (argc > 1 && std::strcmp(argv[1], p.name) != 0) continue;

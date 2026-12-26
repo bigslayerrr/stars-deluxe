@@ -20,6 +20,7 @@ TESTS += $(OUT)/settings_view_test
 TESTS += $(OUT)/online_gaps_test
 TESTS += $(OUT)/battle_switch_prompt_test
 TESTS += $(OUT)/battle_switch_prompt_test $(OUT)/battle_hud_test
+TESTS += $(OUT)/cutscene_rules_test
 
 .DEFAULT_GOAL := all
 
@@ -30,6 +31,7 @@ TESTS += $(OUT)/fps60_pace_test
 $(OUT)/fps60_pace_test: fps60_pace_test.cpp ../Includes/Fps60Pace.hpp
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) fps60_pace_test.cpp -o $@
+
 
 TESTS += $(OUT)/perf_gate_test
 
@@ -96,6 +98,10 @@ $(OUT)/input_capture_test: input_capture_test.cpp ../Sources/InputCapture.cpp ..
 $(OUT)/answer_tap_test: answer_tap_test.cpp ../Includes/Screens/AnswerTap.hpp
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) answer_tap_test.cpp -o $@
+
+$(OUT)/cutscene_rules_test: cutscene_rules_test.cpp ../Includes/CutsceneRules.hpp
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) cutscene_rules_test.cpp -o $@
 
 $(OUT)/follower_rules_test: follower_rules_test.cpp ../Includes/FollowerRules.hpp
 	@mkdir -p $(OUT)
@@ -403,7 +409,7 @@ $(OUT)/online_battle_styled_test: online_battle_styled_test.cpp ../Includes/Scre
 
 # The game's own messages, questions and lists (OnlineFlow.cpp) and the Link Cable's question, on online_styled_kit.hpp.
 TESTS += $(OUT)/game_message_styled_test
-$(OUT)/game_message_styled_test: game_message_styled_test.cpp ../Includes/Screens/GameMessageStyled.hpp ../Includes/Screens/CardKit.hpp ../Includes/Screens/OnlineBattleStyled.hpp ../Includes/Screens/OnlineBattle.hpp ../Includes/Screens/OnlineFlow.hpp ../Sources/Screens/OnlineFlow.cpp ../Includes/Screens/TreeParts.hpp $(CARD_KIT) $(PLAZA_SRCS) $(PSTY_SRCS) $(UI_HDRS) $(wildcard ../lang/*.json)
+$(OUT)/game_message_styled_test: game_message_styled_test.cpp online_notice_samples.hpp ../Includes/Screens/GameMessageStyled.hpp ../Includes/Screens/CardKit.hpp ../Includes/Screens/OnlineBattleStyled.hpp ../Includes/Screens/OnlineBattle.hpp ../Includes/Screens/OnlineFlow.hpp ../Sources/Screens/OnlineFlow.cpp ../Includes/Screens/TreeParts.hpp $(CARD_KIT) $(PLAZA_SRCS) $(PSTY_SRCS) $(UI_HDRS) $(wildcard ../lang/*.json)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) game_message_styled_test.cpp ../Sources/Screens/OnlineFlow.cpp $(sort $(PLAZA_SRCS) $(PSTY_SRCS)) -o $@
 
@@ -999,7 +1005,7 @@ $(OUT)/online_flow_hook_test: online_flow_hook_test.cpp stubs/CTRPluginFramework
 # The guest list as the game lays it out, read by OnlinePlaza.cpp's own 3DS part (its texts' 32-bit addresses through the test).
 GUESTPAGE_SRCS := $(sort $(FLOWHOOK_SRCS) $(CARD_STYLED) ../Sources/Screens/OnlineFlow.cpp ../Sources/Screens/PlazaStyled.cpp)
 TESTS += $(OUT)/plaza_guest_page_test
-$(OUT)/plaza_guest_page_test: plaza_guest_page_test.cpp stubs/CTRPluginFramework.hpp stubs/3ds.h stubs/3ds/types.h ../Sources/Screens/OnlinePlaza.cpp $(GUESTPAGE_SRCS) $(DLOOK_HDRS) $(UI_HDRS)
+$(OUT)/plaza_guest_page_test: plaza_guest_page_test.cpp online_notice_samples.hpp stubs/CTRPluginFramework.hpp stubs/3ds.h stubs/3ds/types.h ../Sources/Screens/OnlinePlaza.cpp $(GUESTPAGE_SRCS) $(DLOOK_HDRS) $(UI_HDRS)
 	@mkdir -p $(OUT)
 	LC_ALL=C sed -e 's/(const void \*)text/AtText(text)/g' -e 's/reinterpret_cast<const u16 \*>(text)/((const u16 *)AtText(text))/g' ../Sources/Screens/OnlinePlaza.cpp > $(OUT)/online_plaza_reader.inc
 	$(CXX) $(CXXFLAGS) -I stubs plaza_guest_page_test.cpp $(GUESTPAGE_SRCS) -o $@
@@ -1010,7 +1016,7 @@ $(OUT)/online_trade_hook_test: online_trade_hook_test.cpp online_battle_host.hpp
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -I stubs -include online_host_keys.hpp online_trade_hook_test.cpp $(TRADEHOOK_SRCS) -o $@
 
-$(OUT)/online_battle_draw_test: online_battle_draw_test.cpp online_battle_host.hpp tap_host.hpp stubs/CTRPluginFramework.hpp stubs/3ds/types.h ../Sources/Screens/OnlineBattle.cpp ../Includes/Screens/OnlineBattle.hpp $(SPECIES_SRCS) ../Includes/SpeciesData.hpp $(DLOOK_SRCS) $(DLOOK_HDRS) $(THEME_SRCS) $(UI_SRCS) $(UI_HDRS) ../Sources/Screens/PlazaStyled.cpp $(CARD_STYLED) $(BATTLE_SRCS)
+$(OUT)/online_battle_draw_test: online_battle_draw_test.cpp online_notice_samples.hpp online_battle_host.hpp tap_host.hpp stubs/CTRPluginFramework.hpp stubs/3ds/types.h ../Sources/Screens/OnlineBattle.cpp ../Includes/Screens/OnlineBattle.hpp $(SPECIES_SRCS) ../Includes/SpeciesData.hpp $(DLOOK_SRCS) $(DLOOK_HDRS) $(THEME_SRCS) $(UI_SRCS) $(UI_HDRS) ../Sources/Screens/PlazaStyled.cpp $(CARD_STYLED) $(BATTLE_SRCS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -I stubs online_battle_draw_test.cpp $(sort $(SPECIES_SRCS) $(DLOOK_SRCS) $(THEME_SRCS) $(UI_SRCS) ../Sources/Screens/PlazaStyled.cpp $(CARD_STYLED) $(BATTLE_SRCS)) -o $@
 

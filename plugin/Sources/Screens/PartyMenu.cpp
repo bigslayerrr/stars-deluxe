@@ -805,6 +805,14 @@ namespace OneScreen
         return Theme::DrawPokerusMark(canvas, mon.pokerus, x, midY - 13 / 2) + 4;
     }
 
+    // A card's held item: the row's text colour (black on the game's green row, white on the Current style's navy one, where
+    // the black was hard to read: Thor, 25 Dec); "No item" dimmer.
+    static UI::Color ItemColor(const UI::Canvas &canvas, bool held)
+    {
+        if (held) return Theme::RowText(canvas);
+        return Theme::Modern(canvas) ? Rgb(0x9A, 0xA6, 0xB8) : DimText;
+    }
+
     // A plate as on the game's Party screen: a green list-row plate, name
     // and gender, Lv., the HP bar with its numbers, the held item.
     static void DrawCard(UI::Canvas &canvas, const PartyMonView &mon, const UI::Rect &r, bool selected, bool source)
@@ -875,7 +883,7 @@ namespace OneScreen
         Theme::DrawText(canvas, hp, UI::Rect{ inner.Right() - hpW, y3, hpW, smallLine }, small);
         const std::string item = mon.item.empty() ? std::string(TR("mon.no_item", "No item", "Value when nothing is held. Max 16")) : mon.item;
         Theme::DrawText(canvas, item, UI::Rect{ inner.x, y3, inner.w - hpW - 6, smallLine },
-                        Theme::Fitted(Style(Theme::TextSize::Small, mon.item.empty() ? DimText : Theme::ListText), item, inner.w - hpW - 6));
+                        Theme::Fitted(Style(Theme::TextSize::Small, ItemColor(canvas, !mon.item.empty())), item, inner.w - hpW - 6));
     }
 
     // The game's question window: white text on the dark window, up to two

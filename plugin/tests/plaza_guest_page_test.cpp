@@ -1,5 +1,9 @@
 // The Plaza's guest list as read from the game's layout (Screens/OnlinePlaza.cpp, the part only the 3DS builds), with names on
 // it and with nobody in it. The layout is played by the test: a page, its rows Parts_18..25, in each "Main" with a name.
+// Also the wait card from the message window (Null_Pos > TextBox_2): none on the way to the Internet (scene Connection).
+// The trade's notice (Message_L10) read whole, as long as the longest language's, also where readable memory ends just after it.
+// Invites (Message > All > TextBox_00): a short one where readable memory ends; again after the Bag and after a link this player
+// didn't join (shown); the one accepted, back from its link (held back, the Plaza card stays, the keys stay the game's).
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -29,10 +33,19 @@
 #include "UI/Theme.hpp"
 #include "Widescreen.hpp"
 
+#include "online_notice_samples.hpp"
+
+// A text box holds its text's address in 32 bits, which a PC's pointers don't fit: here it is a place in this, and the Makefile's copy
+// of the source reads it through AtText. Readable memory ends at s_readableEnd for those places, and past this array (the
+// panes' own addresses, cut to 32 bits, are far above them and always readable).
+alignas(8) static u8 s_texts[8192];
+static u32 s_readableEnd = sizeof(s_texts);
+static const void *AtText(u32 at) { return s_texts + at; }
+
 // What the stubs leave out.
 namespace CTRPluginFramework
 {
-    struct GameProcess : Process { static bool CheckAddress(u32, u32) { return true; } };
+    struct GameProcess : Process { static bool CheckAddress(u32 at, u32) { return at < s_readableEnd || at >= 0x100000; } };
     struct Utils { template <typename... A> static std::string Format(const char *f, A... a) { char b[512]; std::snprintf(b, sizeof(b), f, a...); return b; } };
     enum Key : u32 { A = KEY_A, B = KEY_B, X = KEY_X, Y = KEY_Y, L = KEY_L, Select = KEY_SELECT };
 }
@@ -43,11 +56,6 @@ namespace OneScreen
     bool OnlineFlowTakesTaps(void);
     bool OnlineSessionActive(void);
 }
-
-// A text box holds its text's address in 32 bits, which a PC's pointers don't fit: here it is a place in this, and the Makefile's copy
-// of the source reads it through AtText.
-alignas(8) static u8 s_texts[8192];
-static const void *AtText(u32 at) { return s_texts + at; }
 
 #define __3DS__ 1
 #define Process GameProcess
@@ -61,9 +69,11 @@ namespace OneScreen
     bool OnlineBattleShown(void) { return false; }
     bool OnlineTradeShown(void) { return false; }
     bool OnlineFlowShown(void) { return false; }
-    const char *SubScreenDrawn(void) { return nullptr; }
+    static const char *s_drawn = nullptr;     // the sub screen SubScreens draws: "festival-plaza" while the game's Plaza screen is up
+    const char *SubScreenDrawn(void) { return s_drawn; }
     bool FieldDialogueLines(std::string &, std::string &, std::string &) { return false; }
-    void InputCaptureBegin(u32, bool, bool, u32) {}
+    static int s_captures = 0;      // InputCaptureBegin calls
+    void InputCaptureBegin(u32, bool, bool, u32) { s_captures++; }
     void InputCaptureEnd(u32) {}
     u32 CaptureRealPressed(void) { return 0; }
     bool CaptureRealTouch(u32 &, u32 &) { return false; }
@@ -127,6 +137,209 @@ struct Page
     OnlineNativeText Play(int passes) { for (int i = 0; i < passes; i++) Pass(); OnlineNativeText t; OnlineNativeRead(t); return t; }
 };
 
+// The game's notice before a trade (Message_L10 > All > TextBox_00) as the game holds it, laid out once; what the reader gives.
+static std::string Notice(const std::vector<u16> &units, u32 at)
+{
+    static Pane holder, all, box;
+    ResetSession();             // nothing read before (a text refused now must not leave the last one standing)
+    std::memcpy(s_texts + at, units.data(), 2 * units.size());
+    s_tick = s_tick + 1;
+    holder.Set("Message_L10", nullptr, true, 255);
+    all.Set("All", &holder, true, 255);
+    box.Set("TextBox_00", &all, true, 255);
+    std::memcpy(box.raw + 0xA4, &at, 4);
+    OnlinePanesVisit(box.raw, "TextBox_00", "All", "Message_L10");
+    OnlineNativeText t;
+    OnlineNativeRead(t);
+    return t.notice;
+}
+
+static void NoticeRead(void)
+{
+    s_session = true;
+    ResetSession();
+    for (const NoticeSamples::Sample &sample : NoticeSamples::All())
+    {
+        const std::vector<u16> units = NoticeSamples::Units(sample);
+        CHECK(units.size() == sample.units + 1);
+        // Whole (the English one was cut 6 units before its end), wherever it lies; the longest also where readable memory
+        // ends with it (read in full only up to its end: a read of the whole room there was refused, and the card went).
+        std::memset(s_texts, 0x55, sizeof(s_texts));
+        CHECK(Notice(units, 2000) == NoticeSamples::Body(sample));
+        CHECK(Notice(units, (u32)(sizeof(s_texts) - 2 * units.size())) == NoticeSamples::Body(sample));
+    }
+    // Readable memory ends inside it (at a 4 KB page): what can be read, up to before the control code that runs past the end,
+    // nothing after it.
+    const NoticeSamples::Sample &english = NoticeSamples::All()[1];
+    const std::vector<u16> units = NoticeSamples::Units(english);
+    const std::string head = english.lines[0] + "  " + english.lines[1];
+    size_t third = 0;                                   // the third control code, before the second line after the empty one
+    for (int seen = 0; third < units.size() && seen < 3; third++) seen += units[third] == 0x10;
+    third--;
+    s_readableEnd = 4096;
+    for (u32 cut = 1; cut <= 2; cut++)                  // its count, then its word, the first unit past the end
+    {
+        std::memset(s_texts, 0x55, sizeof(s_texts));
+        CHECK(Notice(units, (u32)(4096 - 2 * (third + cut))) == head);
+    }
+    CHECK(Notice(units, (u32)(4096 - 2 * units.size())) == NoticeSamples::Body(english));     // ends right at it: whole
+    s_readableEnd = sizeof(s_texts);
+    s_session = false;
+    ResetSession();
+}
+
+// The invited player's Plaza, frame by frame (16 ms): the scene, and the game's invite screen with `invite` in its message
+// ("" none: the game's Plaza screen instead).
+struct Invited
+{
+    Pane holder, all, box;
+    std::string invite;
+    void Frames(const std::string &scene, int n, u32 at = 6000)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            s_stubMs += 16;
+            s_drawn = scene == "FieldRo" && invite.empty() ? "festival-plaza" : nullptr;
+            if (!invite.empty() && scene == "FieldRo")
+            {
+                u16 *t = reinterpret_cast<u16 *>(s_texts + at);
+                for (size_t k = 0; k < invite.size(); k++) t[k] = (u8)invite[k];
+                t[invite.size()] = 0;
+                holder.Set("Message", nullptr, true, 255);
+                all.Set("All", &holder, true, 255);
+                box.Set("TextBox_00", &all, true, 255);
+                std::memcpy(box.raw + 0xA4, &at, 4);
+                OnlinePanesVisit(box.raw, "TextBox_00", "All", "Message");
+            }
+            OnlinePlazaUpdate(scene, 0);
+        }
+    }
+    Card Now(void) const { return s_now.card; }
+    // Whether the Plaza card is drawn now (OnlinePlazaOnScreen: the game's Plaza screen is up, or held for it).
+    bool PlazaDrawn(void) const
+    {
+        CTRPluginFramework::Screen top;
+        OnlinePlazaOnScreen(top);
+        return s_plazaUp;
+    }
+};
+
+static void Invites(void)
+{
+    UI::Record::Init();
+    UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws;
+    const std::string kai = "Kai is inviting you to a Link Trade!", kaiBattle = "Kai is inviting you to a Link Battle!";
+    // A short invite whose text ends just before readable memory does: shown (the whole room's read was refused every frame).
+    {
+        s_session = true;
+        ResetSession();
+        Invited p;
+        p.Frames("FieldRo", 40);
+        p.invite = kai;
+        p.Frames("FieldRo", 5, (u32)(sizeof(s_texts) - 2 * (kai.size() + 1)));
+        CHECK(p.Now() == Card::Invite && s_now.invite.inviter == "Kai");
+    }
+    // Kai's invite, not joined (it times out); the Bag and back; the same invite: shown at once.
+    {
+        s_session = true;
+        ResetSession();
+        Invited p;
+        p.Frames("FieldRo", 40);
+        p.invite = kai;
+        p.Frames("FieldRo", 30);
+        CHECK(p.Now() == Card::Invite);
+        p.invite.clear();
+        p.Frames("FieldRo", 30);
+        CHECK(p.Now() == Card::None);
+        p.Frames("Bag", 60);
+        p.Frames("FieldRo", 60);
+        p.invite = kai;
+        p.Frames("FieldRo", 5);
+        CHECK(p.Now() == Card::Invite);
+    }
+    // Kai's invite not joined; later this player trades with Kai, starting it from the Plaza's Trade (the box, then the field
+    // again); Kai invites again for a trade right after: shown (it was the same text as the old one).
+    {
+        s_session = true;
+        ResetSession();
+        Invited p;
+        p.Frames("FieldRo", 40);
+        p.invite = kai;
+        p.Frames("FieldRo", 30);
+        p.invite.clear();
+        p.Frames("FieldRo", 60 * 30);
+        OnlineNoteMode(OnlineMode::Trade);
+        p.Frames("JoinFestaPlayerListSelect", 60);
+        p.Frames("Box", 600);
+        OnlineFlowNoteBoxNotice();      // the game's "Do you want to quit trading?" over the box (OnlineFlowUpdate)
+        p.Frames("Box", 30);
+        p.Frames("FieldRo", 120);
+        p.invite = kai;
+        p.Frames("FieldRo", 5);
+        CHECK(p.Now() == Card::Invite);
+    }
+    // Kai's invite joined: its card, then the trade box, the trade, the field again. Within 30 s the same invite comes back
+    // (the replay): no card, the Plaza card stays, nothing of ours takes the keys (Y and B are the game's). Another invite
+    // (Kai, for a battle) shows at once; the same one after 30 s too.
+    {
+        s_session = true;
+        ResetSession();
+        Invited p;
+        p.Frames("FieldRo", 40);
+        CHECK(p.PlazaDrawn());
+        p.invite = kai;
+        p.Frames("FieldRo", 60);
+        CHECK(p.Now() == Card::Invite);
+        p.invite.clear();
+        p.Frames("P2PTrade", 30);
+        p.Frames("Box", 600);
+        OnlineFlowNoteBoxNotice();
+        p.Frames("Box", 30);
+        p.Frames("FieldRo", 60 * 8);
+        CHECK(p.Now() == Card::None && p.PlazaDrawn());
+        const int captures = s_captures;
+        p.invite = kai;
+        p.Frames("FieldRo", 60 * 5);
+        CHECK(p.Now() == Card::None && s_holdPlaza && p.PlazaDrawn() && !OnlinePlazaShown());
+        CHECK(s_captures == captures && !OnlinePlazaTakesTaps());
+        p.invite = kaiBattle;
+        p.Frames("FieldRo", 5);
+        CHECK(p.Now() == Card::Invite && s_now.invite.mode == OnlineMode::Battle && !s_holdPlaza);
+        p.invite = kai;
+        p.Frames("FieldRo", 5);
+        CHECK(p.Now() == Card::None);
+        p.Frames("FieldRo", 60 * 20);
+        CHECK(p.Now() == Card::Invite);
+    }
+    // An invite worded as the reader doesn't know: no card; the Plaza card stays all the while; one line in the log after a
+    // second, saying which texts were there and the scene, no names and no text.
+    {
+        s_session = true;
+        ResetSession();
+        Invited p;
+        p.Frames("FieldRo", 40);
+        (void)OnlinePlazaTakeLog();
+        p.invite = "Kai wants to play with you!";
+        p.Frames("FieldRo", 30);
+        CHECK(p.Now() == Card::None && p.PlazaDrawn() && OnlinePlazaTakeLog().empty());
+        p.Frames("FieldRo", 40);
+        const std::string log = OnlinePlazaTakeLog();
+        CHECK(log.find("no card") != std::string::npos && log.find("scene FieldRo") != std::string::npos
+              && log.find("invite") != std::string::npos && log.find("Plaza card kept") != std::string::npos);
+        CHECK(log.find("Kai") == std::string::npos && log.find("play") == std::string::npos);
+        p.Frames("FieldRo", 120);
+        CHECK(OnlinePlazaTakeLog().empty() && p.PlazaDrawn());     // once
+        // A shown invite card: nothing logged.
+        p.invite.clear();
+        p.Frames("FieldRo", 30);
+        p.invite = kaiBattle;
+        p.Frames("FieldRo", 120);
+        CHECK(p.Now() == Card::Invite && OnlinePlazaTakeLog().empty());
+    }
+    s_session = false;
+    ResetSession();
+}
+
 int main()
 {
     for (int hidden = 0; hidden < 2; hidden++)
@@ -170,6 +383,57 @@ int main()
         g.up = true; s_session = false; ResetSession();
         CHECK(!g.Play(60).noGuests);
     }
+    // GTS and Wonder Trade on the way to the Internet (scene Connection, device 25 Dec): "Connecting. Please stand by..." in the
+    // message window is no wait for a partner, so no card of ours ("Waiting for your partner", "Connected" ticked). The same line in
+    // a link's lobby is the wait card as before: no tick without a partner, "Connected to Kai" once the lobby names Kai.
+    {
+        UI::Record::Init();
+        UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws;
+        s_session = true;
+        ResetSession();
+        Pane holder, line, info, simple, name;
+        const auto put = [](Pane &box, u32 at, const std::string &text) {
+            u16 *t = reinterpret_cast<u16 *>(s_texts + at);
+            std::memset(t, 0, 2 * (text.size() + 1));
+            for (size_t k = 0; k < text.size(); k++) t[k] = (u8)text[k];
+            std::memcpy(box.raw + 0xA4, &at, 4);
+        };
+        const auto play = [&](const std::string &scene, bool partner, int frames) {
+            for (int i = 0; i < frames; i++)
+            {
+                holder.Set("Null_Pos", nullptr, true, 255);
+                line.Set("TextBox_2", &holder, true, 255);
+                put(line, 5000, "Connecting. Please stand by...");
+                OnlinePanesVisit(line.raw, "TextBox_2", "Null_Pos", "");
+                if (partner)
+                {
+                    info.Set("PlayerInfoSimple", nullptr, true, 255);
+                    simple.Set("PlayerSimple_00", &info, true, 255);
+                    name.Set("TextBox_00", &simple, true, 255);
+                    put(name, 6000, "Kai");
+                    OnlinePanesVisit(name.raw, "TextBox_00", "PlayerSimple_00", "PlayerInfoSimple");
+                }
+                OnlinePlazaUpdate(scene, 0);
+            }
+        };
+        play("Connection", false, 20);
+        CHECK(!OnlinePlazaShown() && s_now.card == Card::None);
+        play("NBR", false, 20);
+        CHECK(OnlinePlazaShown() && s_now.card == Card::Wait && s_now.wait.kind == WaitKind::Waiting && s_now.wait.partner.empty());
+        const OnlineSteps nobody = OnlineWaitSteps(s_now.wait);
+        CHECK(nobody.steps.size() == 1 && nobody.steps[0].state == OnlineStep::Busy);
+        play("Connection", false, 20);
+        CHECK(!OnlinePlazaShown() && s_now.card == Card::None);
+        play("NBR", true, 20);
+        CHECK(OnlinePlazaShown() && s_now.card == Card::Wait && s_now.wait.partner == "Kai");
+        const OnlineSteps kai = OnlineWaitSteps(s_now.wait);
+        CHECK(kai.steps.size() == 2 && kai.steps[0].state == OnlineStep::Done && kai.steps[0].text == "Connected to Kai"
+              && kai.steps[1].text == "Waiting for Kai");
+        s_session = false;
+        ResetSession();
+    }
+    NoticeRead();
+    Invites();
     std::printf("plaza_guest_page_test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures != 0;
 }

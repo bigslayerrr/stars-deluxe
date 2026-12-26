@@ -22,7 +22,8 @@ namespace OneScreen
     // touch, 0-319 / 0-239). `scene`: the game's scene ("Battle" shows no message card).
     // Where a choice goes to the game: a tap on its button, or one of the game's own keys. The team pick's "You'll battle with
     // your Party. Is it OK?" takes no taps (eight spots tried on the device, 23 Dec): A is its Yes, B its No.
-    enum class NativeAnswer : unsigned char { Tap, KeyA, KeyB };
+    // Closed: a Plaza menu entry that goes on the Internet (IsInternetChoice): A on it opens nothing, the card says why.
+    enum class NativeAnswer : unsigned char { Tap, KeyA, KeyB, Closed };
     struct NativePrompt
     {
         NativeKind kind = NativeKind::None;
@@ -32,6 +33,12 @@ namespace OneScreen
     };
     // A message that only asks to wait (no prompt, no chip), in any of the game's languages.
     bool IsWaitMessage(const std::string &message);
+    // A Plaza menu entry that goes on the Internet, as the game's English names them: GTS and Wonder Trade. Other languages (and
+    // the Battle Spot): false, and the scene check (OnlineInternetScene) catches them where they ask in that scene.
+    bool IsInternetChoice(const std::string &text);
+    // What the card says where the Internet was asked for: its heading and its line under it.
+    std::string InternetClosedTitle(void);
+    std::string InternetClosedBody(void);
     // `link`: the link the player started on the Plaza (OnlineNotedMode), whose title stands over the guest list it opens.
     NativePrompt BuildNativePrompt(const OnlineNativeText &text, const std::string &scene, OnlineMode link = OnlineMode::None);
     // A layout pane's centre (centre 0, up +y) as a touch.

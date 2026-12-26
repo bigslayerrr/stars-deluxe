@@ -771,6 +771,13 @@ namespace OneScreen
         const float py = area.y + area.h / 2 < 120 ? (float)area.y : (float)area.Bottom();
         UI::Record::Scale(canvas.RecordSlot(), scale, px, py);
     }
+    // Plate i under the Bag or Pokemon page (`covered`). Bar's pages are docks on the right: only the foe's plates (also on the
+    // right) go under them, the player's stay in view. Classic's and Rail's are the whole screen: no plate (the player's lay over
+    // the Bag's hint row, Thor 25 Dec). The D / E panel (`panel`): every plate stays, the foe's step aside elsewhere.
+    [[maybe_unused]] static bool PlateUnderPage(int i, bool covered, bool panel, BattleLayout layout)
+    {
+        return covered && !panel && (layout != BattleLayout::Bar || i == 1 || i == 3);
+    }
     static constexpr u16 HpTag = 100, StripTag = 120, ExpTag = 130, HpMs = 750;
     // Battle HUD glass: lighter than menu surfaces, so the battlefield shows through.
     static constexpr UI::Color HudGlass = UI::Rgb(0x0E, 0x1B, 0x2E, 0xA8);
@@ -1924,8 +1931,9 @@ namespace OneScreen
         // The HP the plates show follows the game's own bar: the battle data has the new HP as soon
         // as the damage is worked out, before the move's animation, and the plates jumped there at
         // once (tester, Mac: "the hp bar decreases before the attack animation plays", "static
-        // rather than animated"). A drop waits for the game's hidden bar to start draining (its
-        // gauge panes moving; 4 s at most), then drains over about 0.6 s; healing shows at once.
+        // rather than animated"). A drop waits for that side's hidden bar in the game to start draining
+        // (Wire::HpDropShows), then drains over about 0.6 s; healing shows at once. Any bar's move used to
+        // do, and 4 s: the foe's HP fell with the player's, before the player's own move.
         {
             static u16 s_dispHp[PlateCount] = {};
             static u16 s_dispMax[PlateCount] = {};
@@ -1952,9 +1960,11 @@ namespace OneScreen
                 if (!s_draining[i])
                 {
                     if (s_dropWait[i] == 0)
-                        s_dropGauge[i] = BattleHpGaugeMoves();
+                        s_dropGauge[i] = BattleHpGaugeMoves(Screens::Wire::PlateIsFoe(i));
                     s_dropWait[i]++;
-                    if (BattleHpGaugeMoves() != s_dropGauge[i] || s_dropWait[i] > 240 || s_menu.Visible())
+                    const bool foe = Screens::Wire::PlateIsFoe(i);
+                    if (Screens::Wire::HpDropShows(BattleHpGaugeMoves(foe) != s_dropGauge[i], BattleHpGaugeSeen(foe),
+                                                   s_dropWait[i], s_menu.Visible()))
                     {
                         s_draining[i] = true;
                         // The D / E lag bar holds here (or where it still is, following an
@@ -1989,9 +1999,7 @@ namespace OneScreen
             if (shown[i].valid && shown[i].maxHp != 0)
                 shown[i].hp = s_shownHp[i];
             if (!s_introDone) shown[i].valid = false;
-            // The Bag and Pokemon pages are docks on the right: only the foe's plates (also on
-            // the right) go under them; the player's stays in view.
-            if (!on || (covered && !panel && (i == 1 || i == 3))) shown[i].valid = false;
+            if (!on || PlateUnderPage(i, covered, panel, s_menu.Layout())) shown[i].valid = false;
             // The Switch / Cancel popup opens left of the party dock, where the player's plates
             // are (they drew over it, seen 28 Nov in a Battle Tree double): they step aside.
             if (s_menu.Visible() && s_menu.PopupOpen() && !panel && (i == 0 || i == 2)) shown[i].valid = false;

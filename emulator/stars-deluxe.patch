@@ -67370,10 +67370,10 @@ index acfea3b..8e427e9 100644
      if (IOS)
          list(APPEND APPLE_RESOURCES "${DIST_DIR}/LaunchScreen.storyboard")
 diff --git a/src/citra_qt/CMakeLists.txt b/src/citra_qt/CMakeLists.txt
-index 91d8e13..5b85648 100644
+index 91d8e13..e71a2e7 100644
 --- a/src/citra_qt/CMakeLists.txt
 +++ b/src/citra_qt/CMakeLists.txt
-@@ -17,6 +17,14 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
+@@ -17,6 +17,15 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
      applets/swkbd.h
      bootmanager.cpp
      bootmanager.h
@@ -67385,10 +67385,11 @@ index 91d8e13..5b85648 100644
 +    stars_title_music.h
 +    stars_translations.cpp
 +    stars_translations.h
++    stars_ui_pack.h
      compatibility_list.cpp
      compatibility_list.h
      camera/camera_util.cpp
-@@ -176,6 +184,7 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
+@@ -176,6 +185,7 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
      multiplayer/moderation_dialog.cpp
      multiplayer/moderation_dialog.h
      multiplayer/moderation_dialog.ui
@@ -67396,7 +67397,7 @@ index 91d8e13..5b85648 100644
      multiplayer/state.cpp
      multiplayer/state.h
      multiplayer/validation.h
-@@ -211,9 +220,32 @@ if (APPLE)
+@@ -211,9 +221,32 @@ if (APPLE)
      qt_swizzle.mm
      util/metal_util.h
      util/metal_util.mm
@@ -67464,10 +67465,98 @@ index 8bb04d7..deddb17 100644
           <property name="alignment">
            <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
 diff --git a/src/citra_qt/bootmanager.cpp b/src/citra_qt/bootmanager.cpp
-index 79997e4..5b3c332 100644
+index 79997e4..4775cc0 100644
 --- a/src/citra_qt/bootmanager.cpp
 +++ b/src/citra_qt/bootmanager.cpp
-@@ -544,8 +544,12 @@ void GRenderWindow::mousePressEvent(QMouseEvent* event) {
+@@ -269,6 +269,9 @@ public:
+     }
+ 
+     virtual ~RenderWidget() = default;
++
++    /// Stars Deluxe: called on the window's thread after the game finished a picture.
++    virtual void PresentNew() {}
+ };
+ 
+ #ifdef ENABLE_OPENGL
+@@ -288,23 +291,38 @@ public:
+         context = std::move(context_);
+     }
+ 
++    // Stars Deluxe: this runs on the thread that also handles the window's X, the keys and Alt+Tab, so it never waits
++    // for the game's next picture and does nothing while nobody can see it. It used to wait up to 100 ms, and it
++    // called itself again through update(), which Qt drops while the window is minimized.
+     void Present() {
+-        if (!isVisible()) {
++        if (!isVisible() || window()->isMinimized()) {
+             return;
+         }
+         if (!system.IsPoweredOn()) {
+             return;
+         }
+         context->MakeCurrent();
++        if (QOpenGLContext::currentContext() == nullptr) {
++            if (!no_context_logged) {
++                LOG_ERROR(Frontend, "Stars Deluxe: the window's OpenGL context can't be used");
++                no_context_logged = true;
++            }
++            return;
++        }
+         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+-        system.GPU().Renderer().TryPresent(100, is_secondary);
++        system.GPU().Renderer().TryPresent(0, is_secondary);
+         context->SwapBuffers();
+         glFinish();
+     }
+ 
++    /// The game has finished a picture (GRenderWindow::PollEvents).
++    void PresentNew() override {
++        Present();
++    }
++
++    /// The window needs its picture again: shown, resized, restored.
+     void paintEvent(QPaintEvent* event) override {
+         Present();
+-        update();
+     }
+ 
+     QPaintEngine* paintEngine() const override {
+@@ -313,6 +331,7 @@ public:
+ 
+ private:
+     std::unique_ptr<Frontend::GraphicsContext> context{};
++    bool no_context_logged = false;
+     Core::System& system;
+     bool is_secondary;
+ };
+@@ -456,6 +475,16 @@ GRenderWindow::GRenderWindow(QWidget* parent_, EmuThread* emu_thread_, Core::Sys
+ 
+     GMainWindow* parent = GetMainWindow();
+     connect(this, &GRenderWindow::FirstFrameDisplayed, parent, &GMainWindow::OnLoadComplete);
++    // Stars Deluxe: from the emulation thread to this one.
++    connect(
++        this, &GRenderWindow::PresentAsked, this,
++        [this] {
++            present_asked = false; // before the picture is taken: one that comes meanwhile asks again
++            if (child_widget) {
++                static_cast<RenderWidget*>(child_widget)->PresentNew();
++            }
++        },
++        Qt::QueuedConnection);
+ }
+ 
+ GRenderWindow::~GRenderWindow() = default;
+@@ -473,6 +502,10 @@ void GRenderWindow::PollEvents() {
+         first_frame = true;
+         emit FirstFrameDisplayed();
+     }
++    // Stars Deluxe: never more than one waiting, however busy the window's thread is.
++    if (!present_asked.exchange(true)) {
++        emit PresentAsked();
++    }
+ }
+ 
+ // On Qt 5.0+, this correctly gets the size of the framebuffer (pixels).
+@@ -544,8 +577,12 @@ void GRenderWindow::mousePressEvent(QMouseEvent* event) {
  
      auto pos = event->pos();
      if (event->button() == Qt::LeftButton) {
@@ -67482,7 +67571,7 @@ index 79997e4..5b3c332 100644
      } else if (event->button() == Qt::RightButton) {
          InputCommon::GetMotionEmu()->BeginTilt(pos.x(), pos.y());
      }
-@@ -577,6 +581,8 @@ void GRenderWindow::mouseReleaseEvent(QMouseEvent* event) {
+@@ -577,6 +614,8 @@ void GRenderWindow::mouseReleaseEvent(QMouseEvent* event) {
  }
  
  void GRenderWindow::TouchBeginEvent(const QTouchEvent* event) {
@@ -67492,7 +67581,7 @@ index 79997e4..5b3c332 100644
      const auto [x, y] = ScaleTouch(event->points().first().position());
      this->TouchPressed(x, y);
 diff --git a/src/citra_qt/bootmanager.h b/src/citra_qt/bootmanager.h
-index 9bd922e..a85a3e8 100644
+index 9bd922e..384d2f0 100644
 --- a/src/citra_qt/bootmanager.h
 +++ b/src/citra_qt/bootmanager.h
 @@ -4,6 +4,8 @@
@@ -67522,8 +67611,26 @@ index 9bd922e..a85a3e8 100644
      GRenderWindow(QWidget* parent, EmuThread* emu_thread, Core::System& system, bool is_secondary);
      ~GRenderWindow() override;
  
+@@ -180,6 +193,9 @@ signals:
+      */
+     void FirstFrameDisplayed();
+ 
++    /// Stars Deluxe: the game has finished a picture. Sent by the emulation thread.
++    void PresentAsked();
++
+     /// Emitted on mouse activity. Used to signal that the mouse should be shown if it's hidden
+     void MouseActivity();
+ 
+@@ -215,6 +231,7 @@ private:
+     QImage screenshot_image;
+     QByteArray geometry;
+     bool first_frame = false;
++    std::atomic_bool present_asked{false};
+     bool has_focus = false;
+ 
+ protected:
 diff --git a/src/citra_qt/citra_qt.cpp b/src/citra_qt/citra_qt.cpp
-index f75e16f..513e343 100644
+index f75e16f..a32667a 100644
 --- a/src/citra_qt/citra_qt.cpp
 +++ b/src/citra_qt/citra_qt.cpp
 @@ -2,12 +2,16 @@
@@ -67811,7 +67918,20 @@ index f75e16f..513e343 100644
  
      if (ui->action_Fullscreen->isChecked()) {
          HideFullscreen();
-@@ -2225,7 +2397,7 @@ void GMainWindow::OnGameListDumpRomFS(QString game_path, u64 program_id) {
+@@ -1670,7 +1842,11 @@ void GMainWindow::ShutdownGame() {
+     emit EmulationStopping();
+ 
+     // Wait for emulation thread to complete and delete it
+-    emu_thread->wait();
++    // Stars Deluxe: closing that hangs shows in the log where it hangs.
++    if (!emu_thread->wait(5000)) {
++        LOG_CRITICAL(Frontend, "Stars Deluxe: the game hasn't stopped after 5 seconds, still waiting");
++        emu_thread->wait();
++    }
+     emu_thread = nullptr;
+ 
+     system.EjectCartridge();
+@@ -2225,7 +2401,7 @@ void GMainWindow::OnGameListDumpRomFS(QString game_path, u64 program_id) {
                  const auto& [base, update] = future_watcher->result();
                  if (base != Loader::ResultStatus::Success) {
                      QMessageBox::critical(
@@ -67820,7 +67940,7 @@ index f75e16f..513e343 100644
                          tr("Could not dump base RomFS.\nRefer to the log for details."));
                      return;
                  }
-@@ -2471,6 +2643,10 @@ void GMainWindow::OnUpdateProgress(std::size_t written, std::size_t total) {
+@@ -2471,6 +2647,10 @@ void GMainWindow::OnUpdateProgress(std::size_t written, std::size_t total) {
  
  void GMainWindow::OnCIAInstallReport(Service::AM::InstallStatus status, QString filepath) {
      QString filename = QFileInfo(filepath).fileName();
@@ -67831,7 +67951,7 @@ index f75e16f..513e343 100644
      switch (status) {
      case Service::AM::InstallStatus::Success:
          this->statusBar()->showMessage(tr("%1 has been installed successfully.").arg(filename));
-@@ -2489,11 +2665,7 @@ void GMainWindow::OnCIAInstallReport(Service::AM::InstallStatus status, QString
+@@ -2489,11 +2669,7 @@ void GMainWindow::OnCIAInstallReport(Service::AM::InstallStatus status, QString
          QMessageBox::critical(this, tr("Invalid File"), tr("%1 is not a valid CIA").arg(filename));
          break;
      case Service::AM::InstallStatus::ErrorEncrypted:
@@ -67844,7 +67964,7 @@ index f75e16f..513e343 100644
          break;
      case Service::AM::InstallStatus::ErrorFileNotFound:
          QMessageBox::critical(this, tr("Unable to find File"),
-@@ -2531,6 +2703,32 @@ void GMainWindow::OnCIAInstallFinished() {
+@@ -2531,6 +2707,32 @@ void GMainWindow::OnCIAInstallFinished() {
      game_list->SetDirectoryWatcherEnabled(true);
      ui->action_Install_CIA->setEnabled(true);
      game_list->PopulateAsync(UISettings::values.game_dirs);
@@ -67877,7 +67997,7 @@ index f75e16f..513e343 100644
  }
  
  void GMainWindow::UninstallTitles(
-@@ -2577,10 +2775,10 @@ void GMainWindow::UninstallTitles(
+@@ -2577,10 +2779,10 @@ void GMainWindow::UninstallTitles(
      future_watcher.waitForFinished();
  
      if (failed) {
@@ -67890,7 +68010,7 @@ index f75e16f..513e343 100644
                                   tr("Successfully uninstalled '%1'.").arg(first_name));
          emit InstalledTitlesChanged();
      }
-@@ -2801,6 +2999,7 @@ void GMainWindow::UpdateSecondaryWindowVisibility() {
+@@ -2801,6 +3003,7 @@ void GMainWindow::UpdateSecondaryWindowVisibility() {
  }
  
  void GMainWindow::ChangeScreenLayout() {
@@ -67898,7 +68018,7 @@ index f75e16f..513e343 100644
      Settings::LayoutOption new_layout = Settings::LayoutOption::Default;
      if (ui->action_Screen_Layout_Default->isChecked()) {
          new_layout = Settings::LayoutOption::Default;
-@@ -2826,6 +3025,7 @@ void GMainWindow::ChangeScreenLayout() {
+@@ -2826,6 +3029,7 @@ void GMainWindow::ChangeScreenLayout() {
  }
  
  void GMainWindow::ChangeSmallScreenPosition() {
@@ -67906,7 +68026,7 @@ index f75e16f..513e343 100644
      Settings::SmallScreenPosition new_position = Settings::SmallScreenPosition::BottomRight;
  
      if (ui->action_Small_Screen_TopRight->isChecked()) {
-@@ -2897,6 +3097,7 @@ void GMainWindow::AdjustSpeedLimit(bool increase) {
+@@ -2897,6 +3101,7 @@ void GMainWindow::AdjustSpeedLimit(bool increase) {
  }
  
  void GMainWindow::ToggleScreenLayout() {
@@ -67914,7 +68034,7 @@ index f75e16f..513e343 100644
      const Settings::LayoutOption new_layout = []() {
          const Settings::LayoutOption current_layout = Settings::values.layout_option.GetValue();
          std::vector<Settings::LayoutOption> layouts_to_cycle =
-@@ -2924,11 +3125,17 @@ void GMainWindow::ToggleScreenLayout() {
+@@ -2924,11 +3129,17 @@ void GMainWindow::ToggleScreenLayout() {
  }
  
  void GMainWindow::OnSwapScreens() {
@@ -67932,7 +68052,7 @@ index f75e16f..513e343 100644
      Settings::values.upright_screen = ui->action_Screen_Layout_Upright_Screens->isChecked();
      system.ApplySettings();
  }
-@@ -2971,8 +3178,31 @@ void GMainWindow::OnLoadState() {
+@@ -2971,8 +3182,31 @@ void GMainWindow::OnLoadState() {
          config->Save();
      }
  
@@ -67965,7 +68085,7 @@ index f75e16f..513e343 100644
  }
  
  void GMainWindow::OnConfigure() {
-@@ -3254,26 +3484,26 @@ void GMainWindow::OnCaptureScreenshot() {
+@@ -3254,26 +3488,26 @@ void GMainWindow::OnCaptureScreenshot() {
  void GMainWindow::ShowFFmpegErrorMessage() {
      QMessageBox message_box;
      message_box.setWindowTitle(tr("Could not load video dumper"));
@@ -68002,7 +68122,7 @@ index f75e16f..513e343 100644
  }
  
  void GMainWindow::OnDumpVideo() {
-@@ -3504,7 +3734,7 @@ void GMainWindow::OnOpenFFmpeg() {
+@@ -3504,7 +3738,7 @@ void GMainWindow::OnOpenFFmpeg() {
  
      for (auto& library_name : library_names) {
          if (!FileUtil::Exists(bin_dir + DIR_SEP + library_name)) {
@@ -68011,7 +68131,7 @@ index f75e16f..513e343 100644
                                    tr("The provided FFmpeg directory is missing %1. Please make "
                                       "sure the correct directory was selected.")
                                        .arg(QString::fromStdString(library_name)));
-@@ -3528,10 +3758,10 @@ void GMainWindow::OnOpenFFmpeg() {
+@@ -3528,10 +3762,10 @@ void GMainWindow::OnOpenFFmpeg() {
      FileUtil::ForeachDirectoryEntry(nullptr, bin_dir, process_file);
  
      if (success.load()) {
@@ -68024,7 +68144,7 @@ index f75e16f..513e343 100644
                                tr("Installation of FFmpeg failed. Check the log file for details."));
      }
  }
-@@ -3561,7 +3791,7 @@ void GMainWindow::StartVideoDumping(const QString& path) {
+@@ -3561,7 +3795,7 @@ void GMainWindow::StartVideoDumping(const QString& path) {
          system.RegisterVideoDumper(dumper);
      } else {
          QMessageBox::critical(
@@ -68033,7 +68153,7 @@ index f75e16f..513e343 100644
              tr("Could not start video dumping.<br>Please ensure that the video encoder is "
                 "configured correctly.<br>Refer to the log for details."));
          ui->action_Dump_Video->setChecked(false);
-@@ -3936,9 +4166,8 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
+@@ -3936,9 +4170,8 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
      bool can_continue = true;
      if (result == Core::System::ResultStatus::ErrorSystemFiles) {
          const QString common_message =
@@ -68045,7 +68165,7 @@ index f75e16f..513e343 100644
  
          if (!details.empty()) {
              message = common_message.arg(QString::fromStdString(details));
-@@ -3962,13 +4191,10 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
+@@ -3962,13 +4195,10 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
          can_continue = false;
      } else if (result == Core::System::ResultStatus::ErrorSavestateBuildMismatch) {
          title = tr("Savestate version mismatch");
@@ -68063,7 +68183,7 @@ index f75e16f..513e343 100644
                        .arg(QString::fromStdString(details));
          error_severity_icon = QMessageBox::Icon::Critical;
      } else {
-@@ -4026,7 +4252,7 @@ bool GMainWindow::ConfirmClose() {
+@@ -4026,7 +4256,7 @@ bool GMainWindow::ConfirmClose() {
      }
  
      QMessageBox::StandardButton answer =
@@ -68072,7 +68192,7 @@ index f75e16f..513e343 100644
                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
      return answer != QMessageBox::No;
  }
-@@ -4060,8 +4286,8 @@ static bool IsSingleFileDropEvent(const QMimeData* mime) {
+@@ -4060,8 +4290,8 @@ static bool IsSingleFileDropEvent(const QMimeData* mime) {
      return mime->hasUrls() && mime->urls().length() == 1;
  }
  
@@ -68083,7 +68203,7 @@ index f75e16f..513e343 100644
  
  static bool IsCorrectFileExtension(const QMimeData* mime) {
      const QString& filename = mime->urls().at(0).toLocalFile();
-@@ -4088,9 +4314,13 @@ bool GMainWindow::DropAction(QDropEvent* event) {
+@@ -4088,9 +4318,13 @@ bool GMainWindow::DropAction(QDropEvent* event) {
      const QMimeData* mime_data = event->mimeData();
      const QString& filename = mime_data->urls().at(0).toLocalFile();
  
@@ -68098,7 +68218,7 @@ index f75e16f..513e343 100644
      } else {
          // Game
          if (ConfirmChangeGame()) {
-@@ -4122,7 +4352,7 @@ bool GMainWindow::ConfirmChangeGame() {
+@@ -4122,7 +4356,7 @@ bool GMainWindow::ConfirmChangeGame() {
      }
  
      auto answer = QMessageBox::question(
@@ -68107,7 +68227,7 @@ index f75e16f..513e343 100644
          tr("The application is still running. Would you like to stop emulation?"),
          QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
      return answer != QMessageBox::No;
-@@ -4342,14 +4572,14 @@ void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std:
+@@ -4342,14 +4576,14 @@ void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std:
  void GMainWindow::UpdateWindowTitle() {
      const QString full_name = QString::fromUtf8(Common::g_build_fullname);
  
@@ -68934,10 +69054,10 @@ index ccdec49..2f9e22d 100644
  Q_DECLARE_METATYPE(Common::WebResult);
 diff --git a/src/citra_qt/stars_overlay.cpp b/src/citra_qt/stars_overlay.cpp
 new file mode 100644
-index 0000000..ba74307
+index 0000000..38b033a
 --- /dev/null
 +++ b/src/citra_qt/stars_overlay.cpp
-@@ -0,0 +1,4130 @@
+@@ -0,0 +1,4222 @@
 +// Copyright Citra Emulator Project / Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -71390,10 +71510,10 @@ index 0000000..ba74307
 +    warming.reset();
 +}
 +
-+// Unpacks the pictures that show first and most, and reads the files of all the others of the look. On a player's
-+// fast PC a new picture took some 30 ms, large or small, one after the other: that is the file being opened (a virus
-+// scanner, most likely), not the unpacking, which is a few ms at most. The files of a look are 17 to 26 MB, unpacked
-+// they would be 400 to 470. Several threads: one alone needed 71 s on that PC, nearly all of it waiting for the files.
++// Unpacks the pictures that show first and most, and reads the files of all the others of the look. On some
++// fast PCs a new picture takes some 30 ms, large or small, one after the other: that is the file being opened, not the
++// unpacking, which is a few ms at most. The files of a look are 17 to 26 MB, unpacked they would be 400 to 470.
++// Several threads: one alone needed 71 s on such a PC, nearly all of it waiting for the files.
 +void StarsOverlay::ReadAhead(bool honey) {
 +    constexpr qsizetype FilesMost = 48 * 1024 * 1024, SmallMost = 12 * 1024 * 1024;
 +    constexpr int Readers = 6;
@@ -71449,12 +71569,26 @@ index 0000000..ba74307
 +            return most.load() / 1e6;
 +        }
 +    };
-+    Spent opening, reading, unpacking;
-+    std::atomic<qint64> bytes_read{0};
-+    // A file's bytes, its opening and reading timed; empty if it can't be opened.
-+    const auto read_timed = [&](const QString& path) {
++    Spent opening, reading, unpacking, from_pack;
++    std::atomic<qint64> bytes_read{0}, pack_bytes{0};
++    OpenUiPack();
++    const bool packed = ui_pack.IsOpen();
++    // A file's bytes, its opening and reading timed; empty if it can't be opened. A stars-ui picture (`name` given)
++    // from the pack if it is there (its lookup and checksum timed; then *in_pack), else from its file.
++    const auto read_timed = [&](const QString& path, const std::string& name = {}, bool* in_pack = nullptr) {
 +        QElapsedTimer spent;
 +        spent.start();
++        if (packed && !name.empty()) {
++            QByteArray bytes = PackedPicture(name);
++            if (!bytes.isEmpty()) {
++                from_pack.Add(spent.nsecsElapsed());
++                pack_bytes += bytes.size();
++                if (in_pack)
++                    *in_pack = true;
++                return bytes;
++            }
++            spent.restart();
++        }
 +        QFile file(path);
 +        const bool opened = file.open(QIODevice::ReadOnly);
 +        const qint64 opened_ns = spent.nsecsElapsed();
@@ -71479,7 +71613,7 @@ index 0000000..ba74307
 +        }
 +        if (known)
 +            return UiAsset(name, slices);
-+        const QByteArray bytes = read_timed(path);
++        const QByteArray bytes = read_timed(path, name);
 +        if (bytes.isEmpty())
 +            return UiAsset(name, slices); // tries the file once more, and says it is missing
 +        bool added = false;
@@ -71506,9 +71640,18 @@ index 0000000..ba74307
 +        QStringLiteral("d_panel_*"),     QStringLiteral("bl_talk_box.png"),
 +        QStringLiteral("bl_panel.png"),  QStringLiteral("bl_card.png"),
 +    };
++    // The pictures' file names, as QDir::entryList gives them: from the pack's index if there is one, else the folder.
++    const auto list = [&](const QString& filter) {
++        if (!packed)
++            return from.entryList({filter}, QDir::Files);
++        QStringList names;
++        for (const std::string& name : ui_pack.Match(filter.toStdString()))
++            names.push_back(QString::fromStdString(name));
++        return names;
++    };
 +    std::vector<std::string> big;
 +    for (const QString& filter : filters)
-+        for (const QString& file : from.entryList({honey ? hc + filter : filter}, QDir::Files))
++        for (const QString& file : list(honey ? hc + filter : filter))
 +            big.push_back(file.chopped(4).toStdString());
 +    if (!each(big.size(), [&](std::size_t i) {
 +            unpack_timed(big[i], from.filePath(QString::fromStdString(big[i]) + QStringLiteral(".png")));
@@ -71529,7 +71672,7 @@ index 0000000..ba74307
 +        QStringLiteral("ring"), QStringLiteral("s"),      QStringLiteral("opt"),      QStringLiteral("k"),
 +        QStringLiteral("d"),    QStringLiteral("c"),
 +    };
-+    const QStringList all = from.entryList({QStringLiteral("*.png")}, QDir::Files);
++    const QStringList all = list(QStringLiteral("*.png"));
 +    const QSet<QString> there(all.begin(), all.end());
 +    std::vector<std::pair<int, QString>> files;
 +    for (const QString& file : all) {
@@ -71543,8 +71686,8 @@ index 0000000..ba74307
 +    }
 +    std::stable_sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
 +    std::atomic<int> read{0};
-+    // False: no more of them.
-+    const auto read_file = [&](const QString& path, const std::string& key) {
++    // False: no more of them. `name`: a stars-ui picture's (from the pack if there is one).
++    const auto read_file = [&](const QString& path, const std::string& key, const std::string& name = {}) {
 +        if (stop_warming)
 +            return false;
 +        {
@@ -71554,7 +71697,8 @@ index 0000000..ba74307
 +            if (ui_assets.count(key) != 0 || asset_files.count(key) != 0)
 +                return true;
 +        }
-+        QByteArray bytes = read_timed(path);
++        bool in_pack = false;
++        QByteArray bytes = read_timed(path, name, &in_pack);
 +        if (bytes.isEmpty())
 +            return true;
 +        read++;
@@ -71564,7 +71708,8 @@ index 0000000..ba74307
 +            if (asset_files.emplace(key, std::move(bytes)).second)
 +                file_bytes += size;
 +        }
-+        QThread::msleep(5); // the game loads from the same disk meanwhile
++        if (!in_pack)
++            QThread::msleep(5); // the game loads from the same disk meanwhile (the pack is in memory already)
 +        return true;
 +    };
 +    std::atomic<qsizetype> small_bytes{0};
@@ -71575,7 +71720,7 @@ index 0000000..ba74307
 +            small_bytes += unpack_timed(name, from.filePath(file)).sizeInBytes();
 +            return true;
 +        }
-+        return read_file(from.filePath(file), slices_key + name);
++        return read_file(from.filePath(file), slices_key + name, name);
 +    });
 +    // The online pages' parts.
 +    const QDir ui = folder(QStringLiteral("ui"));
@@ -71593,14 +71738,18 @@ index 0000000..ba74307
 +        unpacked = asset_bytes;
 +    }
 +    // Opening alone slow: the disk or what watches it. Long in all with each step short: the threads waited.
++    // With the pack, "files opened" are those of ui/ and any picture the pack lacked or had damaged.
 +    LOG_INFO(Frontend,
 +             "Stars Deluxe menus: {} picture files read ahead in {:.1f} s, {:.1f} MB; {:.1f} MB of pictures unpacked; "
-+             "{} threads; {} files opened, {:.1f} MB read: open {:.1f} ms each (most {:.1f}), read {:.1f} (most {:.1f}); "
++             "{} threads; stars-ui from {}: {} from the pack, {:.1f} MB, {:.2f} ms each (most {:.1f}); "
++             "{} files opened, {:.1f} MB read: open {:.1f} ms each (most {:.1f}), read {:.1f} (most {:.1f}); "
 +             "{} unpacked here, {:.1f} ms each (most {:.1f}); all steps together {:.1f} s",
 +             read.load(), took.elapsed() / 1000.0, held / 1048576.0, unpacked / 1048576.0, Readers,
-+             opening.count.load(), bytes_read.load() / 1048576.0, opening.Average(), opening.Most(),
-+             reading.Average(), reading.Most(), unpacking.count.load(), unpacking.Average(), unpacking.Most(),
-+             (opening.ns.load() + reading.ns.load() + unpacking.ns.load()) / 1e9);
++             packed ? "the pack" : "loose files", from_pack.count.load(), pack_bytes.load() / 1048576.0,
++             from_pack.Average(), from_pack.Most(), opening.count.load(), bytes_read.load() / 1048576.0,
++             opening.Average(), opening.Most(), reading.Average(), reading.Most(), unpacking.count.load(),
++             unpacking.Average(), unpacking.Most(),
++             (from_pack.ns.load() + opening.ns.load() + reading.ns.load() + unpacking.ns.load()) / 1e9);
 +}
 +
 +thread_local StarsOverlay::Piece* StarsOverlay::piece = nullptr;
@@ -73027,6 +73176,9 @@ index 0000000..ba74307
 +            bytes = it->second;
 +    }
 +    QImage image;
++    // stars-ui: the pack first, so single files left from an older version never win over it.
++    if (bytes.isEmpty() && folder == QStringLiteral("/stars-ui/"))
++        bytes = PackedPicture(name);
 +    if (bytes.isEmpty() || !image.loadFromData(bytes)) {
 +        const QString file = folder + QString::fromStdString(name) + QStringLiteral(".png");
 +        const QString app = QCoreApplication::applicationDirPath();
@@ -73050,6 +73202,66 @@ index 0000000..ba74307
 +    return image;
 +}
 +
++// stars-ui.pack beside the executable or in Resources (tools/package-windows.ps1, package-mac.sh), read whole at the
++// first picture of stars-ui (some 41 MB; the read-ahead then keeps pointers into it, not copies). A pack that is
++// missing, can't be read, or isn't whole (its size, its index): the single files of stars-ui/, as before.
++void StarsOverlay::OpenUiPack() {
++    std::call_once(ui_pack_once, [this] {
++        QElapsedTimer took;
++        took.start();
++        const QString path = CarriedFile(QStringLiteral("stars-ui.pack"));
++        std::string why = "missing";
++        if (!path.isEmpty()) {
++            QFile file(path);
++            if (!file.open(QIODevice::ReadOnly)) {
++                why = "can't be opened: " + file.errorString().toStdString();
++            } else {
++                ui_pack_bytes = file.readAll();
++                if (ui_pack_bytes.size() != file.size()) {
++                    why = "damaged: read " + std::to_string(ui_pack_bytes.size()) + " of " +
++                          std::to_string(file.size()) + " bytes";
++                } else if (!ui_pack.Open(reinterpret_cast<const std::uint8_t*>(ui_pack_bytes.constData()),
++                                         static_cast<std::size_t>(ui_pack_bytes.size()), why)) {
++                    why = "damaged: " + why;
++                } else if (ui_pack.Count() == 0) {
++                    why = "empty";
++                } else {
++                    LOG_INFO(Frontend, "Stars Deluxe menus: stars-ui: pack ({} pictures, {:.1f} MB, open {} ms)",
++                             ui_pack.Count(), ui_pack_bytes.size() / 1048576.0, took.elapsed());
++                    return;
++                }
++                ui_pack = {};
++                ui_pack_bytes = QByteArray();
++            }
++        }
++        const QString app = QCoreApplication::applicationDirPath();
++        const bool loose = QDir(app + QStringLiteral("/stars-ui")).exists() ||
++                           QDir(app + QStringLiteral("/../Resources/stars-ui")).exists();
++        const char* none = loose ? "" : "; no stars-ui folder either: the menus lack their pictures";
++        if (why == "missing")
++            LOG_INFO(Frontend, "Stars Deluxe menus: stars-ui: loose files (pack missing{})", none);
++        else
++            LOG_ERROR(Frontend, "Stars Deluxe menus: stars-ui: loose files (pack {}: {}{})", why,
++                      path.toStdString(), none);
++    });
++}
++
++QByteArray StarsOverlay::PackedPicture(const std::string& name) {
++    OpenUiPack();
++    const std::uint8_t* data = nullptr;
++    std::size_t size = 0;
++    const StarsUiPack::Got got = ui_pack.Get(name + ".png", data, size);
++    if (got == StarsUiPack::Got::Damaged) {
++        static std::atomic<int> said{0};
++        if (said++ < 20)
++            LOG_ERROR(Frontend, "Stars Deluxe menus: stars-ui.pack: {}.png damaged (checksum), its single file tried",
++                      name);
++    }
++    if (got != StarsUiPack::Got::Ok)
++        return {};
++    return QByteArray::fromRawData(reinterpret_cast<const char*>(data), static_cast<qsizetype>(size));
++}
++
 +// Before, every picture ever shown stayed. A page needs 40 MB at most.
 +void StarsOverlay::TrimAssets() {
 +    constexpr qsizetype Most = 160 * 1024 * 1024;
@@ -73070,10 +73282,10 @@ index 0000000..ba74307
 +}
 diff --git a/src/citra_qt/stars_overlay.h b/src/citra_qt/stars_overlay.h
 new file mode 100644
-index 0000000..f200159
+index 0000000..b42dfd0
 --- /dev/null
 +++ b/src/citra_qt/stars_overlay.h
-@@ -0,0 +1,355 @@
+@@ -0,0 +1,363 @@
 +// Copyright Citra Emulator Project / Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -73103,6 +73315,7 @@ index 0000000..f200159
 +#include <QTimer>
 +#include <QWidget>
 +#include "common/common_types.h"
++#include "citra_qt/stars_ui_pack.h"
 +
 +class GRenderWindow;
 +namespace Core {
@@ -73328,6 +73541,13 @@ index 0000000..f200159
 +    void DrawAsset(QPainter& p, const std::vector<u8>& d, int at, int size);
 +    void DrawSlice(QPainter& p, const std::vector<u8>& d, int at, int size);
 +    QImage UiAsset(const std::string& name, const QString& folder = QStringLiteral("/ui/"));
++    // stars-ui.pack (tools/pack-ui.py, stars_ui_pack.h): every stars-ui picture in one file, read once, as one file
++    // opened costs more than reading it on some PCs. Missing or damaged: the single files of stars-ui/, as before.
++    void OpenUiPack();                                  // once, by the first thread that needs it; logs which
++    QByteArray PackedPicture(const std::string& name);  // NAME.png's bytes in the pack, not copied; empty if not there
++    std::once_flag ui_pack_once;
++    QByteArray ui_pack_bytes; // never changed once read: the pack and the read-ahead's files point into it
++    StarsUiPack::Pack ui_pack;
 +    // The unpacked pictures, and the files of those not shown so far as they lie on the disk (ReadAhead).
 +    struct KeptAsset {
 +        QImage image;
@@ -74544,6 +74764,263 @@ index 0000000..8733304
 +// The language the dialogs loaded in ("en" when none), for the log. Calling it also keeps
 +// stars_translations.cpp linked into the app (citra_qt is a static library).
 +std::string StarsTranslationLanguage();
+diff --git a/src/citra_qt/stars_ui_pack.h b/src/citra_qt/stars_ui_pack.h
+new file mode 100644
+index 0000000..b0bf7f9
+--- /dev/null
++++ b/src/citra_qt/stars_ui_pack.h
+@@ -0,0 +1,251 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++// Stars Deluxe: the stars-ui pictures in one file, stars-ui.pack, beside the executable (Windows) or in
++// Contents/Resources (macOS). On some PCs opening a file costs far more than reading it: with ~1,600 pictures
++// per look that could take minutes, now it is once.
++// Written by tools/pack-ui.py. Plain C++17, no Qt: the repo's host test (plugin/tests/ui_pack_test.cpp) builds it.
++// The repo keeps a copy as emulator/stars_ui_pack.h; both must stay the same (the test compares them).
++//
++// The format, all numbers little-endian:
++//   header  "SDUIPACK" | u32 version (1) | u32 count | u32 index bytes | u32 CRC-32 of the index |
++//           u32 the whole file's size                                                            (28 bytes)
++//   index   count entries, names in strictly rising byte order (so no name twice):
++//           u16 name length | name (UTF-8, the file's name in stars-ui/, e.g. "x_panel_a.png") |
++//           u32 offset (from the file's start) | u32 size | u32 CRC-32 of the picture's bytes
++//   data    the pictures' bytes (PNG files as they are), each where its entry says
++// CRC-32 as zlib's (polynomial 0xEDB88320).
++
++#pragma once
++
++#include <atomic>
++#include <cstddef>
++#include <cstdint>
++#include <memory>
++#include <string>
++#include <string_view>
++#include <vector>
++
++namespace StarsUiPack {
++
++constexpr char Magic[8] = {'S', 'D', 'U', 'I', 'P', 'A', 'C', 'K'};
++constexpr std::uint32_t Version = 1;
++constexpr std::size_t HeaderSize = 28;
++constexpr std::size_t NameMost = 1024;
++
++inline std::uint32_t Crc32(const std::uint8_t* data, std::size_t size, std::uint32_t crc = 0) {
++    struct Table {
++        std::uint32_t t[256];
++        Table() {
++            for (std::uint32_t i = 0; i < 256; i++) {
++                std::uint32_t c = i;
++                for (int k = 0; k < 8; k++)
++                    c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
++                t[i] = c;
++            }
++        }
++    };
++    static const Table table;
++    crc = ~crc;
++    for (std::size_t i = 0; i < size; i++)
++        crc = table.t[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
++    return ~crc;
++}
++
++struct Entry {
++    std::string name;
++    std::uint32_t offset = 0, size = 0, crc = 0;
++};
++
++// What Get found.
++enum class Got { Ok, Missing, Damaged };
++
++// A pack's index over bytes that someone else keeps (they must stay as long as the Pack is used). After Open, every
++// const function may be called from several threads at once.
++class Pack {
++public:
++    // False, and why, if the bytes are no whole pack: then nothing of it is to be used.
++    bool Open(const std::uint8_t* data, std::size_t size, std::string& why) {
++        entries.clear();
++        checked.reset();
++        bytes = nullptr;
++        data_bytes = 0;
++        if (data == nullptr || size < HeaderSize)
++            return Fail(why, "shorter than its header");
++        for (int i = 0; i < 8; i++)
++            if (static_cast<char>(data[i]) != Magic[i])
++                return Fail(why, "not a stars-ui pack (magic)");
++        const std::uint32_t version = U32(data + 8), count = U32(data + 12);
++        const std::uint32_t index_bytes = U32(data + 16), index_crc = U32(data + 20), whole = U32(data + 24);
++        if (version != Version)
++            return Fail(why, "version " + std::to_string(version) + ", this app reads " + std::to_string(Version));
++        if (whole != size)
++            return Fail(why, "size " + std::to_string(size) + " bytes, written as " + std::to_string(whole) +
++                                 (size < whole ? " (truncated?)" : ""));
++        if (index_bytes > size - HeaderSize)
++            return Fail(why, "index goes past the end (truncated?)");
++        if (Crc32(data + HeaderSize, index_bytes) != index_crc)
++            return Fail(why, "index checksum");
++        // Every entry takes 14 bytes or more: a count that can't fit is damage, not a reason to reserve gigabytes.
++        if (count > index_bytes / 14)
++            return Fail(why, "count larger than the index");
++        const std::size_t data_start = HeaderSize + index_bytes;
++        std::vector<Entry> read;
++        read.reserve(count);
++        std::size_t at = HeaderSize;
++        std::uint64_t total = 0;
++        for (std::uint32_t i = 0; i < count; i++) {
++            if (data_start - at < 2)
++                return Fail(why, "index ends inside an entry");
++            const std::size_t name_length = U16(data + at);
++            at += 2;
++            if (name_length == 0 || name_length > NameMost || data_start - at < name_length + 12)
++                return Fail(why, "index ends inside an entry");
++            Entry entry;
++            entry.name.assign(reinterpret_cast<const char*>(data + at), name_length);
++            at += name_length;
++            entry.offset = U32(data + at);
++            entry.size = U32(data + at + 4);
++            entry.crc = U32(data + at + 8);
++            at += 12;
++            for (const char c : entry.name)
++                if (c == '\0' || c == '/' || c == '\\')
++                    return Fail(why, "a name with a path in it: " + entry.name);
++            if (entry.name == "." || entry.name == "..")
++                return Fail(why, "a name with a path in it: " + entry.name);
++            if (!read.empty() && !(read.back().name < entry.name))
++                return Fail(why, read.back().name == entry.name ? "name twice: " + entry.name
++                                                                : "names out of order at " + entry.name);
++            if (entry.offset < data_start || entry.offset > size || entry.size > size - entry.offset)
++                return Fail(why, "picture past the end (truncated?): " + entry.name);
++            total += entry.size;
++            read.push_back(std::move(entry));
++        }
++        if (at != data_start)
++            return Fail(why, "index longer than its entries");
++        entries = std::move(read);
++        checked = std::make_unique<std::atomic<std::uint8_t>[]>(entries.size());
++        for (std::size_t i = 0; i < entries.size(); i++)
++            checked[i].store(Unchecked, std::memory_order_relaxed);
++        bytes = data;
++        data_bytes = total;
++        return true;
++    }
++
++    bool IsOpen() const {
++        return bytes != nullptr;
++    }
++    std::size_t Count() const {
++        return entries.size();
++    }
++    std::uint64_t PictureBytes() const {
++        return data_bytes;
++    }
++    const std::vector<Entry>& Entries() const {
++        return entries;
++    }
++
++    // The entry of a file name in stars-ui/ ("x_panel_a.png"): exactly, else ignoring ASCII case as the PC's and the
++    // Mac's disks do. nullptr if there is none.
++    const Entry* Find(std::string_view name) const {
++        std::size_t low = 0, high = entries.size();
++        while (low < high) {
++            const std::size_t mid = (low + high) / 2;
++            const int c = std::string_view(entries[mid].name).compare(name);
++            if (c == 0)
++                return &entries[mid];
++            if (c < 0)
++                low = mid + 1;
++            else
++                high = mid;
++        }
++        for (const Entry& entry : entries)
++            if (SameIgnoringCase(entry.name, name))
++                return &entry;
++        return nullptr;
++    }
++
++    // A picture's bytes (inside the bytes given to Open), its checksum checked the first time it is asked for.
++    // Damaged: its checksum is wrong (take the single file if there is one); Missing: not in the pack.
++    Got Get(std::string_view name, const std::uint8_t*& data, std::size_t& size) const {
++        data = nullptr;
++        size = 0;
++        const Entry* entry = bytes ? Find(name) : nullptr;
++        if (entry == nullptr)
++            return Got::Missing;
++        std::atomic<std::uint8_t>& state = checked[static_cast<std::size_t>(entry - entries.data())];
++        std::uint8_t now = state.load(std::memory_order_relaxed);
++        if (now == Unchecked) {
++            now = Crc32(bytes + entry->offset, entry->size) == entry->crc ? Good : Bad;
++            state.store(now, std::memory_order_relaxed); // the same answer on every thread: a race only checks twice
++        }
++        if (now == Bad)
++            return Got::Damaged;
++        data = bytes + entry->offset;
++        size = entry->size;
++        return Got::Ok;
++    }
++
++    // The names matching a pattern as QDir::entryList's name filters do ('*' any run, '?' one character, ASCII case
++    // ignored), in the pack's order.
++    std::vector<std::string> Match(std::string_view pattern) const {
++        std::vector<std::string> found;
++        for (const Entry& entry : entries)
++            if (Glob(pattern, entry.name))
++                found.push_back(entry.name);
++        return found;
++    }
++
++    static bool Glob(std::string_view pattern, std::string_view name) {
++        std::size_t p = 0, n = 0, star = std::string_view::npos, after = 0;
++        while (n < name.size()) {
++            if (p < pattern.size() && pattern[p] == '*') {
++                star = p++;
++                after = n;
++            } else if (p < pattern.size() && (pattern[p] == '?' || Lower(pattern[p]) == Lower(name[n]))) {
++                p++;
++                n++;
++            } else if (star != std::string_view::npos) {
++                p = star + 1;
++                n = ++after;
++            } else {
++                return false;
++            }
++        }
++        while (p < pattern.size() && pattern[p] == '*')
++            p++;
++        return p == pattern.size();
++    }
++
++private:
++    static constexpr std::uint8_t Unchecked = 0, Good = 1, Bad = 2;
++    std::vector<Entry> entries;
++    std::unique_ptr<std::atomic<std::uint8_t>[]> checked;
++    const std::uint8_t* bytes = nullptr;
++    std::uint64_t data_bytes = 0;
++
++    static bool Fail(std::string& why, const std::string& reason) {
++        why = reason;
++        return false;
++    }
++    static std::uint32_t U32(const std::uint8_t* p) {
++        return std::uint32_t(p[0]) | std::uint32_t(p[1]) << 8 | std::uint32_t(p[2]) << 16 | std::uint32_t(p[3]) << 24;
++    }
++    static std::uint32_t U16(const std::uint8_t* p) {
++        return std::uint32_t(p[0]) | std::uint32_t(p[1]) << 8;
++    }
++    static char Lower(char c) {
++        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
++    }
++    static bool SameIgnoringCase(std::string_view a, std::string_view b) {
++        if (a.size() != b.size())
++            return false;
++        for (std::size_t i = 0; i < a.size(); i++)
++            if (Lower(a[i]) != Lower(b[i]))
++                return false;
++        return true;
++    }
++};
++
++} // namespace StarsUiPack
 diff --git a/src/citra_qt/uisettings.h b/src/citra_qt/uisettings.h
 index 7bff91d..fea56ed 100644
 --- a/src/citra_qt/uisettings.h
@@ -76311,6 +76788,104 @@ index ba8a6b5..412e41d 100644
      std::unique_ptr<Common::ThreadWorker> workers;
      bool textures_loaded{false};
      bool async_custom_loading{true};
+diff --git a/src/video_core/host_shaders/texture_filtering/bicubic.frag b/src/video_core/host_shaders/texture_filtering/bicubic.frag
+index 6904347..d79201f 100644
+--- a/src/video_core/host_shaders/texture_filtering/bicubic.frag
++++ b/src/video_core/host_shaders/texture_filtering/bicubic.frag
+@@ -5,7 +5,8 @@
+ //? #version 330
+ precision mediump float;
+ 
+-layout(location = 0) in vec2 tex_coord;
++// Stars Deluxe: highp, a 16 bit coordinate is too coarse for a large picture (Mali rounds it).
++layout(location = 0) in highp vec2 tex_coord;
+ layout(location = 0) out vec4 frag_color;
+ 
+ layout(binding = 0) uniform sampler2D input_texture;
+diff --git a/src/video_core/host_shaders/texture_filtering/mmpx.frag b/src/video_core/host_shaders/texture_filtering/mmpx.frag
+index 26f192e..f5f300c 100644
+--- a/src/video_core/host_shaders/texture_filtering/mmpx.frag
++++ b/src/video_core/host_shaders/texture_filtering/mmpx.frag
+@@ -5,7 +5,8 @@
+ //? #version 430 core
+ precision mediump float;
+ 
+-layout(location = 0) in vec2 tex_coord;
++// Stars Deluxe: highp, a 16 bit coordinate is too coarse for a large picture (Mali rounds it).
++layout(location = 0) in highp vec2 tex_coord;
+ layout(location = 0) out vec4 frag_color;
+ layout(binding = 0) uniform sampler2D tex;
+ 
+diff --git a/src/video_core/host_shaders/texture_filtering/refine.frag b/src/video_core/host_shaders/texture_filtering/refine.frag
+index 5ec6ca1..025dbd4 100644
+--- a/src/video_core/host_shaders/texture_filtering/refine.frag
++++ b/src/video_core/host_shaders/texture_filtering/refine.frag
+@@ -23,7 +23,8 @@
+ //? #version 430 core
+ precision mediump float;
+ 
+-layout(location = 0) in vec2 tex_coord;
++// Stars Deluxe: highp, a 16 bit coordinate is too coarse for a large picture (Mali rounds it).
++layout(location = 0) in highp vec2 tex_coord;
+ layout(location = 0) out vec4 frag_color;
+ 
+ layout(binding = 0) uniform sampler2D HOOKED;
+diff --git a/src/video_core/host_shaders/texture_filtering/scale_force.frag b/src/video_core/host_shaders/texture_filtering/scale_force.frag
+index 46a24c6..cae1095 100644
+--- a/src/video_core/host_shaders/texture_filtering/scale_force.frag
++++ b/src/video_core/host_shaders/texture_filtering/scale_force.frag
+@@ -26,7 +26,8 @@
+ 
+ precision mediump float;
+ 
+-layout(location = 0) in vec2 tex_coord;
++// Stars Deluxe: highp, a 16 bit coordinate is too coarse for a large picture (Mali rounds it).
++layout(location = 0) in highp vec2 tex_coord;
+ layout(location = 0) out vec4 frag_color;
+ 
+ layout(binding = 0) uniform sampler2D input_texture;
+diff --git a/src/video_core/host_shaders/texture_filtering/x_gradient.frag b/src/video_core/host_shaders/texture_filtering/x_gradient.frag
+index 8e7dfbd..67dd63c 100644
+--- a/src/video_core/host_shaders/texture_filtering/x_gradient.frag
++++ b/src/video_core/host_shaders/texture_filtering/x_gradient.frag
+@@ -23,7 +23,8 @@
+ //? #version 430 core
+ precision mediump float;
+ 
+-layout(location = 0) in vec2 tex_coord;
++// Stars Deluxe: highp, a 16 bit coordinate is too coarse for a large picture (Mali rounds it).
++layout(location = 0) in highp vec2 tex_coord;
+ layout(location = 0) out vec2 frag_color;
+ 
+ layout(binding = 0) uniform sampler2D tex_input;
+diff --git a/src/video_core/host_shaders/texture_filtering/xbrz_freescale.frag b/src/video_core/host_shaders/texture_filtering/xbrz_freescale.frag
+index 72a2e61..861b548 100644
+--- a/src/video_core/host_shaders/texture_filtering/xbrz_freescale.frag
++++ b/src/video_core/host_shaders/texture_filtering/xbrz_freescale.frag
+@@ -5,7 +5,8 @@
+ //? #version 430 core
+ precision mediump float;
+ 
+-layout(location = 0) in vec2 tex_coord;
++// Stars Deluxe: highp, a 16 bit coordinate is too coarse for a large picture (Mali rounds it).
++layout(location = 0) in highp vec2 tex_coord;
+ layout(location = 0) out vec4 frag_color;
+ 
+ layout(binding = 0) uniform sampler2D tex;
+diff --git a/src/video_core/host_shaders/texture_filtering/y_gradient.frag b/src/video_core/host_shaders/texture_filtering/y_gradient.frag
+index 51554be..effd539 100644
+--- a/src/video_core/host_shaders/texture_filtering/y_gradient.frag
++++ b/src/video_core/host_shaders/texture_filtering/y_gradient.frag
+@@ -23,7 +23,8 @@
+ //? #version 430 core
+ precision mediump float;
+ 
+-layout(location = 0) in vec2 tex_coord;
++// Stars Deluxe: highp, a 16 bit coordinate is too coarse for a large picture (Mali rounds it).
++layout(location = 0) in highp vec2 tex_coord;
+ layout(location = 0) out float frag_color;
+ 
+ layout(binding = 2) uniform sampler2D tex_input;
 diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
 index d90c638..36f5404 100644
 --- a/src/video_core/rasterizer_cache/rasterizer_cache.h
@@ -76404,6 +76979,130 @@ index e5bab22..7bea657 100644
      const Material* material = nullptr;
      SurfaceRegions invalid_regions;
      u32 fill_size = 0;
+diff --git a/src/video_core/renderer_opengl/gl_blit_helper.cpp b/src/video_core/renderer_opengl/gl_blit_helper.cpp
+index 6ad9634..81696ef 100644
+--- a/src/video_core/renderer_opengl/gl_blit_helper.cpp
++++ b/src/video_core/renderer_opengl/gl_blit_helper.cpp
+@@ -2,6 +2,9 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the license.txt file included.
+ 
++#include <algorithm>
++#include <vector>
++#include "common/logging/log.h"
+ #include "common/scope_exit.h"
+ #include "common/settings.h"
+ #include "video_core/rasterizer_cache/pixel_format.h"
+@@ -87,6 +90,15 @@ bool BlitHelper::ConvertDS24S8ToRGBA8(Surface& source, Surface& dest,
+     OpenGLState prev_state = OpenGLState::GetCurState();
+     SCOPE_EXIT({ prev_state.Apply(); });
+ 
++    // Stars Deluxe: three times a session, what the depth really read as (outlines missing on a Mali phone).
++    const bool log_read = driver.IsOpenGLES() &&
++                          (++depth_reads == 1 || depth_reads == 300 || depth_reads == 3000);
++    GLenum copy_error = GL_NO_ERROR;
++    if (log_read) {
++        for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) { // forget older errors
++        }
++    }
++
+     state.texture_units[0].texture_2d = source.Handle();
+     state.texture_units[0].target = GL_TEXTURE_2D;
+     state.texture_units[0].sampler = 0;
+@@ -99,8 +111,11 @@ bool BlitHelper::ConvertDS24S8ToRGBA8(Surface& source, Surface& dest,
+                       1);
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+-    } else if (copy.extent.width > temp_extent.width || copy.extent.height > temp_extent.height) {
+-        temp_extent = copy.extent;
++    } else if (copy.src_offset.x + copy.extent.width > temp_extent.width ||
++               copy.src_offset.y + copy.extent.height > temp_extent.height) {
++        // Stars Deluxe: the copy goes to the same place as in the source, so the place has to exist.
++        temp_extent.width = std::max(temp_extent.width, copy.src_offset.x + copy.extent.width);
++        temp_extent.height = std::max(temp_extent.height, copy.src_offset.y + copy.extent.height);
+         temp_tex.Release();
+         temp_tex.Create();
+         state.texture_units[1].texture_2d = temp_tex.handle;
+@@ -121,16 +136,23 @@ bool BlitHelper::ConvertDS24S8ToRGBA8(Surface& source, Surface& dest,
+         glCopyImageSubData(source.Handle(), GL_TEXTURE_2D, 0, copy.src_offset.x, copy.src_offset.y,
+                            0, temp_tex.handle, GL_TEXTURE_2D, 0, copy.src_offset.x,
+                            copy.src_offset.y, 0, copy.extent.width, copy.extent.height, 1);
++        if (log_read) {
++            copy_error = glGetError();
++        }
+     }
+     glTexParameteri(GL_TEXTURE_2D, GL_DEPTH_STENCIL_TEXTURE_MODE, GL_STENCIL_INDEX);
+ 
+     const Common::Rectangle src_rect{copy.src_offset.x, copy.src_offset.y + copy.extent.height,
+-                                     copy.src_offset.x + copy.extent.width, copy.src_offset.x};
++                                     copy.src_offset.x + copy.extent.width, copy.src_offset.y};
+     const Common::Rectangle dst_rect{copy.dst_offset.x, copy.dst_offset.y + copy.extent.height,
+-                                     copy.dst_offset.x + copy.extent.width, copy.dst_offset.x};
++                                     copy.dst_offset.x + copy.extent.width, copy.dst_offset.y};
+     SetParams(d24s8_to_rgba8, source.RealExtent(), src_rect);
+     Draw(d24s8_to_rgba8, dest.Handle(), draw_fbo.handle, 0, dst_rect);
+ 
++    if (log_read) {
++        LogDepthRead(source, copy, dst_rect, copy_error);
++    }
++
+     if (use_texture_view) {
+         temp_tex.Release();
+     }
+@@ -142,6 +164,32 @@ bool BlitHelper::ConvertDS24S8ToRGBA8(Surface& source, Surface& dest,
+     return true;
+ }
+ 
++void BlitHelper::LogDepthRead(Surface& source, const VideoCore::TextureCopy& copy,
++                              const Common::Rectangle<u32>& dst_rect, u32 copy_error) {
++    const GLenum draw_error = glGetError();
++    state.draw.read_framebuffer = draw_fbo.handle;
++    state.Apply();
++    const GLenum fbo_status = glCheckFramebufferStatus(GL_READ_FRAMEBUFFER);
++    const u32 width = dst_rect.GetWidth(), height = dst_rect.GetHeight();
++    std::vector<u8> pixels(static_cast<std::size_t>(width) * height * 4);
++    glReadPixels(dst_rect.left, dst_rect.bottom, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
++    state.draw.read_framebuffer = 0;
++    u32 depth_min = 0xFFFFFF, depth_max = 0, stencil_min = 0xFF, stencil_max = 0;
++    for (std::size_t i = 0; i < pixels.size(); i += 4) {
++        const u32 depth = pixels[i + 1] << 16 | pixels[i + 2] << 8 | pixels[i + 3];
++        depth_min = std::min(depth_min, depth);
++        depth_max = std::max(depth_max, depth);
++        stencil_min = std::min<u32>(stencil_min, pixels[i]);
++        stencil_max = std::max<u32>(stencil_max, pixels[i]);
++    }
++    LOG_INFO(Render_OpenGL,
++             "Stars Deluxe: depth read as colour, number {}: depth {:06X} to {:06X}, stencil {} to {}, {}x{} at {},{} of "
++             "{}x{}, framebuffer {:X}, error of the copy {:X}, of the drawing {:X}",
++             depth_reads, depth_min, depth_max, stencil_min, stencil_max, copy.extent.width, copy.extent.height,
++             copy.src_offset.x, copy.src_offset.y, source.RealExtent().width, source.RealExtent().height, fbo_status,
++             copy_error, draw_error);
++}
++
+ bool BlitHelper::ConvertRGBA4ToRGB5A1(Surface& source, Surface& dest,
+                                       const VideoCore::TextureCopy& copy) {
+     OpenGLState prev_state = OpenGLState::GetCurState();
+diff --git a/src/video_core/renderer_opengl/gl_blit_helper.h b/src/video_core/renderer_opengl/gl_blit_helper.h
+index 054fdef..66ae732 100644
+--- a/src/video_core/renderer_opengl/gl_blit_helper.h
++++ b/src/video_core/renderer_opengl/gl_blit_helper.h
+@@ -42,6 +42,8 @@ private:
+                    Common::Rectangle<u32> src_rect);
+     void Draw(OGLProgram& program, GLuint dst_tex, GLuint dst_fbo, u32 dst_level,
+               Common::Rectangle<u32> dst_rect);
++    void LogDepthRead(Surface& source, const VideoCore::TextureCopy& copy,
++                      const Common::Rectangle<u32>& dst_rect, u32 copy_error);
+ 
+ private:
+     const Driver& driver;
+@@ -64,6 +66,7 @@ private:
+     OGLTexture temp_tex;
+     VideoCore::Extent temp_extent{};
+     bool use_texture_view{true};
++    u32 depth_reads{}; // Stars Deluxe: how often a depth picture was read as colour (OpenGL ES)
+ };
+ 
+ } // namespace OpenGL
 diff --git a/src/video_core/renderer_opengl/gl_driver.cpp b/src/video_core/renderer_opengl/gl_driver.cpp
 index 1a6a100..8404f83 100644
 --- a/src/video_core/renderer_opengl/gl_driver.cpp
@@ -76550,6 +77249,27 @@ index 67646a3..7fc934f 100644
  
      /// This is virtual as it is to be overriden in OGLVideoDumpingMailbox below.
      virtual void LoadPresentFrame();
+diff --git a/src/video_core/renderer_opengl/gl_texture_runtime.cpp b/src/video_core/renderer_opengl/gl_texture_runtime.cpp
+index d315ca5..78251b9 100644
+--- a/src/video_core/renderer_opengl/gl_texture_runtime.cpp
++++ b/src/video_core/renderer_opengl/gl_texture_runtime.cpp
+@@ -520,6 +520,16 @@ void Surface::Download(const VideoCore::BufferTextureCopy& download,
+ 
+     Attach(GL_READ_FRAMEBUFFER, download.texture_level, 0, false);
+ 
++    // Stars Deluxe: OpenGL ES can't read a depth picture back this way, the game would get what was there before.
++    if (driver->IsOpenGLES() && (type == SurfaceType::Depth || type == SurfaceType::DepthStencil)) {
++        static bool logged = false;
++        if (!logged) {
++            LOG_WARNING(Render_OpenGL, "Stars Deluxe: a depth picture had to go back to the game's memory ({}x{})",
++                        unscaled_width, unscaled_height);
++            logged = true;
++        }
++    }
++
+     // Read the pixel data to the staging buffer
+     const auto& tuple = runtime->GetFormatTuple(pixel_format);
+     glReadPixels(download.texture_rect.left, download.texture_rect.bottom, unscaled_width,
 diff --git a/src/video_core/renderer_opengl/renderer_opengl.cpp b/src/video_core/renderer_opengl/renderer_opengl.cpp
 index 09aad77..3dc761a 100644
 --- a/src/video_core/renderer_opengl/renderer_opengl.cpp
@@ -77486,6 +78206,565 @@ index 0000000..bd941bf
 +
 +} // namespace Stars
 +} // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_blit_helper.cpp b/src/video_core/renderer_vulkan/vk_blit_helper.cpp
+index 929a33d..ae6c112 100644
+--- a/src/video_core/renderer_vulkan/vk_blit_helper.cpp
++++ b/src/video_core/renderer_vulkan/vk_blit_helper.cpp
+@@ -221,8 +221,79 @@ constexpr vk::PipelineShaderStageCreateInfo MakeStages(vk::ShaderModule compute_
+     };
+ }
+ 
++// Anime4K in its three passes: from upstream, 9e3254a4d.
++constexpr vk::Format ANIME4K_XY_FORMAT = vk::Format::eR16G16Sfloat;
++constexpr vk::Format ANIME4K_LUMAD_FORMAT = vk::Format::eR16Sfloat;
++
++constexpr u32 ANIME4K_INTERNAL_SCALE = 2;
++
++constexpr std::size_t ANIME4K_MAX_CACHED_IMAGES = 4;
++
++constexpr vk::MemoryBarrier FILTER_PASS_BARRIER{
++    .srcAccessMask = vk::AccessFlagBits::eColorAttachmentWrite,
++    .dstAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eColorAttachmentRead |
++                     vk::AccessFlagBits::eColorAttachmentWrite | vk::AccessFlagBits::eTransferRead |
++                     vk::AccessFlagBits::eTransferWrite,
++};
++constexpr vk::PipelineStageFlags FILTER_PASS_SRC_STAGES =
++    vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eFragmentShader |
++    vk::PipelineStageFlagBits::eTransfer;
++constexpr vk::PipelineStageFlags FILTER_PASS_DST_STAGES =
++    vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eFragmentShader |
++    vk::PipelineStageFlagBits::eTransfer;
++
++vk::RenderPass CreateColorRenderPass(vk::Device device, vk::Format format) {
++    const vk::AttachmentDescription attachment = {
++        .format = format,
++        .loadOp = vk::AttachmentLoadOp::eDontCare,
++        .storeOp = vk::AttachmentStoreOp::eStore,
++        .stencilLoadOp = vk::AttachmentLoadOp::eDontCare,
++        .stencilStoreOp = vk::AttachmentStoreOp::eDontCare,
++        .initialLayout = vk::ImageLayout::eGeneral,
++        .finalLayout = vk::ImageLayout::eGeneral,
++    };
++    const vk::AttachmentReference color_attachment_ref = {
++        .attachment = 0,
++        .layout = vk::ImageLayout::eGeneral,
++    };
++    const vk::SubpassDescription subpass = {
++        .pipelineBindPoint = vk::PipelineBindPoint::eGraphics,
++        .colorAttachmentCount = 1,
++        .pColorAttachments = &color_attachment_ref,
++    };
++    return device.createRenderPass({
++        .attachmentCount = 1,
++        .pAttachments = &attachment,
++        .subpassCount = 1,
++        .pSubpasses = &subpass,
++    });
++}
++
++/// Grows rect by margin on every side, clamped to an image of the given extent
++Common::Rectangle<u32> ExpandRect(Common::Rectangle<u32> rect, u32 margin,
++                                  const VideoCore::Extent& extent) {
++    const u32 left = std::min(rect.left, rect.right);
++    const u32 right = std::max(rect.left, rect.right);
++    const u32 bottom = std::min(rect.bottom, rect.top);
++    const u32 top = std::max(rect.bottom, rect.top);
++    return Common::Rectangle<u32>{
++        left > margin ? left - margin : 0,
++        std::min(top + margin, extent.height),
++        std::min(right + margin, extent.width),
++        bottom > margin ? bottom - margin : 0,
++    };
++}
++
+ } // Anonymous namespace
+ 
++struct BlitHelper::Anime4KImages {
++    explicit Anime4KImages(const Instance& instance) : xy{instance}, lumad{instance} {}
++
++    Handle xy;
++    Handle lumad;
++    u64 tick{};
++};
++
+ BlitHelper::BlitHelper(const Instance& instance_, Scheduler& scheduler_,
+                        RenderManager& renderpass_cache_, DescriptorUpdateQueue& update_queue_)
+     : instance{instance_}, scheduler{scheduler_}, renderpass_cache{renderpass_cache_},
+@@ -259,6 +330,12 @@ BlitHelper::BlitHelper(const Instance& instance_, Scheduler& scheduler_,
+           Compile(HostShaders::XBRZ_FREESCALE_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
+       mmpx_frag{Compile(HostShaders::MMPX_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
+       refine_frag{Compile(HostShaders::REFINE_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
++      x_gradient_frag{
++          Compile(HostShaders::X_GRADIENT_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
++      y_gradient_frag{
++          Compile(HostShaders::Y_GRADIENT_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
++      xy_renderpass{CreateColorRenderPass(device, ANIME4K_XY_FORMAT)},
++      lumad_renderpass{CreateColorRenderPass(device, ANIME4K_LUMAD_FORMAT)},
+       d24s8_to_rgba8_pipeline{MakeComputePipeline(d24s8_to_rgba8_comp, compute_pipeline_layout)},
+       depth_to_buffer_pipeline{
+           MakeComputePipeline(depth_to_buffer_comp, compute_buffer_pipeline_layout)},
+@@ -320,6 +397,10 @@ BlitHelper::~BlitHelper() {
+     device.destroyShaderModule(xbrz_frag);
+     device.destroyShaderModule(mmpx_frag);
+     device.destroyShaderModule(refine_frag);
++    device.destroyShaderModule(x_gradient_frag);
++    device.destroyShaderModule(y_gradient_frag);
++    device.destroyRenderPass(xy_renderpass);
++    device.destroyRenderPass(lumad_renderpass);
+     device.destroyPipeline(depth_to_buffer_pipeline);
+     device.destroyPipeline(d24s8_to_rgba8_pipeline);
+     device.destroyPipeline(depth_blit_pipeline);
+@@ -663,9 +744,124 @@ bool BlitHelper::Filter(Surface& surface, const VideoCore::TextureBlit& blit) {
+ }
+ 
+ void BlitHelper::FilterAnime4K(Surface& surface, const VideoCore::TextureBlit& blit) {
+-    auto pipeline =
+-        MakeFilterPipeline(refine_frag, three_textures_pipeline_layout, surface.pixel_format);
+-    FilterPassThreeTextures(surface, pipeline, three_textures_pipeline_layout, blit);
++    // The gradients cover the whole surface so every pass samples its inputs at the same
++    // normalized coordinates. Only the region around the blit is drawn.
++    const VideoCore::Extent extent = surface.RealExtent(false);
++    const VideoCore::Extent temp_extent = {
++        .width = extent.width * ANIME4K_INTERNAL_SCALE,
++        .height = extent.height * ANIME4K_INTERNAL_SCALE,
++    };
++    const auto temp_rect = blit.src_rect * ANIME4K_INTERNAL_SCALE;
++    // The refine pass reads LUMAD up to two texels around the region, the y gradient pass reads
++    // XY one texel around LUMAD.
++    const auto lumad_rect = ExpandRect(temp_rect, 2, temp_extent);
++    const auto xy_rect = ExpandRect(lumad_rect, 1, temp_extent);
++
++    const Anime4KImages& images = GetAnime4KImages(temp_extent.width, temp_extent.height);
++    const vk::ImageView source = surface.ImageView(ViewType::Sample, Type::Base);
++    const vk::ImageView xy = images.xy.image_views[ViewType::Sample];
++    const vk::ImageView lumad = images.lumad.image_views[ViewType::Sample];
++    const vk::PipelineLayout layout = three_textures_pipeline_layout;
++
++    // An earlier filter may still be reading the intermediate images
++    FilterBarrier();
++
++    const auto x_set = three_textures_provider.Commit();
++    update_queue.AddImageSampler(x_set, 0, 0, source, linear_sampler);
++    update_queue.AddImageSampler(x_set, 1, 0, source, linear_sampler);
++    update_queue.AddImageSampler(x_set, 2, 0, source, linear_sampler);
++    DrawFilter(MakeFilterPipeline(x_gradient_frag, layout, xy_renderpass), layout, x_set,
++               images.xy.framebuffer, xy_renderpass, xy_rect, xy_rect, temp_extent, 1.0f);
++    FilterBarrier();
++
++    const auto y_set = three_textures_provider.Commit();
++    update_queue.AddImageSampler(y_set, 0, 0, source, linear_sampler);
++    update_queue.AddImageSampler(y_set, 1, 0, source, linear_sampler);
++    update_queue.AddImageSampler(y_set, 2, 0, xy, nearest_sampler);
++    DrawFilter(MakeFilterPipeline(y_gradient_frag, layout, lumad_renderpass), layout, y_set,
++               images.lumad.framebuffer, lumad_renderpass, lumad_rect, lumad_rect, temp_extent,
++               1.0f);
++    FilterBarrier();
++
++    const auto refine_set = three_textures_provider.Commit();
++    update_queue.AddImageSampler(refine_set, 0, 0, source, linear_sampler);
++    update_queue.AddImageSampler(refine_set, 1, 0, lumad, linear_sampler);
++    update_queue.AddImageSampler(refine_set, 2, 0, xy, nearest_sampler);
++    const auto renderpass = renderpass_cache.GetRenderpass(surface.pixel_format,
++                                                           VideoCore::PixelFormat::Invalid, false);
++    DrawFilter(MakeFilterPipeline(refine_frag, layout, renderpass), layout, refine_set,
++               surface.Framebuffer(), renderpass, blit.dst_rect, blit.src_rect, extent,
++               static_cast<float>(surface.GetResScale()));
++    FilterBarrier();
++}
++
++BlitHelper::Anime4KImages& BlitHelper::GetAnime4KImages(u32 width, u32 height) {
++    const u64 tick = scheduler.CurrentTick();
++    for (const auto& images : anime4k_images) {
++        if (images->xy.width == width && images->xy.height == height) {
++            images->tick = tick;
++            return *images;
++        }
++    }
++
++    // Free the least recently used images the GPU is done with
++    while (anime4k_images.size() >= ANIME4K_MAX_CACHED_IMAGES) {
++        const auto oldest = std::min_element(
++            anime4k_images.begin(), anime4k_images.end(),
++            [](const auto& lhs, const auto& rhs) { return lhs->tick < rhs->tick; });
++        if (!scheduler.IsFree((*oldest)->tick)) {
++            break;
++        }
++        anime4k_images.erase(oldest);
++    }
++
++    auto& images = *anime4k_images.emplace_back(std::make_unique<Anime4KImages>(instance));
++    images.tick = tick;
++
++    const auto create = [&](Handle& handle, vk::Format format, vk::RenderPass renderpass,
++                            std::string_view name) {
++        handle.Create(width, height, 1, VideoCore::TextureType::Texture2D, format,
++                      vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,
++                      {}, vk::ImageAspectFlagBits::eColor, false, name);
++        handle.framebuffer = device.createFramebuffer({
++            .renderPass = renderpass,
++            .attachmentCount = 1,
++            .pAttachments = &handle.image_views[ViewType::Sample],
++            .width = width,
++            .height = height,
++            .layers = 1,
++        });
++    };
++    create(images.xy, ANIME4K_XY_FORMAT, xy_renderpass, "Anime4K XY");
++    create(images.lumad, ANIME4K_LUMAD_FORMAT, lumad_renderpass, "Anime4K LUMAD");
++
++    renderpass_cache.EndRendering();
++    scheduler.Record([xy = images.xy.image, lumad = images.lumad.image](vk::CommandBuffer cmdbuf) {
++        const auto init_barrier = [](vk::Image image) {
++            return vk::ImageMemoryBarrier{
++                .srcAccessMask = vk::AccessFlagBits::eNone,
++                .dstAccessMask = vk::AccessFlagBits::eColorAttachmentWrite,
++                .oldLayout = vk::ImageLayout::eUndefined,
++                .newLayout = vk::ImageLayout::eGeneral,
++                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .image = image,
++                .subresourceRange{
++                    .aspectMask = vk::ImageAspectFlagBits::eColor,
++                    .baseMipLevel = 0,
++                    .levelCount = 1,
++                    .baseArrayLayer = 0,
++                    .layerCount = 1,
++                },
++            };
++        };
++        const std::array barriers = {init_barrier(xy), init_barrier(lumad)};
++        cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eTopOfPipe,
++                               vk::PipelineStageFlagBits::eColorAttachmentOutput,
++                               vk::DependencyFlagBits::eByRegion, {}, {}, barriers);
++    });
++
++    return images;
+ }
+ 
+ void BlitHelper::FilterBicubic(Surface& surface, const VideoCore::TextureBlit& blit) {
+@@ -695,23 +891,27 @@ void BlitHelper::FilterMMPX(Surface& surface, const VideoCore::TextureBlit& blit
+ vk::Pipeline BlitHelper::MakeFilterPipeline(vk::ShaderModule fragment_shader,
+                                             vk::PipelineLayout layout,
+                                             VideoCore::PixelFormat color_format) {
++    // Use the provided color format for render pass compatibility
++    return MakeFilterPipeline(
++        fragment_shader, layout,
++        renderpass_cache.GetRenderpass(color_format, VideoCore::PixelFormat::Invalid, false));
++}
+ 
++vk::Pipeline BlitHelper::MakeFilterPipeline(vk::ShaderModule fragment_shader,
++                                            vk::PipelineLayout layout, vk::RenderPass renderpass) {
+     const VkShaderModule c_shader = static_cast<VkShaderModule>(fragment_shader);
+     const VkPipelineLayout c_layout = static_cast<VkPipelineLayout>(layout);
++    const VkRenderPass c_renderpass = static_cast<VkRenderPass>(renderpass);
+     const u64 cache_key = Common::HashCombine(
+         Common::HashCombine(static_cast<u64>(reinterpret_cast<uintptr_t>(c_shader)),
+                             static_cast<u64>(reinterpret_cast<uintptr_t>(c_layout))),
+-        static_cast<u64>(color_format));
++        static_cast<u64>(reinterpret_cast<uintptr_t>(c_renderpass)));
+ 
+     if (const auto it = filter_pipeline_cache.find(cache_key); it != filter_pipeline_cache.end()) {
+         return it->second;
+     }
+ 
+     const std::array stages = MakeStages(full_screen_vert, fragment_shader);
+-    // Use the provided color format for render pass compatibility
+-    const auto renderpass =
+-        renderpass_cache.GetRenderpass(color_format, VideoCore::PixelFormat::Invalid, false);
+-
+     vk::GraphicsPipelineCreateInfo pipeline_info = {
+         .stageCount = static_cast<u32>(stages.size()),
+         .pStages = stages.data(),
+@@ -741,6 +941,11 @@ vk::Pipeline BlitHelper::MakeFilterPipeline(vk::ShaderModule fragment_shader,
+ 
+ void BlitHelper::FilterPass(Surface& surface, vk::Pipeline pipeline, vk::PipelineLayout layout,
+                             const VideoCore::TextureBlit& blit) {
++    // Stars Deluxe: the draws and the mipmaps after it have to wait for a filter pass. Nothing
++    // else does that: the render manager does not know this image and the surface does not count
++    // as a framebuffer. Without it some GPUs used unfinished pictures.
++    FilterBarrier();
++
+     const auto texture_descriptor_set = single_texture_provider.Commit();
+     update_queue.AddImageSampler(texture_descriptor_set, 0, 0,
+                                  surface.ImageView(ViewType::Sample, Type::Base), linear_sampler,
+@@ -748,154 +953,70 @@ void BlitHelper::FilterPass(Surface& surface, vk::Pipeline pipeline, vk::Pipelin
+ 
+     const auto renderpass = renderpass_cache.GetRenderpass(surface.pixel_format,
+                                                            VideoCore::PixelFormat::Invalid, false);
++    DrawFilter(pipeline, layout, texture_descriptor_set, surface.Framebuffer(), renderpass,
++               blit.dst_rect, blit.src_rect, surface.RealExtent(false),
++               static_cast<float>(surface.GetResScale()));
++    FilterBarrier();
++}
+ 
+-    const RenderPass render_pass = {
+-        .framebuffer = surface.Framebuffer(),
+-        .render_pass = renderpass,
+-        .render_area =
+-            {
+-                .offset = {0, 0},
+-                .extent = {surface.GetScaledWidth(), surface.GetScaledHeight()},
+-            },
+-    };
+-    renderpass_cache.BeginRendering(render_pass);
+-    const float src_scale = static_cast<float>(surface.GetResScale());
+-    // Calculate normalized texture coordinates like OpenGL does
+-    const auto src_extent = surface.RealExtent(false); // Get unscaled texture extent
+-    const float tex_scale_x =
+-        static_cast<float>(blit.src_rect.GetWidth()) / static_cast<float>(src_extent.width);
+-    const float tex_scale_y =
+-        static_cast<float>(blit.src_rect.GetHeight()) / static_cast<float>(src_extent.height);
+-    const float tex_offset_x =
+-        static_cast<float>(blit.src_rect.left) / static_cast<float>(src_extent.width);
+-    const float tex_offset_y =
+-        static_cast<float>(blit.src_rect.bottom) / static_cast<float>(src_extent.height);
+-
+-    scheduler.Record([pipeline, layout, texture_descriptor_set, blit, tex_scale_x, tex_scale_y,
+-                      tex_offset_x, tex_offset_y, src_scale](vk::CommandBuffer cmdbuf) {
+-        const FilterPushConstants push_constants{.tex_scale = {tex_scale_x, tex_scale_y},
+-                                                 .tex_offset = {tex_offset_x, tex_offset_y},
+-                                                 .res_scale = src_scale};
+-
+-        cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline);
+-
+-        // Bind single texture descriptor set
+-        cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, layout, 0,
+-                                  texture_descriptor_set, {});
+-
+-        cmdbuf.pushConstants(layout, FILTER_PUSH_CONSTANT_RANGE.stageFlags,
+-                             FILTER_PUSH_CONSTANT_RANGE.offset, FILTER_PUSH_CONSTANT_RANGE.size,
+-                             &push_constants);
+-
+-        // Set up viewport and scissor for filtering (don't use BindBlitState as it overwrites push
+-        // constants)
+-        const vk::Offset2D offset{
+-            .x = std::min<s32>(blit.dst_rect.left, blit.dst_rect.right),
+-            .y = std::min<s32>(blit.dst_rect.bottom, blit.dst_rect.top),
+-        };
+-        const vk::Extent2D extent{
+-            .width = blit.dst_rect.GetWidth(),
+-            .height = blit.dst_rect.GetHeight(),
+-        };
+-        const vk::Viewport viewport{
+-            .x = static_cast<float>(offset.x),
+-            .y = static_cast<float>(offset.y),
+-            .width = static_cast<float>(extent.width),
+-            .height = static_cast<float>(extent.height),
+-            .minDepth = 0.0f,
+-            .maxDepth = 1.0f,
+-        };
+-        const vk::Rect2D scissor{
+-            .offset = offset,
+-            .extent = extent,
+-        };
+-        cmdbuf.setViewport(0, viewport);
+-        cmdbuf.setScissor(0, scissor);
+-        cmdbuf.draw(3, 1, 0, 0);
++void BlitHelper::FilterBarrier() {
++    renderpass_cache.EndRendering();
++    scheduler.Record([](vk::CommandBuffer cmdbuf) {
++        cmdbuf.pipelineBarrier(FILTER_PASS_SRC_STAGES, FILTER_PASS_DST_STAGES,
++                               vk::DependencyFlagBits::eByRegion, FILTER_PASS_BARRIER, {}, {});
+     });
+-    scheduler.MakeDirty(StateFlags::Pipeline);
+ }
+ 
+-void BlitHelper::FilterPassThreeTextures(Surface& surface, vk::Pipeline pipeline,
+-                                         vk::PipelineLayout layout,
+-                                         const VideoCore::TextureBlit& blit) {
+-    const auto texture_descriptor_set = three_textures_provider.Commit();
+-
+-    update_queue.AddImageSampler(texture_descriptor_set, 0, 0,
+-                                 surface.ImageView(ViewType::Sample, Type::Base), linear_sampler,
+-                                 vk::ImageLayout::eGeneral);
+-    update_queue.AddImageSampler(texture_descriptor_set, 1, 0,
+-                                 surface.ImageView(ViewType::Sample, Type::Base), linear_sampler,
+-                                 vk::ImageLayout::eGeneral);
+-    update_queue.AddImageSampler(texture_descriptor_set, 2, 0,
+-                                 surface.ImageView(ViewType::Sample, Type::Base), linear_sampler,
+-                                 vk::ImageLayout::eGeneral);
+-
+-    const auto renderpass = renderpass_cache.GetRenderpass(surface.pixel_format,
+-                                                           VideoCore::PixelFormat::Invalid, false);
+-
++void BlitHelper::DrawFilter(vk::Pipeline pipeline, vk::PipelineLayout layout,
++                            vk::DescriptorSet descriptor_set, vk::Framebuffer framebuffer,
++                            vk::RenderPass renderpass, Common::Rectangle<u32> draw_rect,
++                            Common::Rectangle<u32> tex_rect, const VideoCore::Extent& tex_extent,
++                            float res_scale) {
++    const vk::Rect2D area = {
++        .offset{
++            .x = static_cast<s32>(std::min(draw_rect.left, draw_rect.right)),
++            .y = static_cast<s32>(std::min(draw_rect.bottom, draw_rect.top)),
++        },
++        .extent{
++            .width = draw_rect.GetWidth(),
++            .height = draw_rect.GetHeight(),
++        },
++    };
+     const RenderPass render_pass = {
+-        .framebuffer = surface.Framebuffer(),
++        .framebuffer = framebuffer,
+         .render_pass = renderpass,
+-        .render_area =
+-            {
+-                .offset = {0, 0},
+-                .extent = {surface.GetScaledWidth(), surface.GetScaledHeight()},
+-            },
++        .render_area = area,
+     };
+     renderpass_cache.BeginRendering(render_pass);
+ 
+-    const float src_scale = static_cast<float>(surface.GetResScale());
+-    // Calculate normalized texture coordinates like OpenGL does
+-    const auto src_extent = surface.RealExtent(false); // Get unscaled texture extent
+-    const float tex_scale_x =
+-        static_cast<float>(blit.src_rect.GetWidth()) / static_cast<float>(src_extent.width);
+-    const float tex_scale_y =
+-        static_cast<float>(blit.src_rect.GetHeight()) / static_cast<float>(src_extent.height);
+-    const float tex_offset_x =
+-        static_cast<float>(blit.src_rect.left) / static_cast<float>(src_extent.width);
+-    const float tex_offset_y =
+-        static_cast<float>(blit.src_rect.bottom) / static_cast<float>(src_extent.height);
+-
+-    scheduler.Record([pipeline, layout, texture_descriptor_set, blit, tex_scale_x, tex_scale_y,
+-                      tex_offset_x, tex_offset_y, src_scale](vk::CommandBuffer cmdbuf) {
+-        const FilterPushConstants push_constants{.tex_scale = {tex_scale_x, tex_scale_y},
+-                                                 .tex_offset = {tex_offset_x, tex_offset_y},
+-                                                 .res_scale = src_scale};
++    // Normalized coordinates of tex_rect like OpenGL does
++    const FilterPushConstants push_constants{
++        .tex_scale = {static_cast<float>(tex_rect.GetWidth()) /
++                          static_cast<float>(tex_extent.width),
++                      static_cast<float>(tex_rect.GetHeight()) /
++                          static_cast<float>(tex_extent.height)},
++        .tex_offset = {static_cast<float>(tex_rect.left) / static_cast<float>(tex_extent.width),
++                       static_cast<float>(tex_rect.bottom) / static_cast<float>(tex_extent.height)},
++        .res_scale = res_scale,
++    };
+ 
++    scheduler.Record([pipeline, layout, descriptor_set, area,
++                      push_constants](vk::CommandBuffer cmdbuf) {
+         cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline);
+-
+-        // Bind single texture descriptor set
+-        cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, layout, 0,
+-                                  texture_descriptor_set, {});
+-
++        cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, layout, 0, descriptor_set, {});
+         cmdbuf.pushConstants(layout, FILTER_PUSH_CONSTANT_RANGE.stageFlags,
+                              FILTER_PUSH_CONSTANT_RANGE.offset, FILTER_PUSH_CONSTANT_RANGE.size,
+                              &push_constants);
+-
+-        // Set up viewport and scissor using safe viewport like working filters
+-        const vk::Offset2D offset{
+-            .x = std::min<s32>(blit.dst_rect.left, blit.dst_rect.right),
+-            .y = std::min<s32>(blit.dst_rect.bottom, blit.dst_rect.top),
+-        };
+-        const vk::Extent2D extent{
+-            .width = blit.dst_rect.GetWidth(),
+-            .height = blit.dst_rect.GetHeight(),
+-        };
+         const vk::Viewport viewport{
+-            .x = static_cast<float>(offset.x),
+-            .y = static_cast<float>(offset.y),
+-            .width = static_cast<float>(extent.width),
+-            .height = static_cast<float>(extent.height),
++            .x = static_cast<float>(area.offset.x),
++            .y = static_cast<float>(area.offset.y),
++            .width = static_cast<float>(area.extent.width),
++            .height = static_cast<float>(area.extent.height),
+             .minDepth = 0.0f,
+             .maxDepth = 1.0f,
+         };
+-        const vk::Rect2D scissor{
+-            .offset = offset,
+-            .extent = extent,
+-        };
+         cmdbuf.setViewport(0, viewport);
+-        cmdbuf.setScissor(0, scissor);
++        cmdbuf.setScissor(0, area);
+         cmdbuf.draw(3, 1, 0, 0);
+     });
+     scheduler.MakeDirty(StateFlags::Pipeline);
+diff --git a/src/video_core/renderer_vulkan/vk_blit_helper.h b/src/video_core/renderer_vulkan/vk_blit_helper.h
+index 582beeb..c915962 100644
+--- a/src/video_core/renderer_vulkan/vk_blit_helper.h
++++ b/src/video_core/renderer_vulkan/vk_blit_helper.h
+@@ -4,12 +4,16 @@
+ 
+ #pragma once
+ 
++#include <memory>
+ #include <unordered_map>
++#include <vector>
+ 
++#include "common/math_util.h"
+ #include "video_core/rasterizer_cache/pixel_format.h"
+ #include "video_core/renderer_vulkan/vk_resource_pool.h"
+ 
+ namespace VideoCore {
++struct Extent;
+ struct TextureBlit;
+ struct TextureCopy;
+ struct BufferTextureCopy;
+@@ -45,6 +49,8 @@ private:
+     vk::Pipeline MakeFilterPipeline(
+         vk::ShaderModule fragment_shader, vk::PipelineLayout layout,
+         VideoCore::PixelFormat color_format = VideoCore::PixelFormat::RGBA8);
++    vk::Pipeline MakeFilterPipeline(vk::ShaderModule fragment_shader, vk::PipelineLayout layout,
++                                    vk::RenderPass renderpass);
+ 
+     void FilterAnime4K(Surface& surface, const VideoCore::TextureBlit& blit);
+     void FilterBicubic(Surface& surface, const VideoCore::TextureBlit& blit);
+@@ -55,11 +61,21 @@ private:
+     void FilterPass(Surface& surface, vk::Pipeline pipeline, vk::PipelineLayout layout,
+                     const VideoCore::TextureBlit& blit);
+ 
+-    void FilterPassThreeTextures(Surface& surface, vk::Pipeline pipeline, vk::PipelineLayout layout,
+-                                 const VideoCore::TextureBlit& blit);
++    /// Ends the open pass; what comes next waits for the filter passes before it.
++    void FilterBarrier();
+ 
+-    void FilterPassYGradient(Surface& surface, vk::Pipeline pipeline, vk::PipelineLayout layout,
+-                             const VideoCore::TextureBlit& blit);
++    /// Draws draw_rect of the framebuffer, sampling the inputs over tex_rect of an image of size
++    /// tex_extent.
++    void DrawFilter(vk::Pipeline pipeline, vk::PipelineLayout layout,
++                    vk::DescriptorSet descriptor_set, vk::Framebuffer framebuffer,
++                    vk::RenderPass renderpass, Common::Rectangle<u32> draw_rect,
++                    Common::Rectangle<u32> tex_rect, const VideoCore::Extent& tex_extent,
++                    float res_scale);
++
++    struct Anime4KImages;
++
++    /// Returns intermediate images of the given size for Anime4K, creating them if needed.
++    Anime4KImages& GetAnime4KImages(u32 width, u32 height);
+ 
+ private:
+     const Instance& instance;
+@@ -68,7 +84,6 @@ private:
+     DescriptorUpdateQueue& update_queue;
+ 
+     vk::Device device;
+-    vk::RenderPass r32_renderpass;
+ 
+     DescriptorHeap compute_provider;
+     DescriptorHeap compute_buffer_provider;
+@@ -90,6 +105,13 @@ private:
+     vk::ShaderModule xbrz_frag;
+     vk::ShaderModule mmpx_frag;
+     vk::ShaderModule refine_frag;
++    vk::ShaderModule x_gradient_frag;
++    vk::ShaderModule y_gradient_frag;
++
++    /// Render passes of the Anime4K intermediate images (R16G16 and R16 float)
++    vk::RenderPass xy_renderpass;
++    vk::RenderPass lumad_renderpass;
++    std::vector<std::unique_ptr<Anime4KImages>> anime4k_images;
+ 
+     vk::Pipeline d24s8_to_rgba8_pipeline;
+     vk::Pipeline depth_to_buffer_pipeline;
 diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
 index 290b187..a0123ec 100644
 --- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
@@ -77931,6 +79210,25 @@ index 96fe552..b0e2fd5 100644
  
      if (switch_disk_resources_callback) {
          switch_disk_resources_callback(VideoCore::LoadCallbackStage::Complete, 0, 0, "");
+diff --git a/src/video_core/renderer_vulkan/vk_render_manager.cpp b/src/video_core/renderer_vulkan/vk_render_manager.cpp
+index a78033e..b429259 100644
+--- a/src/video_core/renderer_vulkan/vk_render_manager.cpp
++++ b/src/video_core/renderer_vulkan/vk_render_manager.cpp
+@@ -40,10 +40,13 @@ void RenderManager::BeginRendering(const Framebuffer* framebuffer,
+         .clear = {},
+         .do_clear = false,
+     };
++    BeginRendering(new_pass);
++
++    // Assigned after BeginRendering, so that EndRendering in there waits for the images of the
++    // pass it ends and not for these (from upstream, cf28537b9).
+     images = framebuffer->Images();
+     aspects = framebuffer->Aspects();
+     shadow_rendering = framebuffer->shadow_rendering;
+-    BeginRendering(new_pass);
+ }
+ 
+ void RenderManager::BeginRendering(const RenderPass& new_pass) {
 diff --git a/src/video_core/renderer_vulkan/vk_swapchain.cpp b/src/video_core/renderer_vulkan/vk_swapchain.cpp
 index 14b9a57..3bb648c 100644
 --- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
@@ -77960,10 +79258,20 @@ index 14b9a57..3bb648c 100644
  
  void Swapchain::RefreshSemaphores() {
 diff --git a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
-index de747c2..ffe4eea 100644
+index de747c2..86b15ef 100644
 --- a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
 +++ b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
-@@ -158,7 +158,13 @@ vk::ImageSubresourceRange MakeSubresourceRange(vk::ImageAspectFlags aspect, u32
+@@ -130,7 +130,8 @@ void MakeInitBarriers(vk::ImageAspectFlags aspect, u32 num_images,
+     for (u32 i = 0; i < num_images; i++) {
+         out_barriers[i] = vk::ImageMemoryBarrier{
+             .srcAccessMask = vk::AccessFlagBits::eNone,
+-            .dstAccessMask = vk::AccessFlagBits::eNone,
++            // Stars Deluxe: the first copy or filter pass waits for this layout change.
++            .dstAccessMask = vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite,
+             .oldLayout = vk::ImageLayout::eUndefined,
+             .newLayout = vk::ImageLayout::eGeneral,
+             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+@@ -158,7 +159,13 @@ vk::ImageSubresourceRange MakeSubresourceRange(vk::ImageAspectFlags aspect, u32
      };
  }
  
@@ -77977,7 +79285,25 @@ index de747c2..ffe4eea 100644
  constexpr u64 DOWNLOAD_BUFFER_SIZE = 16_MiB;
  
  } // Anonymous namespace
-@@ -1021,6 +1027,19 @@ void Surface::UploadCustom(const VideoCore::Material* material, u32 level) {
+@@ -807,7 +814,7 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceParams& param
+         std::array<vk::ImageMemoryBarrier, 3> barriers;
+         MakeInitBarriers(aspect, num_images, raw_images, barriers);
+         cmdbuf.pipelineBarrier(
+-            vk::PipelineStageFlagBits::eTopOfPipe, vk::PipelineStageFlagBits::eTopOfPipe,
++            vk::PipelineStageFlagBits::eTopOfPipe, vk::PipelineStageFlagBits::eAllCommands,
+             vk::DependencyFlagBits::eByRegion, 0, nullptr, 0, nullptr, num_images, barriers.data());
+     });
+ }
+@@ -856,7 +863,7 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceBase& surface
+         std::array<vk::ImageMemoryBarrier, 3> barriers;
+         MakeInitBarriers(aspect, num_images, raw_images, barriers);
+         cmdbuf.pipelineBarrier(
+-            vk::PipelineStageFlagBits::eTopOfPipe, vk::PipelineStageFlagBits::eTopOfPipe,
++            vk::PipelineStageFlagBits::eTopOfPipe, vk::PipelineStageFlagBits::eAllCommands,
+             vk::DependencyFlagBits::eByRegion, 0, nullptr, 0, nullptr, num_images, barriers.data());
+     });
+ 
+@@ -1021,6 +1028,19 @@ void Surface::UploadCustom(const VideoCore::Material* material, u32 level) {
      };
  
      upload(Type::Base, color);
@@ -77997,6 +79323,15 @@ index de747c2..ffe4eea 100644
      if (auto* texture = material->textures[u32(MapType::Normal)]) {
          upload(Type::Custom, texture);
      }
+@@ -1142,7 +1162,7 @@ void Surface::ScaleUp(u32 new_scale) {
+             std::array<vk::ImageMemoryBarrier, 1> barriers;
+             MakeInitBarriers(aspect, 1, raw_images, barriers);
+             cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eTopOfPipe,
+-                                   vk::PipelineStageFlagBits::eTopOfPipe,
++                                   vk::PipelineStageFlagBits::eAllCommands,
+                                    vk::DependencyFlagBits::eByRegion, {}, {}, barriers);
+         });
+ 
 diff --git a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
 index 76ffe9b..e5cb14b 100644
 --- a/src/video_core/shader/generator/glsl_shader_decompiler.cpp

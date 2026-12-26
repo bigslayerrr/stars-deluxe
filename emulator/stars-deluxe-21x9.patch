@@ -1,5 +1,5 @@
 diff --git a/src/citra_qt/stars_overlay.cpp b/src/citra_qt/stars_overlay.cpp
-index fbafdd5..e9aecad 100644
+index 44d7619..c744e40 100644
 --- a/src/citra_qt/stars_overlay.cpp
 +++ b/src/citra_qt/stars_overlay.cpp
 @@ -11,6 +11,7 @@
@@ -207,10 +207,10 @@ index fbafdd5..e9aecad 100644
          Layer* layer = item.layer;
          const float pr = item.progress;
 diff --git a/src/citra_qt/stars_overlay.h b/src/citra_qt/stars_overlay.h
-index aa8f5db..41d6713 100644
+index 1cdcdbf..2b57b0b 100644
 --- a/src/citra_qt/stars_overlay.h
 +++ b/src/citra_qt/stars_overlay.h
-@@ -348,6 +348,10 @@ private:
+@@ -356,6 +356,10 @@ private:
      float display_scale = 1.0f;
      // The top screen's rectangle in this widget (logical pixels).
      QRectF top_rect;

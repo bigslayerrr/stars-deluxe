@@ -3911,5 +3911,13 @@
   "notice.photo_not_now": {
     "text": "Agora não dá para usar o modo foto",
     "note": "Notice when photo mode can't start. Max 44"
+  },
+  "online.internet.title": {
+    "text": "Usava os servidores da Nintendo.",
+    "note": "Online: the heading where the game wants the Internet (GTS, Wonder Trade, Battle Spot). Max 34"
+  },
+  "online.internet.body": {
+    "text": "Eles foram desligados. Link Trade e Link Battle com amigos ainda funcionam.",
+    "note": "Online: the line under online.internet.title. Max 80"
   }
 }

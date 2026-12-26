@@ -47,6 +47,41 @@ static void Messages()
     m = ClassifyOnlineMessage("\xEF\xBC\x91\xEF\xBC\x92", "", "", "");
     CHECK(m.wait == WaitKind::None && m.error == ErrorKind::None);
 
+    // "Connecting. Please stand by..." (GTS and Wonder Trade on the way to the Internet, device 25 Dec) reads as a wait, with no
+    // name in it. With nobody known no step is ticked as connected; with a partner every wait is as it was.
+    m = ClassifyOnlineMessage("Connecting. Please stand by...", "", "", "");
+    CHECK(m.wait == WaitKind::Waiting && m.name.empty());
+    CHECK(OnlineInternetScene("Connection"));
+    for (const char *s : { "FieldRo", "JoinFestaPlayerListSelect", "NBR", "RegulationSelect", "TeamSelect", "Box", "P2PTrade", "Battle", "" })
+        CHECK(!OnlineInternetScene(s));
+    for (WaitKind k : { WaitKind::Communicating, WaitKind::SendingRules, WaitKind::PartnerDeciding, WaitKind::Waiting })
+    {
+        WaitView v;
+        v.on = true; v.kind = k; v.mode = OnlineMode::Trade;
+        const OnlineSteps nobody = OnlineWaitSteps(v);
+        CHECK(!nobody.steps.empty() && nobody.steps[0].state == OnlineStep::Busy);
+        for (const OnlineStep &s : nobody.steps) CHECK(s.state != OnlineStep::Done && s.text.find("Connected") == std::string::npos);
+        v.partner = "Kai";
+        const OnlineSteps kai = OnlineWaitSteps(v);
+        CHECK(kai.steps.size() == nobody.steps.size() + 1 && kai.steps[0].state == OnlineStep::Done && kai.steps[0].text == "Connected to Kai");
+    }
+    {
+        WaitView v;
+        v.on = true; v.kind = WaitKind::Waiting; v.mode = OnlineMode::Battle; v.partner = "Kai"; v.rules = "Single Battle";
+        const OnlineSteps s = OnlineWaitSteps(v);
+        CHECK(s.title == "Waiting for Kai" && s.sub == "Single Battle" && s.steps.size() == 2 && s.steps[1].state == OnlineStep::Busy
+              && s.steps[1].text == "Waiting for Kai");
+        v.kind = WaitKind::Communicating; v.mode = OnlineMode::Trade; v.rules.clear();
+        const OnlineSteps c = OnlineWaitSteps(v);
+        CHECK(c.title == "Communicating with Kai" && c.steps.size() == 2 && c.steps[1].text == "Exchanging data");
+        // Who stopped or what was sent says nothing about being connected: as before without a name.
+        v.partner.clear();
+        v.kind = WaitKind::Requesting;
+        CHECK(OnlineWaitSteps(v).steps.size() == 3 && OnlineWaitSteps(v).steps[0].state == OnlineStep::Done);
+        v.kind = WaitKind::PartnerStopped;
+        CHECK(OnlineWaitSteps(v).steps.size() == 3);
+    }
+
     std::string name; OnlineMode mode;
     CHECK(ParseInvite("Connor is inviting you to a Link Battle!", name, mode) && name == "Connor" && mode == OnlineMode::Battle);
     CHECK(ParseInvite("Kai is inviting you to a Link Trade!", name, mode) && name == "Kai" && mode == OnlineMode::Trade);

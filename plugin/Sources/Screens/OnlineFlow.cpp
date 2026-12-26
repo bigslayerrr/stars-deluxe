@@ -94,6 +94,27 @@ namespace OneScreen
         return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
     }
 
+    bool IsInternetChoice(const std::string &text)
+    {
+        // The Plaza's Trade menu: Link Trade / GTS / Wonder Trade (as the menus were first seen). The Battle menu's Battle Spot
+        // and Download Rules still open: where they ask for the Internet in its scene, the card says the same there.
+        // English names; "GTS" is the same in German (Link-Tausch / GTS / Wundertausch), so it's caught there too. A name not
+        // caught here (Wundertausch) goes on to the Connection scene, whose card says the same.
+        return HasWord(text, "GTS") || text.find("Wonder Trade") != std::string::npos;
+    }
+
+    std::string InternetClosedTitle(void)
+    {
+        return TR("online.internet.title", "This needed Nintendo's servers.",
+                  "Online: the heading where the game wants the Internet (GTS, Wonder Trade, Battle Spot). Max 34");
+    }
+
+    std::string InternetClosedBody(void)
+    {
+        return TR("online.internet.body", "They have closed. Link Trade and Link Battle with friends still work.",
+                  "Online: the line under online.internet.title. Max 80");
+    }
+
     TradePartyMove TradePartyStep(int slot, PartyDir dir)
     {
         TradePartyMove m;
@@ -127,6 +148,30 @@ namespace OneScreen
     {
         NativePrompt p;
         const std::string message = Message(t);
+        if (OnlineInternetScene(scene))
+        {
+            // On the way to the Internet (GTS, Wonder Trade): its questions, its "Connecting. Please stand by..." and whatever it
+            // says when it gives up. Nobody can be on the other side: no link title over it (the scene's default said Link
+            // Battle), and what it asks is answered No (its No button, else its B), so nothing is saved for a wait that can't end.
+            const bool asks = t.commands.size() >= 2 || EndsWith(message, "?") || EndsWith(message, "\xEF\xBC\x9F");
+            if (!asks && message.empty() && t.notice.empty()) return p;
+            p.card.title = InternetClosedTitle();
+            p.card.body = InternetClosedBody();
+            if (asks)
+            {
+                p.kind = NativeKind::Question;
+                p.card.choices = { TR("online.back", "Back", "Online screens: B prompt. Max 14") };
+                p.card.cursor = 0;
+                if (t.commands.size() >= 2) NativeTouch(t.commands[1].x, t.commands[1].y, p.tapX[0], p.tapY[0]);   // No, under Yes
+                else p.answer[0] = NativeAnswer::KeyB;
+            }
+            else
+            {
+                p.kind = NativeKind::Message;
+                p.card.okChip = !t.notice.empty() || !IsWaitMessage(message);   // A is still the game's
+            }
+            return p;
+        }
         // In order: a notice covers everything; the Plaza menus and the guest list are the
         // Plaza's own; a question's buttons; NBR's; a message alone last.
         if (!t.notice.empty())
@@ -141,6 +186,8 @@ namespace OneScreen
             p.kind = NativeKind::PlazaMenu;
             p.card.title = c ? t.msgC : t.msgB;
             List(p, c ? t.plazaC : t.plazaB);
+            for (size_t i = 0; i < p.card.choices.size(); i++)
+                if (IsInternetChoice(p.card.choices[i])) p.answer[i] = NativeAnswer::Closed;
         }
         else if (!t.video.empty())
         {
@@ -202,9 +249,19 @@ namespace OneScreen
         if (!p.card.choices.empty()) p.card.cursor = 0;
         // Alola Edge / Honeycomb: whose title stands over it; the lobby is a page of its own. The guest list is the Plaza's, for
         // the link the player started there: its scene says nothing about which (after Y "Link Trade" it said Link Battle, the
-        // default of a scene that isn't the field or the box; device, 23 Dec).
+        // default of a scene that isn't the field or the box; device, 23 Dec). The trade's and the battle's own scenes say
+        // which; any other scene the link known (the Plaza's Battle / Trade, the invite, a wait line naming it), else Battle.
+        // The game's "Attention!" notice (Message_L10) only comes before a trade: the game's other notices of that kind are
+        // the GTS's and Mystery Gift's (neither in a link), and in a link the pane is in the trade's layout alone (device dumps
+        // 09, 11; none in a battle's). Before a trade it said Link Battle (device, 24 Dec); the invited player may have no
+        // mode noted, and a mode noted earlier may be another link's.
+        const bool tradeScene = scene == "Box" || scene == "P2PTrade" || scene == "Evolution" || scene == "Zukan";
+        const bool battleScene = scene == "NBR" || scene == "RegulationSelect" || scene == "TeamSelect" || scene == "Battle";
         if (p.kind == NativeKind::Guests) p.card.mode = link;
-        else p.card.mode = scene == "Box" ? OnlineMode::Trade : scene.compare(0, 5, "Field") == 0 ? OnlineMode::None : OnlineMode::Battle;
+        else if (scene.compare(0, 5, "Field") == 0) p.card.mode = OnlineMode::None;
+        else if (p.kind == NativeKind::Notice || tradeScene) p.card.mode = OnlineMode::Trade;
+        else if (battleScene) p.card.mode = OnlineMode::Battle;
+        else p.card.mode = link != OnlineMode::None ? link : OnlineMode::Battle;
         p.card.page = p.kind == NativeKind::Nbr;
         return p;
     }
@@ -232,6 +289,7 @@ namespace OneScreen
     static volatile bool s_shown = false, s_takesTaps = false;
     static bool s_capturing = false;
     static int s_cursor = 0;
+    static bool s_closedAsked = false;      // an Internet entry was chosen on the menu up now (NativeAnswer::Closed)
     static NativeKind s_kind = NativeKind::None;
     static std::vector<std::string> s_choices;
     static u32 s_tapHold = 0;               // frames the card stays down after a tap
@@ -379,9 +437,15 @@ namespace OneScreen
         }
 
         // A new list starts at its top; the same list keeps its cursor.
-        if (p.kind != s_kind || p.card.choices != s_choices) s_cursor = plazaQuit ? 1 : 0;   // Stay: X is easy to hit by mistake
+        if (p.kind != s_kind || p.card.choices != s_choices)
+        {
+            s_cursor = plazaQuit ? 1 : 0;   // Stay: X is easy to hit by mistake
+            s_closedAsked = false;
+        }
         s_kind = p.kind;
         s_choices = p.card.choices;
+        // GTS or Wonder Trade was chosen here: the menu stays, its question says why, until the menu goes.
+        if (s_closedAsked) { p.card.title = InternetClosedTitle(); p.card.body = InternetClosedBody(); }
         const int n = (int)p.card.choices.size();
 
         u32 want = 0;
@@ -513,6 +577,13 @@ namespace OneScreen
                     Tap(20, 226);
                     s_tapHold = 20;
                     Capture(0, false);
+                }
+                else if ((pressed & KEY_A) && p.answer[s_cursor] == NativeAnswer::Closed)
+                {
+                    // Nothing for the game: it would ask to go on the Internet, save, and wait for nobody.
+                    s_closedAsked = true;
+                    p.card.title = InternetClosedTitle();
+                    p.card.body = InternetClosedBody();
                 }
                 else if (pressed & KEY_A)
                 {

@@ -8,6 +8,8 @@
 #include "hires_screen_smoke.hpp"
 #include "Screens/PartyMenu.hpp"
 #include "UI/Layout.hpp"
+#include "UI/Record.hpp"
+#include "UI/Theme.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -1169,6 +1171,46 @@ static void TestDraw(const char *listPreview, const char *summaryPreview)
     CHECK(std::memcmp(eggPixels.data(), pixels, sizeof(pixels)) == 0);
 }
 
+// The held item on a card the host draws (the Current style's navy rows, also the battle's Pokemon list): the row's own text
+// colour, not the green row's black (hard to read on navy: Thor, 25 Dec); "No item" dimmer, still readable.
+static void TestItemColour(void)
+{
+    UI::Record::Init();
+    static std::vector<u8> pixels(UI::ScreenW * UI::ScreenH * 3, 0);
+    static int owner = 0;
+    const int slot = UI::Record::Begin(&owner, PartyArea, 0);
+    UI::Canvas canvas(UI::Surface{ pixels.data(), 3, UI::ScreenW * 3, UI::PixelFormat::BGR8, UI::ScreenW, UI::ScreenH });
+    canvas.SetRecord(slot);
+    CHECK(UI::Theme::Modern(canvas));
+    PartyView view;
+    view.mons.push_back(Mon("Decidueye", "Decidueye", 100, 360, 360, "Decidium Z"));
+    view.mons.push_back(Mon("Pikachu", "Pikachu", 100, 274, 274, ""));
+    view.cursor = 0;
+    DrawParty(canvas, view);
+    const UI::Record::Slot &rs = UI::Record::BlockForTest().slot[slot];
+    int held = -1, none = -1, name = -1;
+    for (u32 at = 0; at + 4 <= rs.used;)
+    {
+        const u8 *d = rs.data + at;
+        const u32 size = (u32)d[1] * 4;
+        if (size < 4 || at + size > rs.used) break;
+        if (d[0] == UI::Record::OpText || d[0] == UI::Record::OpText2)
+        {
+            const std::string text((const char *)d + (d[0] == UI::Record::OpText2 ? 24 : 20), d[3]);
+            const int lum = (d[12] * 3 + d[13] * 6 + d[14]) / 10;
+            if (text == "Decidium Z") held = lum;
+            if (text == "No item") none = lum;
+            if (text == "Decidueye" && name < 0) name = lum;
+        }
+        at += size;
+    }
+    UI::Record::Hide(&owner);
+    std::printf("  item colour: name %d, held %d, none %d\n", name, held, none);
+    CHECK(name >= 0 && held >= 0 && none >= 0);
+    CHECK(held == name);                    // as the name on the same navy card
+    CHECK(none >= 128 && none < held);
+}
+
 int main(int argc, char **argv)
 {
     TestMove();
@@ -1179,6 +1221,7 @@ int main(int argc, char **argv)
     TestFollow();
     TestActions();
     TestDraw(argc > 1 ? argv[1] : nullptr, argc > 2 ? argv[2] : nullptr);
+    TestItemColour();
     if (s_failures != 0)
     {
         std::printf("party_menu_test: %d failure(s)\n", s_failures);

@@ -255,6 +255,8 @@ namespace OneScreen
     bool BattleMessageLines(std::string &line1, std::string &line2);
     // Counts movements of the game's own HP gauges (they move once a move's animation is over).
     uint32_t BattleHpGaugeMoves(void);
+    uint32_t BattleHpGaugeMoves(bool foe);   // one side's only
+    bool BattleHpGaugeSeen(bool foe);        // that side's bars are in the game's picture now (hidden under our plates)
     void RequestTextPanes(void);
     std::string TextPanesReport(void);
     // Call once per frame before polling commands; returns captured log lines.

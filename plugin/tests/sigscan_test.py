@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True   # no tools/__pycache__ left behind
 sys.path.insert(0, str(ROOT / "tools"))
 import sigscan  # noqa: E402
 

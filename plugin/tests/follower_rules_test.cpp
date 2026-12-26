@@ -630,8 +630,24 @@ static void TestSlopes()
     CHECK(v == 0);
 }
 
+static void TestHeld()
+{
+    Held h; int n = 0; float s = 0;
+    // Following well, or far behind but running after them: never.
+    for (int i = 0; i < 600; i++) { s += 0.09f; n += HeldStep(h, s, 0.8f, 1 / 60.0f); }
+    for (int i = 0; i < 600; i++) { s += 0.09f; n += HeldStep(h, s, 6.0f, 1 / 60.0f); }
+    CHECK(n == 0);
+    // Stopped at a gap, jittering on the spot, while they run on at 5.5 m/s: once, well before 10 m.
+    float behind = 0.8f, at = 0;
+    for (int i = 0; i < 90 && !n; i++) { behind += 5.5f / 60; if (HeldStep(h, s + (i % 3) * 0.1f, behind, 1 / 60.0f)) { n++; at = behind; } }
+    CHECK(n == 1 && at > 3.0f && at < 7.5f);
+    // Waiting close by: never.
+    for (int i = 0; i < 600; i++) CHECK(!HeldStep(h, s, 2.9f, 1 / 60.0f));
+}
+
 int main()
 {
+    TestHeld();
     TestSlopes();
     TestFullHeap();
     TestGame();

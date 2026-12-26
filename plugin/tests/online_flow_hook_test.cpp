@@ -414,6 +414,80 @@ int main()
     CHECK(s_taps.size() == 1 && s_pressed.empty());
     Play(40);
 
+    // GTS and Wonder Trade go on the Internet: Y on the Plaza, then the scene Connection (device, 25 Dec). Nobody can be on the other
+    // side: no link title over it, the line that says why, and its questions answered No, so nothing is saved for a wait that can't
+    // end. A real link's question (NBR, above) keeps its title.
+    UI::Record::BlockForTest().hostFlags = flags;
+    const auto noLinkTitle = [] { return !Draws("header_red_520x72") && !Draws("header_teal_520x72") && !Draws("hc_o_t_battle_36") && !Draws("hc_o_t_trade_36"); };
+    for (int look = 0; look < 3; look++)
+    {
+        Look(look == 0 ? UiStyle::Current : look == 1 ? UiStyle::AlolaEdge : UiStyle::Honeycomb);
+        if (look > 0)
+        {
+            s_scene = "NBR"; s_text = Question(); s_link = OnlineMode::Trade;
+            Play(40);
+            CHECK(Draws(look == 1 ? "header_red_520x72" : "hc_o_t_battle_36") && !Draws("This needed"));
+            s_text = OnlineNativeText(); Play(10);
+        }
+        s_scene = "Connection"; s_link = OnlineMode::Trade;
+        s_text = Message("You will be connected to the Internet. Would you like to continue?");
+        s_text.commands = { { "Yes", 0.f, 20.f }, { "No", 0.f, -28.f } };
+        Play(40);
+        CHECK(OnlineFlowShown() && Draws("This needed") && !Draws("Would you like to continue") && noLinkTitle());
+        CHECK(look == 0 || Draws(look == 1 ? "header_navy_520x72" : "hc_t_ticket_36"));     // the Plaza's, as over its own menus
+        CHECK(s_captured == (KEY_A | KEY_DUP | KEY_DDOWN));     // B is the game's: its No
+        Clear();
+        s_pad = KEY_A; Play(2);
+        CHECK(s_taps.size() == 1 && s_taps[0].x == 160 && s_taps[0].y == 148 && s_pressed.empty());
+        Play(60);
+        // Its next question with its buttons unread: A is the game's B, its No.
+        s_text = Message("You will now proceed to connect to the Internet. Your game will be saved. Is that OK?");
+        Play(40);
+        CHECK(OnlineFlowShown() && Draws("This needed") && !Draws("will be saved") && noLinkTitle());
+        Clear();
+        s_pad = KEY_A; Play(3);
+        CHECK(s_taps.empty() && s_pressed == std::vector<u32>{ KEY_B });
+        Play(60);
+        // Its wait: the same line, nothing to press, nothing taken.
+        s_text = Message("Connecting. Please stand by...");
+        Play(40);
+        CHECK(OnlineFlowShown() && Draws("This needed") && !Draws("stand by") && noLinkTitle() && s_hits.empty() && s_captured == 0);
+        s_text = OnlineNativeText();
+        Play(10);
+        CHECK(!OnlineFlowShown());
+
+        // The Plaza's Trade menu: GTS and Wonder Trade open nothing and the menu says why; Link Trade still opens.
+        s_scene = "FieldRo";
+        s_text = OnlineNativeText();
+        s_text.msgB = "What would you like to do?";
+        s_text.plazaB = { { "Link Trade", 0.f, 42.f }, { "GTS", 0.f, 2.f }, { "Wonder Trade", 0.f, -38.f } };
+        Play(40);
+        CHECK(OnlineFlowShown() && s_plates.size() == 3 && !Draws("This needed"));
+        Clear();
+        s_pad = KEY_DDOWN; Play(1); s_pad = KEY_A; Play(2);
+        CHECK(s_taps.empty() && s_pressed.empty() && OnlineFlowShown() && Draws("This needed") && s_plates.size() == 3);
+        s_pad = KEY_DDOWN; Play(1); s_pad = KEY_A; Play(2);
+        CHECK(s_taps.empty() && s_pressed.empty() && OnlineFlowShown());
+        if (look > 0)
+        {
+            Play(60);
+            CHECK(TapPlate(1) && s_taps.empty() && s_pressed.empty() && OnlineFlowShown());     // GTS by touch
+            Play(60);
+            s_pad = KEY_DDOWN; Play(1);
+        }
+        s_pad = KEY_DDOWN; Play(1); s_pad = KEY_A; Play(2);
+        CHECK(s_taps.size() == 1 && s_taps[0].x == 160 && s_taps[0].y == 78);
+        Play(60);
+        // The menu again: its own question.
+        s_text = OnlineNativeText(); Play(10);
+        s_text.msgB = "What would you like to do?";
+        s_text.plazaB = { { "Link Trade", 0.f, 42.f }, { "GTS", 0.f, 2.f }, { "Wonder Trade", 0.f, -38.f } };
+        Play(40);
+        CHECK(OnlineFlowShown() && !Draws("This needed"));
+        s_text = OnlineNativeText(); Play(10);
+    }
+    s_link = OnlineMode::None;
+
     std::printf("online_flow_hook_test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures != 0;
 }

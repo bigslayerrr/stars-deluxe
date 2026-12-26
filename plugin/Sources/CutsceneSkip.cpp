@@ -1,5 +1,6 @@
 #include "FollowerRules.hpp"
 #include "CutsceneSkip.hpp"
+#include "CutsceneRules.hpp"
 #include "Screens/Dialogue.hpp"
 #include "Buttons.hpp"
 #include "Encounters.hpp"
@@ -321,6 +322,7 @@ namespace OneScreen
         const u32 VtInitObject = 0x0064BC14;      // the setup scripts of a zone (CallZoneChange, CallFieldInit, CallFieldRecover)
         const u32 ExecAddress = 0x00363988;       // the script object's vtable +0x20
         u32 s_pauseRuns = 0, s_pauseFramesSaved = 0;
+        u32 s_ownSleeps = 0;                      // sleeps of the script's own inside a pause: left to the game (PauseGoesOn)
         u32 s_pauseBurst = 64;                    // script steps per frame inside a pause
         volatile u32 s_nativeCalls = 0;
         u32 s_dbgFirstR = 0, s_dbgErr = 0, s_dbgWait = 0, s_dbgCount = 0, s_dbgPause = 0, s_dbgObj = 0, s_dbgBurstNatives = 0, s_dbgCalls = 0;
@@ -339,6 +341,7 @@ namespace OneScreen
                 const bool once = *(const u32 *)obj == VtInitObject;
                 if (!once && FollowerHoldScript()) FollowerRules::HoldScriptFrame(count, state);
             }
+            u32 callsBefore = s_nativeCalls;
             s32 r = HookContext::GetCurrent().OriginalFunction<s32>(obj);
             if (!s_fast || obj == 0) return r;
             s_dbgCalls++;
@@ -353,12 +356,22 @@ namespace OneScreen
             // timed Wait the skip cut to one frame (the script waits, it doesn't poll) takes none.
             for (u32 n = 1; n < s_pauseBurst; n++)
             {
-                u16 err = 0, waiting = 0;
-                std::memcpy(&err, (const void *)(obj + 0x88), 2);
-                std::memcpy(&waiting, (const void *)(obj + ObjWaiting), 2);
-                const bool pause = s_pauseAmx == obj + 4 || (s_tune.zeroWait && s_cutAmx == obj + 4);
-                if (r != 12 || err != 12 || waiting != 0 || *(const u32 *)(obj + 0x84) != 0 || !pause) break;
+                CutsceneRules::Step step;
+                step.result = r;
+                std::memcpy(&step.state, (const void *)(obj + 0x88), 2);
+                std::memcpy(&step.waiting, (const void *)(obj + ObjWaiting), 2);
+                step.count = *(const u32 *)(obj + 0x84);
+                step.pausing = s_pauseAmx == obj + 4 || (s_tune.zeroWait && s_cutAmx == obj + 4);
+                step.lastWasWait = s_lastFn == WaitNative && s_lastAmx == obj + 4;
+                step.callsBefore = callsBefore;
+                step.callsAfter = s_nativeCalls;
+                if (!CutsceneRules::PauseGoesOn(step))
+                {
+                    if (step.pausing && step.result == CutsceneRules::Asleep && step.callsAfter == step.callsBefore) s_ownSleeps++;
+                    break;
+                }
                 s_pauseFramesSaved++;
+                callsBefore = s_nativeCalls;
                 r = ((s32 (*)(u32))ExecAddress)(obj);   // what Update runs once the count is 0
             }
             s_dbgBurstNatives += s_nativeCalls - before;
@@ -1230,9 +1243,9 @@ namespace OneScreen
             Fps60EnsurePatch();
         }
         else if (args == "dbg")
-            return Utils::Format("skip dbg: update calls %lu, last r %ld err %lu waiting %lu count %lu pauseAmx %08lX obj %08lX, natives in bursts %lu, saved %lu",
+            return Utils::Format("skip dbg: update calls %lu, last r %ld err %lu waiting %lu count %lu pauseAmx %08lX obj %08lX, natives in bursts %lu, saved %lu, own sleeps %lu",
                                  (unsigned long)s_dbgCalls, (long)(s32)s_dbgFirstR, (unsigned long)s_dbgErr, (unsigned long)s_dbgWait, (unsigned long)s_dbgCount,
-                                 (unsigned long)s_dbgPause, (unsigned long)s_dbgObj, (unsigned long)s_dbgBurstNatives, (unsigned long)s_pauseFramesSaved);
+                                 (unsigned long)s_dbgPause, (unsigned long)s_dbgObj, (unsigned long)s_dbgBurstNatives, (unsigned long)s_pauseFramesSaved, (unsigned long)s_ownSleeps);
         else if (args.rfind("burst ", 0) == 0)
         {
             const int b = std::atoi(args.c_str() + 6);

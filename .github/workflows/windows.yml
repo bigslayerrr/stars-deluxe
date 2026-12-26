@@ -71,6 +71,10 @@ jobs:
           cd .local
           cmake -S azahar-src -B azahar-win-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=OFF -DENABLE_ROOM=OFF -DENABLE_QT_TRANSLATION=OFF -DENABLE_WEB_SERVICE=OFF -DENABLE_LIBRETRO=OFF -DSTARS_VERSION=%STARS_VERSION%-windows || exit /b 1
           ninja -C azahar-win-build citra_meta || exit /b 1
+      # tools/package-windows.ps1 writes the menus' pictures into one file with tools/pack-ui.py.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Package
         shell: pwsh
         run: ./tools/package-windows.ps1 -Version $env:STARS_VERSION -Plugin plugin/usum-onescreen.3gx

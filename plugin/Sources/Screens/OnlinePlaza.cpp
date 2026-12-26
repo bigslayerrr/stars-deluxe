@@ -576,6 +576,14 @@ namespace OneScreen
         default:
             return OnlineSteps();
         }
+        // Nobody known: no tick says somebody is connected (a wait with no partner had "Connected to your partner" ticked
+        // while nobody was there).
+        if (v.partner.empty())
+        {
+            const std::string connected = fill(TR("online.step.connected", "Connected to {name}", "Wait card step. Max 30"));
+            steps.erase(std::remove_if(steps.begin(), steps.end(), [&](const OnlineStep &s) { return s.state == OnlineStep::Done && s.text == connected; }),
+                        steps.end());
+        }
         title = Capital(title);
         return out;
     }
@@ -958,9 +966,20 @@ namespace OneScreen
                 SMsgB, SMsgC, SNotice, SBtnB0, SBtnB1, SBtnB2, SBtnC0, SBtnC1, SBtnC2, SBtnC3,
                 SNbrS0, SNbrS1, SNbrS2, SNbrL2a, SNbrL2b, SNbrGreen0, SNbrGreen1, SVid0, SVid1,
                 SPickTime, SLobbyType, SLobbyRule, SLobbyCount, SLobbyLevel, SlotCount };
-    static constexpr u32 CapUnits = 160;    // Message_L10's "Attention!" notice is ~150 units
-    struct Captured { u16 text[CapUnits]; volatile u32 seen; float x, y; };
+    // Room for a slot's text, its end included. The trade's "Attention!" notice (Message_L10) is the one long text: up to 205
+    // units with its control codes and end (the longest language; English 166 was cut at 160). Only it has the larger room.
+    static constexpr u32 CapUnits = 160, NoticeUnits = 256;
+    struct Captured { volatile u32 seen; float x, y; };
     static Captured s_cap[SlotCount];
+    static u16 s_capText[(SlotCount - 1) * CapUnits + NoticeUnits];
+    static const char *const SlotNames[] = { "block", "1a", "1b", "invite", "join", "connection", "time", "rules",
+                                             "partner", "invitee", "cmd0", "cmd1", "extra0", "extra1",
+                                             "msgB", "msgC", "notice", "btnB0", "btnB1", "btnB2", "btnC0", "btnC1", "btnC2", "btnC3",
+                                             "nbrS0", "nbrS1", "nbrS2", "nbrL2a", "nbrL2b", "green0", "green1", "vid0", "vid1",
+                                             "pickTime", "lobbyType", "lobbyRule", "lobbyCount", "lobbyLevel" };
+    static_assert(sizeof(SlotNames) / sizeof(SlotNames[0]) == SlotCount, "a name per slot");
+    static u32 Cap(int slot) { return slot == SNotice ? NoticeUnits : CapUnits; }
+    static u16 *Buf(int slot) { return s_capText + slot * CapUnits + (slot > SNotice ? NoticeUnits - CapUnits : 0); }
     struct GuestRow { u16 text[24]; volatile u32 seen; float x, y; };
     static GuestRow s_guestRow[kGuestRowLast - kGuestRowFirst + 1];
     static GuestPage s_guestPage;
@@ -996,17 +1015,43 @@ namespace OneScreen
             || (t[0] == '1' && t[1] == '2' && t[2] == '3');
     }
 
+    // The game's text at `text` (its first unit readable) into `out`, up to its end or cap - 1 units, ended. Read to the end the
+    // game wrote, not a fixed length: TextOf over the whole room refused a short text that sat that close to the end of readable
+    // memory, every frame it was up. Each further 4 KB page is checked before it is read. A control code (0x10, n, n words; a
+    // word may be 0) is kept whole or not at all.
+    static void CopyText(u16 *out, u32 cap, u32 text)
+    {
+        const u16 *t = reinterpret_cast<const u16 *>(text);
+        u32 page = text & ~0xFFFu;
+        const auto readable = [&](u32 i) {
+            const u32 at = text + 2 * i;
+            if ((at & ~0xFFFu) == page) return true;
+            if (!Process::CheckAddress(at, MEMPERM_READ)) return false;
+            page = at & ~0xFFFu;
+            return true;
+        };
+        u32 n = 0;
+        while (n + 1 < cap && readable(n) && t[n] != 0)
+        {
+            if (t[n] != 0x10) { out[n] = t[n]; n++; continue; }
+            if (n + 2 >= cap || !readable(n + 1)) break;
+            const u32 end = n + 2 + t[n + 1];
+            if (end >= cap || !readable(end - 1)) break;
+            for (; n < end; n++) out[n] = t[n];
+        }
+        out[n] = 0;
+    }
+
     static void Capture(Slot slot, const u8 *pane)
     {
-        const u32 text = TextOf(pane, CapUnits);
+        const u32 text = TextOf(pane, 1);
         if (text == 0) return;
         // A layout often holds a second, unused copy of a message group with its placeholder
         // ("１２３...", "あ..."; 03a-inviting: two Null_Pos > TextBox_2): it must not overwrite the
         // live one.
         const u16 first = *reinterpret_cast<const u16 *>(text);
         if (first == 0 || (first >= 0xFF10 && first <= 0xFF19) || first == 0x3042 || !PaneShown(pane)) return;
-        std::memcpy(s_cap[slot].text, (const void *)text, sizeof(s_cap[slot].text) - 2);
-        s_cap[slot].text[CapUnits - 1] = 0;
+        CopyText(Buf(slot), Cap(slot), text);
         s_cap[slot].x = *reinterpret_cast<const float *>(pane + PaneX);
         s_cap[slot].y = *reinterpret_cast<const float *>(pane + PaneY);
         s_cap[slot].seen = s_tick;
@@ -1152,7 +1197,7 @@ namespace OneScreen
     }
 
     static bool Fresh(Slot slot) { return s_cap[slot].seen != 0 && s_tick - s_cap[slot].seen <= 10; }
-    static std::string Read(Slot slot) { return Fresh(slot) ? Text(s_cap[slot].text, CapUnits) : std::string(); }
+    static std::string Read(Slot slot) { return Fresh(slot) ? Text(Buf(slot), Cap(slot)) : std::string(); }
 
     // --- State (plugin thread) ---
     static std::vector<OnlineGuest> s_guests;    // the last guest list read this session
@@ -1176,7 +1221,27 @@ namespace OneScreen
     static OnlineMode s_lostMode = OnlineMode::Battle;
     static bool s_lostCapturing = false;
     static std::string s_realScene;          // the last non-empty scene
-    static u64 s_fieldBackAt = 0;            // when (ms) the field came back from another scene
+    // The invite this player accepted, and the link it started. A guest who ends a link themself gets the invite they accepted
+    // back from the Plaza for a while (5-20 s after the field returns; gate 18 Dec): the same invite within 30 s of coming back
+    // from that link is that one. Only an invite whose card was up just before a link scene counts as accepted, and only the
+    // field coming back from that link starts the 30 s (it started on coming back from anything, the Bag too, and any invite
+    // shown counted, accepted or not, so a new invite from the same player for the same link stayed hidden). No capture
+    // shows the replay apart from a new invite from the same player for the same link (nothing but its text was ever read),
+    // so that one alone is still taken for the replay.
+    static std::string s_inviteShown, s_inviteAccepted;
+    static u64 s_inviteShownAt = 0;          // when (ms) its card was last up
+    static bool s_inviteLink = false;        // a link started from the accepted invite is on
+    static u64 s_inviteBackAt = 0;           // when (ms) the field came back from that link
+    static constexpr u64 InviteToLink = 20000, ReplayFor = 30000;
+    static volatile bool s_holdPlaza = false;    // the game's invite screen is up with no card of ours: the Plaza card stays
+    // The Plaza screen went (PlazaScreenUp) and no card came: logged once after a second (OnlinePlazaTakeLog).
+    static u64 s_plazaGoneAt = 0;
+    static bool s_plazaWasUp = false, s_cardSinceGone = false;
+    static std::string s_logLine;
+    static bool IsLinkScene(const std::string &scene)
+    {
+        return LinkGuard::IsTradeScene(scene) || scene == "NBR" || scene == "RegulationSelect" || scene == "TeamSelect" || scene == "Battle";
+    }
 
     static void ResetSession(void)
     {
@@ -1188,6 +1253,11 @@ namespace OneScreen
         for (Captured &c : s_cap) c.seen = 0;
         for (GuestRow &g : s_guestRow) g.seen = 0;
         s_guestPage = GuestPage();
+        s_inviteShown.clear(); s_inviteAccepted.clear();
+        s_inviteShownAt = s_inviteBackAt = 0;
+        s_inviteLink = false;
+        s_holdPlaza = false;
+        s_plazaGoneAt = 0; s_plazaWasUp = false;
     }
 
     static bool PlazaScreenUp(void);
@@ -1222,18 +1292,17 @@ namespace OneScreen
     static void ReadInvite(InviteView &v)
     {
         v = InviteView();
-        // A guest who ends a link themself gets the invite they accepted back from the Plaza for a
-        // while (5-20 s after the field returns; Thor, gate 18 Dec): the same invite text within
-        // 30 s of coming back is that one, not a new invite. Any other invite shows at once.
-        static std::string s_acceptedInvite;
         const std::string text = Read(SInvite);
-        if (!text.empty() && text == s_acceptedInvite && s_fieldBackAt != 0 && osGetTime() - s_fieldBackAt < 30000)
+        if (!ParseInvite(text, v.inviter, v.mode)) { s_inviteTotal = 0; v = InviteView(); return; }
+        // The replay of the invite accepted (s_inviteAccepted): no card; the Plaza card stays (s_holdPlaza).
+        if (text == s_inviteAccepted && s_inviteBackAt != 0 && osGetTime() - s_inviteBackAt < ReplayFor)
         {
             s_inviteTotal = 0;
+            v = InviteView();
             return;
         }
-        if (!ParseInvite(text, v.inviter, v.mode)) { s_inviteTotal = 0; return; }
-        s_acceptedInvite = text;
+        s_inviteShown = text;
+        s_inviteShownAt = osGetTime();
         v.on = true;
         s_mode = v.mode;
         s_partner = v.inviter;
@@ -1388,7 +1457,20 @@ namespace OneScreen
                 // partner's "chose to quit"): straight back with nothing said is a lost link
                 // (the partner cut on the offer screen, gate 18 Dec).
                 if (scene == "Box") OnlineFlowClearBoxNotice();
-                if (scene == "FieldRo" && s_realScene != "FieldRo") s_fieldBackAt = osGetTime();
+                // A link scene right after an invite's card: that invite was accepted. The field back from that link: its
+                // replay may come.
+                if (s_session && IsLinkScene(scene) && !s_inviteShown.empty() && osGetTime() - s_inviteShownAt < InviteToLink)
+                {
+                    s_inviteAccepted = s_inviteShown;
+                    s_inviteShown.clear();
+                    s_inviteLink = true;
+                    s_inviteBackAt = 0;
+                }
+                if (scene == "FieldRo" && s_realScene != "FieldRo" && s_inviteLink)
+                {
+                    s_inviteLink = false;
+                    s_inviteBackAt = osGetTime();
+                }
                 // The trade scenes never lead to the field on their own either (P2PTrade, the
                 // evolution and its Pokedex entry, then the box); main:0064787C is the scene the
                 // trade animation hands over to (Mac, partner cut mid-animation, gate 18 Dec).
@@ -1435,7 +1517,9 @@ namespace OneScreen
         else if (s_session && UI::Record::HostActive())
         {
             ReadPlaza(plaza);
-            const OnlineMessage m = ReadMessage();
+            // On the way to the Internet there is no partner and no link: its "Connecting. Please stand by..." read as our
+            // "Waiting for your partner" card. OnlineFlow says why it can't work instead.
+            const OnlineMessage m = OnlineInternetScene(scene) ? OnlineMessage() : ReadMessage();
             ReadError(m, now.error);
             ReadWait(m, now.wait);
             ReadInvite(now.invite);
@@ -1462,6 +1546,35 @@ namespace OneScreen
             s_lostCapturing = lostUp;
         }
         if (lostUp && (CaptureRealPressed() & (u32)(Key::A | Key::B)) != 0) s_lostCard = false;
+        // The game's invite screen (its message, or its Time Left) with no card of ours over it: an invite we hold back (the
+        // replay) or can't read. The game took its Plaza screen away for it; ours stays, so the player is never left with
+        // neither. Its keys stay the game's (Y joins the invite, B as the game has it): nothing here takes them.
+        const bool inviteScreen = Fresh(SInvite) || (s_timeLabelSeen != 0 && s_tick - s_timeLabelSeen <= 10);
+        s_holdPlaza = s_preview == Preview::Off && s_session && scene == "FieldRo" && now.card == Card::None && inviteScreen
+                      && !OnlineFlowShown();
+        // The Plaza screen went in the Plaza field and no card came within a second: which texts were there, and the scene
+        // (no names, no text). Another scene (the Bag, the party) has its own screens.
+        {
+            const bool up = PlazaScreenUp();
+            const u64 ms = osGetTime();
+            if (s_session && s_plazaWasUp && !up) { s_plazaGoneAt = ms; s_cardSinceGone = false; }
+            if (up || !s_session || scene != "FieldRo") s_plazaGoneAt = 0;
+            s_plazaWasUp = up;
+            if (now.card != Card::None || OnlineFlowShown() || OnlineBattleShown() || OnlineTradeShown()) s_cardSinceGone = true;
+            if (s_plazaGoneAt != 0 && ms - s_plazaGoneAt >= 1000)
+            {
+                if (!s_cardSinceGone)
+                {
+                    std::string fresh;
+                    for (int i = 0; i < SlotCount; i++)
+                        if (Fresh((Slot)i)) fresh += std::string(fresh.empty() ? "" : " ") + SlotNames[i];
+                    if (s_timeLabelSeen != 0 && s_tick - s_timeLabelSeen <= 10) fresh += std::string(fresh.empty() ? "" : " ") + "timeLabel";
+                    s_logLine = "online: Plaza screen gone 1 s, no card: scene " + scene + ", fresh: " + (fresh.empty() ? "none" : fresh)
+                              + (s_holdPlaza ? ", Plaza card kept" : "");
+                }
+                s_plazaGoneAt = 0;
+            }
+        }
         now.key = KeyOf(now);
         const u32 plazaKey = PlazaKey(plaza);
         if (now.key != s_now.key || plazaKey != s_plazaKey)
@@ -1503,6 +1616,12 @@ namespace OneScreen
     }
 
     bool OnlinePlazaShown(void) { return s_shown; }
+    std::string OnlinePlazaTakeLog(void)
+    {
+        std::string out;
+        out.swap(s_logLine);
+        return out;
+    }
     bool OnlinePlazaTakesTaps(void) { return s_takesTaps; }
     bool OnlineSessionActive(void) { return s_session; }
 
@@ -1562,7 +1681,7 @@ namespace OneScreen
         out.noGuests = out.guests.empty() && s_guestPage.Nobody(s_tick);
         out.pickTime = Read(SPickTime);
         // Kept for the session (the pick screen comes after NBR's top screen is gone).
-        auto kept = [](Slot slot) { return s_cap[slot].seen != 0 ? Text(s_cap[slot].text, CapUnits) : std::string(); };
+        auto kept = [](Slot slot) { return s_cap[slot].seen != 0 ? Text(Buf(slot), Cap(slot)) : std::string(); };
         out.lobbyType = kept(SLobbyType);
         out.lobbyRule = kept(SLobbyRule);
         out.lobbyCount = kept(SLobbyCount);
@@ -1596,7 +1715,7 @@ namespace OneScreen
     {
         // A battle or trade screen of ours owns the whole screen (the game can still report the
         // Plaza sub screen under the rules, team and trade box screens).
-        if (s_cardUp || !PlazaScreenUp() || OnlineBattleShown() || OnlineTradeShown())
+        if (s_cardUp || !(PlazaScreenUp() || s_holdPlaza) || OnlineBattleShown() || OnlineTradeShown())
         {
             s_plazaLayer.Hide();
             s_plazaLayerKey = 0xFFFFFFFFu;
@@ -1723,12 +1842,6 @@ namespace OneScreen
         }
         if (line == "status")
         {
-            static const char *const names[] = { "block", "1a", "1b", "invite", "join", "connection", "time", "rules",
-                                                 "partner", "invitee", "cmd0", "cmd1", "extra0", "extra1",
-                                                 "msgB", "msgC", "notice", "btnB0", "btnB1", "btnB2", "btnC0", "btnC1", "btnC2", "btnC3",
-                                                 "nbrS0", "nbrS1", "nbrS2", "nbrL2a", "nbrL2b", "green0", "green1", "vid0", "vid1",
-                                                 "pickTime", "lobbyType", "lobbyRule", "lobbyCount", "lobbyLevel" };
-            static_assert(sizeof(names) / sizeof(names[0]) == SlotCount, "a name per slot");
             out = std::string("online: session ") + (s_session ? "on" : "off") + ", mode " + std::to_string((int)s_mode)
                 + ", partner '" + s_partner + "', rules '" + s_rules + "', trade risk " + (s_tradeRisk ? "yes" : "no")
                 + ", trade scene " + (s_tradeSceneAt == 0 ? std::string("never") : std::to_string((s_tick - s_tradeSceneAt) / 60) + " s ago")
@@ -1736,7 +1849,7 @@ namespace OneScreen
                 + ", guest page " + (s_guestPage.Nobody(s_tick) ? "empty" : s_guestPage.Up(s_tick) ? "up" : "no");
             for (int i = 0; i < SlotCount; i++)
                 if (s_cap[i].seen != 0)
-                    out += std::string("\n  ") + names[i] + (Fresh((Slot)i) ? " (now)" : " (old)") + Utils::Format(" (%.0f,%.0f)", (double)s_cap[i].x, (double)s_cap[i].y) + ": '" + Text(s_cap[i].text, CapUnits) + "'";
+                    out += std::string("\n  ") + SlotNames[i] + (Fresh((Slot)i) ? " (now)" : " (old)") + Utils::Format(" (%.0f,%.0f)", (double)s_cap[i].x, (double)s_cap[i].y) + ": '" + Text(Buf(i), Cap(i)) + "'";
             for (const OnlineGuest &g : s_guests) out += "\n  guest: " + g.name;
             return true;
         }

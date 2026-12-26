@@ -40,6 +40,20 @@ int main()
         t.plazaB = { B("Yes", 0, 0) };
         const NativePrompt p = BuildNativePrompt(t, "Box");
         check(p.kind == NativeKind::Notice && p.card.okChip && p.card.choices.empty(), "notice");
+        // The game's notice comes only before a trade: Link Trade over it in any scene of the link (it said Link Battle outside
+        // the box), with no mode noted (the invited player) or another link's left noted. In the field the Plaza's, as before.
+        for (const char *scene : { "P2PTrade", "main:00647FCC", "SomePage", "" })
+            for (OnlineMode noted : { OnlineMode::None, OnlineMode::Battle, OnlineMode::Trade })
+                check(BuildNativePrompt(t, scene, noted).card.mode == OnlineMode::Trade, "notice: link trade");
+        check(BuildNativePrompt(t, "FieldRo", OnlineMode::Trade).card.mode == OnlineMode::None, "notice in the field: the Plaza's");
+        // Other prompts in a scene that says nothing: the link known, else Battle as before; the link's own scenes win.
+        OnlineNativeText m;
+        m.block = "Kai has ended the connection.";
+        check(BuildNativePrompt(m, "main:00647FCC", OnlineMode::Trade).card.mode == OnlineMode::Trade, "message: the link known");
+        check(BuildNativePrompt(m, "main:00647FCC", OnlineMode::Battle).card.mode == OnlineMode::Battle, "message: the link known (battle)");
+        check(BuildNativePrompt(m, "main:00647FCC").card.mode == OnlineMode::Battle, "message: none known, as before");
+        check(BuildNativePrompt(m, "P2PTrade", OnlineMode::Battle).card.mode == OnlineMode::Trade, "the trade's scene says trade");
+        check(BuildNativePrompt(m, "TeamSelect", OnlineMode::Trade).card.mode == OnlineMode::Battle, "the battle's scene says battle");
     }
     // A question with Yes / No: the message window's two lines as its title.
     {
@@ -181,6 +195,54 @@ int main()
             const TradePartyMove m = TradePartyStep(c.slot, c.dir);
             check(m.steps == c.steps && m.own == c.own, "trade party step");
         }
+    }
+    // The way to the Internet: GTS and Wonder Trade from the Plaza ask in the scene Connection (device, 25 Dec), with nobody
+    // possible on the other side. No link title, no partner: the line that says why, and the question answered No.
+    {
+        const auto internet = [&](const NativePrompt &p) {
+            const std::string all = p.card.title + p.card.body;
+            return p.card.mode == OnlineMode::None && p.card.title == InternetClosedTitle() && p.card.body == InternetClosedBody()
+                && all.find("partner") == std::string::npos;
+        };
+        OnlineNativeText ask;
+        ask.block = "You will be connected to the Internet. Would you like to continue?";
+        ask.commands = { B("Yes", 0, 20), B("No", 0, -28) };
+        const NativePrompt p = BuildNativePrompt(ask, "Connection", OnlineMode::Trade);
+        check(p.kind == NativeKind::Question && internet(p), "internet question: the closed line, no link title");
+        check(p.card.choices.size() == 1 && p.answer[0] == NativeAnswer::Tap && p.tapX[0] == 160 && p.tapY[0] == 148, "internet question: A is its No");
+        check(p.card.title.find("Would you like") == std::string::npos, "internet question: not the game's question");
+        OnlineNativeText save;
+        save.block = "You will now proceed to connect to the Internet. Your game will be saved. Is that OK?";
+        save.commands = ask.commands;
+        check(BuildNativePrompt(save, "Connection").kind == NativeKind::Question && internet(BuildNativePrompt(save, "Connection"))
+              && BuildNativePrompt(save, "Connection").tapY[0] == 148, "internet save question: No");
+        save.commands.clear();
+        const NativePrompt keys = BuildNativePrompt(save, "Connection");
+        check(keys.kind == NativeKind::Question && internet(keys) && keys.answer[0] == NativeAnswer::KeyB, "its buttons unread: the game's B");
+        save.line1a = "You will now proceed to connect to the Internet.";
+        save.line1b = "Your game will be saved. Is that OK?";
+        save.block.clear();
+        check(BuildNativePrompt(save, "Connection").answer[0] == NativeAnswer::KeyB, "in two lines too");
+        OnlineNativeText wait;
+        wait.block = "Connecting. Please stand by...";
+        const NativePrompt pw = BuildNativePrompt(wait, "Connection", OnlineMode::Trade);
+        check(pw.kind == NativeKind::Message && internet(pw) && !pw.card.okChip && !pw.card.yesNoChips && pw.card.choices.empty(),
+              "internet wait: the closed line, nothing to press");
+        check(BuildNativePrompt(OnlineNativeText(), "Connection").kind == NativeKind::None, "internet scene, nothing up: nothing");
+        // Elsewhere the same wait is still the game's own line, with the link's title.
+        const NativePrompt pl = BuildNativePrompt(wait, "NBR");
+        check(pl.kind == NativeKind::Message && pl.card.body == wait.block && pl.card.mode == OnlineMode::Battle, "the same wait in a link");
+        check(BuildNativePrompt(wait, "Box").card.mode == OnlineMode::Trade, "and in the trade box");
+        check(BuildNativePrompt(ask, "NBR").card.title == ask.block && BuildNativePrompt(ask, "NBR").card.choices.size() == 2, "a link's question");
+        // The Plaza's Trade menu: GTS and Wonder Trade open nothing (OnlineFlowUpdate), Link Trade as before.
+        OnlineNativeText menu;
+        menu.msgB = "What would you like to do?";
+        menu.plazaB = { B("Link Trade", 0, 42), B("GTS", 0, 2), B("Wonder Trade", 0, -38) };
+        const NativePrompt pm = BuildNativePrompt(menu, "FieldRo");
+        check(pm.kind == NativeKind::PlazaMenu && pm.card.title == menu.msgB && pm.card.choices.size() == 3, "trade menu");
+        check(pm.answer[0] == NativeAnswer::Tap && pm.answer[1] == NativeAnswer::Closed && pm.answer[2] == NativeAnswer::Closed, "trade menu: GTS, Wonder Trade closed");
+        check(!IsInternetChoice("Link Trade") && !IsInternetChoice("Link Battle") && !IsInternetChoice("Cancel") && !IsInternetChoice("Battle Spot"),
+              "the rest open");
     }
     // Touch clamps to the screen.
     {

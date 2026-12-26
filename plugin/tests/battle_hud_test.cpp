@@ -1266,6 +1266,14 @@ static void TestLagFollow(void)
     // Foe: holds 0.85 s after the drain starts, then follows over 0.45 s (inOutCubic); player 0.75 / 0.4.
     CHECK(Wire::LagFor(true).delay == 0.85f && Wire::LagFor(true).duration == 0.45f);
     CHECK(Wire::LagFor(false).delay == 0.75f && Wire::LagFor(false).duration == 0.4f);
+    // The game's own bars (its layout's places): the foes' top left / right, the player's bottom left, in a
+    // double the second beside it; a Battle Royal's foe at the bottom right.
+    CHECK(Wire::GaugeIsFoe(35.f, 104.f) && Wire::GaugeIsFoe(170.f, 104.f) && Wire::GaugeIsFoe(-97.f, 104.f) && Wire::GaugeIsFoe(170.f, -92.f));
+    CHECK(!Wire::GaugeIsFoe(-163.f, -98.f) && !Wire::GaugeIsFoe(-31.f, -98.f));
+    // A drop waits for its own bar, however long the move runs; the menu ends it; no bar to watch: 4 s.
+    CHECK(!Wire::HpDropShows(false, true, 1, false) && !Wire::HpDropShows(false, true, 900, false));
+    CHECK(Wire::HpDropShows(true, true, 1, false) && Wire::HpDropShows(false, true, 1, true));
+    CHECK(!Wire::HpDropShows(false, false, 240, false) && Wire::HpDropShows(false, false, 241, false));
     CHECK(Wire::LagHp(100, 40, 0.f, true) == 100 && Wire::LagHp(100, 40, 0.85f, true) == 100);
     CHECK(Wire::LagHp(100, 40, 0.85f + 0.225f, true) == 70);   // halfway: inOutCubic(0.5) = 0.5
     const u16 early = Wire::LagHp(100, 40, 0.85f + 0.1f, true), late = Wire::LagHp(100, 40, 0.85f + 0.35f, true);
