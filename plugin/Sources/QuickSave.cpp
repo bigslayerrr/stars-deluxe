@@ -1,3 +1,4 @@
+#include "SceneStack.hpp"
 #include "QuickSave.hpp"
 #include "Lang.hpp"
 #include "Screens/Notice.hpp"
@@ -40,7 +41,7 @@ namespace OneScreen
     static int Report(u32 sceneManager, int &choice)
     {
         const u32 manager = Word(sceneManager);
-        for (u32 i = 0; manager != 0 && i < 8; ++i)
+        for (u32 i = 0; manager != 0 && i < SceneStackSlots; ++i)
         {
             const u32 frame = Word(manager + i * 4);
             if (frame == 0) break;

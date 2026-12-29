@@ -1,3 +1,4 @@
+#include "SceneStack.hpp"
 #include "Where.hpp"
 
 #include <3ds.h>
@@ -38,7 +39,7 @@ namespace OneScreen
 
     // Rotom Dex map: a FieldMenu CRO frame on the scene manager's stack holds
     // the map view (a main-image class).
-    static const u32 ManagerSlots = 8;
+    static const u32 ManagerSlots = SceneStackSlots;
     static const u32 VtFieldMenuFrame = 0x183A0;    // FieldMenu-relative
     static const u32 FrameMapView = 0xD0;
     static const u32 VtMapView = 0x64786C;

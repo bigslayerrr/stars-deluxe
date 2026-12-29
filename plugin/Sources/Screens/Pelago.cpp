@@ -1,3 +1,4 @@
+#include "SceneStack.hpp"
 #include "Screens/Pelago.hpp"
 #include "Screens/PelagoStyled.hpp"
 #include "Settings.hpp"
@@ -27,7 +28,7 @@ namespace OneScreen
         if (!Process::Read32(sceneManager, manager) || manager == 0) return false;
         // Resort responders follow the two main-image wrapper objects in
         // the observed scene stack. Resolve their CRO, never its load address.
-        for (u32 i = 0; i < 12; ++i)
+        for (u32 i = 0; i < SceneStackSlots; ++i)
         {
             u32 object = 0, vt = 0;
             if (!Process::Read32(manager + 4 * i, object) || object == 0) break;

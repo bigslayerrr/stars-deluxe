@@ -482,6 +482,16 @@ static void TestMoves(void)
                     CHECK(key == BattleKeys::A && n.Cursor() == want);
                     at(honey ? 1680.f : 1300.f, honey ? 772.f : 829.f, x, y);
                     CHECK(n.TapStyled(x, y, t) == (power == BattlePower::None ? 0u : (u32)BattleKeys::R));
+                    // The whole of the button: before it is known (it comes 3 to 5 frames after the game's own) a tap there is
+                    // nothing, never the move beside it.
+                    for (float bx = honey ? 1573.f : 1160.f; bx < (honey ? 1787.f : 1450.f); bx += 4.f)
+                        for (float by = honey ? 680.f : 783.f; by < (honey ? 865.f : 875.f); by += 4.f)
+                        {
+                            s32 qx, qy;
+                            at(bx, by, qx, qy);
+                            const u32 got = n.TapStyled(qx, qy, t);
+                            CHECK((got & BattleKeys::A) == 0 && n.Cursor() == want);
+                        }
                     n.Update(t, BattleKeys::R);
                     CHECK(n.PowerSelected() == power);
                     CHECK(n.StyledPage());

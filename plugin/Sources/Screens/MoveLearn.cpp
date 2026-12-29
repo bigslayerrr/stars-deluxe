@@ -1,3 +1,4 @@
+#include "SceneStack.hpp"
 #include "Screens/MoveLearn.hpp"
 #include "UI/Record.hpp"
 #include "Cursor.hpp"
@@ -53,7 +54,7 @@ namespace OneScreen
     static const u32 ParamMon = 0x04, ParamCopyIndex = 0x02;
     // Battler record: the party index it came from.
     static const u32 MonPokeId = 0x19;
-    static const u32 SceneView = 0x94, ManagerSlots = 8;
+    static const u32 SceneView = 0x94, ManagerSlots = SceneStackSlots;
     static const u16 MoveCount = 729;
 
     static u8 Read8(u32 address)

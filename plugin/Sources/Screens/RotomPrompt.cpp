@@ -1,3 +1,4 @@
+#include "SceneStack.hpp"
 #include "Screens/RotomPrompt.hpp"
 #include "Screens/SubScreens.hpp"
 #include "Widescreen.hpp"
@@ -37,7 +38,7 @@ namespace OneScreen
 
     // USUM v1.2. Found and checked as described in docs/ROTOM-FIELD.md.
     // Rotom's applet: a FieldMenu CRO object on the scene manager's stack.
-    static const u32 ManagerSlots = 8;
+    static const u32 ManagerSlots = SceneStackSlots;
     static const u32 VtRotomApplet = 0x18284;       // FieldMenu-relative
     static const u32 RotomTable = 0x164DC;          // FieldMenu-relative: chat table, 0x9A x 16 bytes
     static const u32 PowerTable = 0x1645C;          // FieldMenu-relative: Roto Loto powers, 11 x 8 bytes

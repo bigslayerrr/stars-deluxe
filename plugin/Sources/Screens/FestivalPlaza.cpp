@@ -1,3 +1,4 @@
+#include "SceneStack.hpp"
 #include "Screens/FestivalPlaza.hpp"
 #include "LinkGuard.hpp"
 #include "Screens/PlazaStyled.hpp"
@@ -23,7 +24,7 @@ namespace OneScreen
         if (!Process::Read32(sceneManager, manager) || !manager) return false;
         // Observed after FieldRo: seven JoinFestaSubScreen responders.
         // Resolve ownership by CRO name; the research load address is not stable.
-        for (u32 i = 0; i < 16; ++i)
+        for (u32 i = 0; i < SceneStackSlots; ++i)
         {
             u32 object = 0, vt = 0;
             if (!Process::Read32(manager + 4*i, object) || !object) break;

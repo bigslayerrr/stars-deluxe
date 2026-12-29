@@ -588,6 +588,33 @@ Fps60JumpRoot:                          @ replaces 0x3AAC34: vldr s17,[sp,#56] (
     vpop    {s2}
 1:  ldr     pc, =0x003AAC38
     .ltorg
+
+    .global Fps60SpinReset
+Fps60SpinReset:                         @ replaces FieldRo 0x72E53C: mov r0,#0 (the count of steps the
+    ldr     r1, =0x006A59C4             @ stick has been going round starts over: it didn't turn far
+    ldr     r1, [r1]                    @ enough this step). At 60 a step sees half the turn, and now
+    cmp     r1, #0                      @ and then one or no new reading of the stick, so a turning
+    beq     1f                          @ stick looks still and the trainer never came to the spin
+    ldrb    r1, [r1, #9]                @ (28 Dec). While walking one such step keeps the count; the
+    cmp     r1, #0                      @ next one in a row starts it over, as ever.
+    bne     1f
+    cmp     r10, #0                     @ it did turn: something else ended it
+    bne     1f
+    ldrb    r1, [r5, #1]                @ walking: 4 to 6
+    sub     r1, r1, #4
+    cmp     r1, #2
+    bhi     1f
+    push    {r2}
+    ldr     r1, =g_fps60SpinKept        @ the count that was kept last: still the same = twice in a row
+    ldr     r0, [r5, #28]
+    ldr     r2, [r1]
+    str     r0, [r1]
+    cmp     r0, r2
+    pop     {r2}
+    bne     2f
+1:  mov     r0, #0
+2:  ldr     pc, =0x0072E540
+    .ltorg
     .text
 )");
 extern "C" void Fps60AnimStep(void);
@@ -600,6 +627,8 @@ extern "C" void Fps60CurveC(void);
 extern "C" void Fps60RailStep(void);
 extern "C" void Fps60JumpFrames(void);
 extern "C" void Fps60JumpRoot(void);
+extern "C" void Fps60SpinReset(void);
+extern "C" { volatile u32 g_fps60SpinKept = 0; }
 
 namespace OneScreen
 {
@@ -640,6 +669,9 @@ namespace OneScreen
     static bool s_jumpOn = true;     // debug: `fps60mode jump off`
     static u32 s_table = 0;
     static float s_saved[TableEntries];
+    // The spin: how many steps the stick has to go round (48), and how many degrees at least in each (10).
+    static const u32 TableSpinSteps = 0x10, TableSpinTurn = 0x14;   // next to each other: ScaleSpin
+    static u32 s_savedSpin[2], s_ourSpin[2];    // the game's own and what stands there for 60; 0 not seen yet
     static u32 s_switches = 0;
     // Test overrides (`fps60test`): -1 = none.
     static float s_testScale = -1.0f;
@@ -670,7 +702,7 @@ namespace OneScreen
     // whole frames on both sides differ by over half a turn, keep the earlier whole frame's value.
     // So half steps are right again (g_fps60Step 2), smooth at 60.
     // Caves (zero padding at the end of .text): "ldr pc,[pc,#-4]; .word target" to the asm above.
-    static const u32 CaveWords = 16;
+    static const u32 CaveWords = 18;
     static const u32 BlendStep = 0x0036F08C, BlendStepWord = 0xEE311A21;  // vadd.f32 s2,s2,s3
     static const u32 JumpRoot = 0x003AAC34, JumpRootWord = 0xEDDD8A0E;     // vldr s17,[sp,#56]
     static const u32 RotJoint = 0x0036C7BC, RotJointWord = 0xE5D4032D;       // ldrb r0,[r4,#813]
@@ -696,7 +728,8 @@ namespace OneScreen
                                       0xE51FF004, (u32)&Fps60RailStep,
                                       0xE51FF004, (u32)&Fps60BlendStep,
                                       0xE51FF004, (u32)&Fps60JumpFrames,
-                                      0xE51FF004, (u32)&Fps60JumpRoot };
+                                      0xE51FF004, (u32)&Fps60JumpRoot,
+                                      0xE51FF004, (u32)&Fps60SpinReset };
         for (u32 i = 0; i < CaveWords; i++)
             if (!Process::Patch(Cave + i * 4, cave[i]))
                 return false;
@@ -758,6 +791,18 @@ namespace OneScreen
             s_jumpPatches++;
     }
 
+    // The spin on the spot in FieldRo (see Fps60SpinReset). Same rules as the rail patch.
+    static const u32 SpinReset = 0x0072E53C;
+    static const u32 SpinWords[3] = { 0xCA000000, 0xE3A00000, 0xE585001C };   // at SpinReset - 4, -0, +4
+    static void PatchSpin(void)
+    {
+        if (!s_patched || !Process::CheckAddress(SpinReset - 4, MEMPERM_READ) || !Process::CheckAddress(SpinReset + 7, MEMPERM_READ))
+            return;
+        const u32 *w = (const u32 *)SpinReset;
+        if (w[-1] == SpinWords[0] && w[0] == SpinWords[1] && w[1] == SpinWords[2])
+            Process::Patch(SpinReset, Branch(SpinReset, Cave + 64));
+    }
+
     static u32 Manager(void)
     {
         u32 gm = 0;
@@ -785,10 +830,30 @@ namespace OneScreen
         if (s_table != 0 && Process::Read32(s_table, vtable) && vtable == VtMoveTable)
             for (u32 i = 0; i < TableEntries; i++)
                 *(float *)(s_table + TableFirst + i * TableStride) = s_saved[i];
+        u32 *spin = (u32 *)(s_table + TableSpinSteps);
+        if (s_table != 0 && vtable == VtMoveTable && s_ourSpin[0] != 0 && spin[0] == s_ourSpin[0] && spin[1] == s_ourSpin[1])
+        {
+            spin[0] = s_savedSpin[0];
+            spin[1] = s_savedSpin[1];
+        }
         s_table = 0;
     }
 
     static int s_posTrace = 0;   // fps60mode trace N
+
+    // Twice the steps, half the turn in each. The game writes these two only after the field came up (the speeds stand
+    // there from the start), and maybe again: so this looks every frame while 60 is on.
+    static void ScaleSpin(void)
+    {
+        u32 *spin = (u32 *)(s_table + TableSpinSteps);
+        const u32 steps = spin[0], turn = spin[1];
+        if ((steps == s_ourSpin[0] && turn == s_ourSpin[1]) || steps < 1 || steps > 1000 || turn < 2 || turn > 180)
+            return;
+        s_savedSpin[0] = steps;
+        s_savedSpin[1] = turn;
+        spin[0] = s_ourSpin[0] = steps * 2;
+        spin[1] = s_ourSpin[1] = turn / 2;
+    }
 
     static bool ScaleTable(void)
     {
@@ -801,7 +866,9 @@ namespace OneScreen
             if (*speed <= 0.0f) continue;                    // unused entries (-1)
             *speed = i >= 9 && i <= 11 ? RunSpeed60 : *speed * 0.5f;
         }
+        // The spin takes as long as at 30: twice the steps, half the turn in each.
         s_table = table;
+        ScaleSpin();
         return true;
     }
 
@@ -880,8 +947,11 @@ namespace OneScreen
             return (trace.empty() ? "" : trace + "\n") + "fps60: off";
         }
         if (scene == SceneField)
+        {
             PatchRail();
             PatchJump();
+            PatchSpin();
+        }
         // Debug ("fps60mode trace N"): the player's position every plugin frame for N frames, at
         // 60 or 30, with the game's frame mode and the field state (ledge hops, 7 Dec).
         if (s_posTrace > 0 && scene == SceneField)
@@ -951,6 +1021,8 @@ namespace OneScreen
                 s_table = 0;
                 ScaleTable();
             }
+            else if (table != 0)
+                ScaleSpin();
         }
         return trace;
     }

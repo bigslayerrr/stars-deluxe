@@ -1,3 +1,4 @@
+#include "SceneStack.hpp"
 #include "LinkCable.hpp"
 #include "Party.hpp"
 
@@ -42,7 +43,7 @@ namespace OneScreen
     // docs/MOVE-LEARN.md): +0xB0 -> param {u8 +1, u16 new move +8}, +0xB5
     // u8 1 while one move's page is up.
     static const u32 VtWaza = 0x76D0, WazaParam = 0xB0, WazaPage = 0xB5;
-    static const u32 WazaPokeId = 0x01, WazaMove = 0x08, ManagerSlots = 8;
+    static const u32 WazaPokeId = 0x01, WazaMove = 0x08, ManagerSlots = SceneStackSlots;
     static const u16 MoveCount = 729;
 
     // Summary (Status scene, a CRO): +0x58 -> WordSet loader, +0x10 -> entries

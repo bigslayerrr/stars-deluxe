@@ -22,6 +22,8 @@
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Record.hpp"
+#include "KeyboardOpen.hpp"
+#include "SceneStack.hpp"
 #include "UI/ScreenBuffer.hpp"
 #include "UI/Theme.hpp"
 
@@ -46,7 +48,7 @@ namespace OneScreen
     static const u32 TextMax    = 0x64;         // 12 for a nickname
     static const u32 TextActive = 0x90;         // 1 while the keyboard is up, 0 once confirmed
     static const u32 TextMaxChars = 16;
-    static const u32 ManagerSlots = 8;          // scene manager: stack of scene objects
+    static const u32 ManagerSlots = SceneStackSlots;
     static const u32 ScanBytes = 0x100;         // words looked at per object and level
     static const u32 DirectScan = 0x10000;      // heap bytes searched for a keyboard off the stack
     static const u32 CroNext = 0x88, CroPrev = 0x8C;
@@ -106,6 +108,7 @@ namespace OneScreen
     static const char *s_message = nullptr;
     static u32  s_messageUntil = 0;
     static u32  s_repeatKey = 0, s_repeatAt = 0;
+    static KeyboardQuietStart s_quietStart;
     static KeyboardView s_published;
     static bool s_opened = false;               // came up, nothing handed over yet
 
@@ -179,30 +182,39 @@ namespace OneScreen
         return 0;
     }
 
-    // Follows `path` to the text object and reads it; false if anything on
-    // the way doesn't check out or the keyboard isn't active.
-    static bool ReadGame(u32 sceneManager, const GamePath &path, KeyboardGame &out)
+    // Follows `path` to the keyboard, up or not; 0 if anything on the way doesn't check out.
+    static u32 PathFrame(u32 sceneManager, const GamePath &path)
     {
         if (!path.valid)
-            return false;
+            return 0;
         u32 frame = path.direct;
         if (frame == 0)
         {
             u32 manager = 0;
             if (!Process::Read32(sceneManager, manager) || !InHeap(manager, 4 * ManagerSlots))
-                return false;
+                return 0;
             const u32 entry = Word(manager + 4 * path.slot);
             if (!InHeap(entry, ScanBytes))
-                return false;
+                return 0;
             const u32 holder = Word(entry + path.off1);
             if (!InHeap(holder, ScanBytes))
-                return false;
+                return 0;
             frame = Word(holder + path.off2);
         }
         if (!InHeap(frame, FrameText + 4) || Word(frame) != path.module + VtFrame)
+            return 0;
+        const u32 text = Word(frame + FrameText);
+        return InHeap(text, TextActive + 4) && Word(text) == path.module + VtText ? frame : 0;
+    }
+
+    // Reads the keyboard at `path`; false if it isn't there or isn't up.
+    static bool ReadGame(u32 sceneManager, const GamePath &path, KeyboardGame &out)
+    {
+        const u32 frame = PathFrame(sceneManager, path);
+        if (frame == 0)
             return false;
         const u32 text = Word(frame + FrameText);
-        if (!InHeap(text, TextActive + 4) || Word(text) != path.module + VtText || Word(text + TextActive) != 1)
+        if (Word(text + TextActive) != 1)
             return false;
         const u32 length = Word(text + TextLength), max = Word(text + TextMax);
         if (max == 0 || max > TextMaxChars || length > max)
@@ -212,12 +224,13 @@ namespace OneScreen
         out.shift = Word(text + TextShift) != 0;
         out.qwerty = Word(text + TextQwerty) == 1;
         for (u32 i = 0; i < TextMaxChars; i++)
-            out.text[i] = i < length ? *(const volatile u16 *)(text + TextChars + 2 * i) : 0;
+            out.text[i] = i < length ? (u16)(Word(text + TextChars + 2 * (i & ~1u)) >> (i & 1 ? 16 : 0)) : 0;
         return true;
     }
 
     // Two levels of pointers from each scene manager stack entry, looking
-    // for the keyboard object (StrInput + VtFrame).
+    // for the keyboard object (StrInput + VtFrame). False if none is up; `path` is
+    // then one that is built but not up, if there is one.
     static u32 s_scanModule = 0, s_scans = 0;
 
     static bool Scan(u32 sceneManager, GamePath &path, KeyboardGame &game)
@@ -226,6 +239,7 @@ namespace OneScreen
         const u32 module = FindModule(sceneManager, StrInputModule);
         s_scanModule = module;
         s_scans++;
+        path.valid = false;
         u32 manager = 0;
         if (module == 0 || !Process::Read32(sceneManager, manager) || !InHeap(manager, 4 * ManagerSlots))
             return false;
@@ -255,6 +269,8 @@ namespace OneScreen
                         path = found;
                         return true;
                     }
+                    if (!path.valid && PathFrame(sceneManager, found) != 0)
+                        path = found;       // built, not up yet (or done with): followed, the search goes on
                 }
             }
         }
@@ -511,6 +527,7 @@ namespace OneScreen
                          : button == Button::Y ? Key::Y : button == Button::Start ? Key::Start : 0, log);
         else if (key >= 0)
         {
+            s_quietStart.Done();
             MoveTo(key, log);
             Press(key, log);
         }
@@ -550,6 +567,7 @@ namespace OneScreen
                                     best >= 0 && bestD <= 9 ? KeyName(best) : "none"));
         if (best < 0 || bestD > 9)
             return;
+        s_quietStart.Done();
         MoveTo(best, log);
         Press(best, log);
     }
@@ -557,7 +575,7 @@ namespace OneScreen
     static void HandleInput(std::vector<std::string> &log)
     {
         const u32 held = CaptureRealHeld();
-        const u32 pressed = CaptureRealPressed();
+        u32 pressed = CaptureRealPressed();
 
         const u32 dirs[] = { MoveUp, MoveDown, MoveLeft, MoveRight };
         u32 dir = 0;
@@ -582,6 +600,9 @@ namespace OneScreen
         else if (dir == MoveLeft)  MoveTo(KeyboardMove(s_cursor, -1, 0), log);
         else if (dir == MoveRight) MoveTo(KeyboardMove(s_cursor, 1, 0), log);
 
+        // A presses left over from the question before the keyboard type nothing.
+        if (!s_quietStart.TakesA((u32)osGetTime(), (held & Key::A) != 0 || (pressed & Key::A) != 0, (pressed & ~(u32)Key::A) != 0))
+            pressed &= ~(u32)Key::A;
         PressButtons(pressed, log);
     }
 
@@ -610,6 +631,46 @@ namespace OneScreen
         }
     }
 
+    // The game takes A from the moment its keyboard is up, ours shows a few frames later at best: the keys are
+    // held back while it is being built (KeyboardOpen.hpp has the end of it).
+    static KeyboardBuildHold s_buildHold;
+    static bool s_holdOn = true;                // QA: "keyboard hold off"
+    static u32 s_holdFrom = 0;
+    static bool s_holding = false;
+    static void HoldWhileBuilding(u32 built, bool active, std::vector<std::string> &log)
+    {
+        const bool want = s_buildHold.Update(built, active) && s_enabled && s_holdOn;
+        if (want && !s_holding && !s_capturing && !ActionRunning())
+        {
+            InputCaptureBegin(CaptureKeys, true, UI::Record::HostTapsOnPicture());
+            s_holding = true;
+            s_holdFrom = s_frames;
+            log.push_back("keyboard: the game builds its keyboard, keys held back");
+        }
+        else if (!want && s_holding && !ActionRunning())
+        {
+            s_holding = false;
+            log.push_back(Utils::Format("keyboard: keys held back for %lu frames, %s", (unsigned long)(s_frames - s_holdFrom),
+                                        active ? "it is up" : "it did not come up: they go to the game again"));
+            if (active && s_enabled && !s_yield)
+            {
+                s_touchMapped = UI::Record::HostTapsOnPicture();
+                s_capturing = true;             // goes over to the keyboard without a gap
+            }
+            else
+                InputCaptureEnd();
+        }
+    }
+
+    static u32 StackDepth(u32 sceneManager)
+    {
+        u32 manager = 0, depth = 0;
+        if (Process::Read32(sceneManager, manager) && InHeap(manager, 4 * ManagerSlots))
+            while (depth < ManagerSlots && Word(manager + 4 * depth) != 0)
+                depth++;
+        return depth;
+    }
+
     void KeyboardUpdate(u32 sceneManager, std::vector<std::string> &log)
     {
         s_frames++;
@@ -628,14 +689,17 @@ namespace OneScreen
             s_lastScan = s_frames;
             found = Scan(sceneManager, s_path, game);
         }
-        if (!found)
+        const u32 built = PathFrame(sceneManager, s_path);
+        if (built == 0)
             s_path.valid = false;
+        HoldWhileBuilding(built, found, log);
         if (found)
         {
             s_missing = 0;
             if (!s_found)
-                log.push_back(Utils::Format("keyboard: game keyboard found (stack %lu +%lX +%lX), %d of %d: \"%s\"",
-                                            (unsigned long)s_path.slot, (unsigned long)s_path.off1,
+                log.push_back(Utils::Format("keyboard: game keyboard found (stack %lu of %lu +%lX +%lX), %d of %d: \"%s\"",
+                                            (unsigned long)s_path.slot, (unsigned long)StackDepth(sceneManager),
+                                            (unsigned long)s_path.off1,
                                             (unsigned long)s_path.off2, game.length, game.max,
                                             GameText(game).c_str()));
             else if (game.length != s_game.length || GameText(game) != GameText(s_game))
@@ -693,6 +757,8 @@ namespace OneScreen
             s_queue.clear();
             s_repeatKey = 0;
             s_message = nullptr;
+            if (s_holdOn)
+                s_quietStart.Open(s_shownMs);
             log.push_back("keyboard: shown");
             log.push_back(UI::ScreenBuffer::HeapLog("keyboard shown"));
         }
@@ -745,6 +811,11 @@ namespace OneScreen
         {
             s_enabled = args == "on";
             log.push_back(KeyboardStatus());
+        }
+        else if (args == "hold on" || args == "hold off")
+        {
+            s_holdOn = args == "hold on";       // QA: off = extra A presses reach the game's keyboard as before
+            log.push_back(Utils::Format("keyboard: hold %s", s_holdOn ? "on" : "off"));
         }
         else if (args == "status")
             log.push_back(KeyboardStatus());

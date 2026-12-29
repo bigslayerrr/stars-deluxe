@@ -6,6 +6,17 @@ All notable changes to Stars Deluxe, one section per release
 
 ## [Unreleased]
 
+## [0.2.4]
+
+Fixes for Android, Mac and Windows. Install over the old version: your saves and settings stay.
+
+### Fixed
+
+- Naming a Pokémon you just caught: the keyboard always comes up (now and then the game waited for a name with no keyboard to be
+  seen), and A presses left over from the question before it type nothing.
+- 60 FPS Field: turning the stick round and round makes the trainer spin on the spot again, as fast as at 30.
+- Battle, Alola Edge: a tap on the right end of the Mega or Z button just before it shows no longer chooses the move beside it.
+
 ## [0.2.3]
 
 Fixes for Android, Mac and Windows. Install over the old version: your saves and settings stay.

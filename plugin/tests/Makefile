@@ -1374,3 +1374,23 @@ shop_double_tap_run: $(OUT)/shop_double_tap_test
 $(OUT)/shop_double_tap_test: shop_double_tap_test.cpp ../Sources/Screens/ShopScreen.cpp stubs/3ds.h stubs/CTRPluginFramework.hpp $(SHOP_LOOK) $(UI_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -I stubs shop_double_tap_test.cpp $(sort $(SHOP_LOOK) $(LISTTAP_SRCS) $(THEME_SRCS) $(UI_SRCS) ../Sources/Screens/PartyMenu.cpp ../Sources/ActionQueue.cpp) -o $@
+
+# The game's scene stack: every reader looks at all of it.
+TESTS += $(OUT)/scene_stack_test
+run: scene_stack_run
+scene_stack_run: $(OUT)/scene_stack_test
+	./$(OUT)/scene_stack_test
+$(OUT)/keyboard_scan.inc: cut.py ../Sources/Screens/Keyboard.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Screens/Keyboard.cpp "^    // Follows .path. to the keyboard" "^    // --- OSD callback" > $@.tmp && mv $@.tmp $@
+$(OUT)/learn_read.inc: cut.py ../Sources/Screens/MoveLearn.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Screens/MoveLearn.cpp "^    static LearnRead ReadLearn" "^    }" > $@.tmp && echo "    }" >> $@.tmp && mv $@.tmp $@
+$(OUT)/teach_read.inc: cut.py ../Sources/Party.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Party.cpp "^    TeachScreenState ReadTeachScreen" "^    // The Pok" > $@.tmp && mv $@.tmp $@
+$(OUT)/save_report.inc: cut.py ../Sources/QuickSave.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/QuickSave.cpp "^    static int Report" "^    bool QuickSaveRunning" > $@.tmp && mv $@.tmp $@
+$(OUT)/scene_stack_test: scene_stack_test.cpp $(OUT)/keyboard_scan.inc $(OUT)/learn_read.inc $(OUT)/teach_read.inc $(OUT)/save_report.inc ../Includes/SceneStack.hpp ../Includes/KeyboardOpen.hpp
+	$(CXX) $(CXXFLAGS) scene_stack_test.cpp -o $@

@@ -1,3 +1,4 @@
+#include "SceneStack.hpp"
 #include "Box.hpp"
 
 #include <3ds.h>
@@ -24,7 +25,7 @@ namespace OneScreen
     // App::Box::BoxLowBgDraw, one of the objects in the scene manager's
     // first words while the Box screen is up: within the first eight in the PC, at slot 10 in a
     // link trade's box (gate 18 Dec: the Plaza's objects come first).
-    static const u32 ManagerSlots   = 16;
+    static const u32 ManagerSlots   = SceneStackSlots;
     static const u32 DrawListener   = 0x8C;     // current input listener (its vtable gives the mode)
     static const u32 DrawParam      = 0xC0;     // -> the Box app's parameter block
     static const u32 DrawWorkRef    = 0xC4;     // -> {work*, ...}

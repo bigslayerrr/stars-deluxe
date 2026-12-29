@@ -1,3 +1,4 @@
+#include "SceneStack.hpp"
 #include "Battle.hpp"
 
 #include <3ds.h>
@@ -28,7 +29,7 @@ namespace OneScreen
     static const u32 DemoViewMons  = 0x348;     // catch tutorial view: battler records (2 words)
     static const u32 PokeConParty  = 0x04;      // party[client]: 6 record pointers + u32 count
     static const u32 PartyStride   = 0x1C;
-    static const u32 ManagerSlots  = 8;         // scene manager: stack of scene objects
+    static const u32 ManagerSlots  = SceneStackSlots;         // scene manager: stack of scene objects
 
     // Battler record.
     static const u32 MonSpecies = 0x0C, MonMaxHp = 0x0E, MonHp = 0x10, MonAbility = 0x16, MonLevel = 0x18;

@@ -1,3 +1,4 @@
+#include "SceneStack.hpp"
 #include "Screens/RidePager.hpp"
 #include "Lang.hpp"
 #include "Settings.hpp"
@@ -92,9 +93,9 @@ namespace OneScreen
                 && Process::CheckAddress(at + bytes - 1, MEMPERM_READ);
         };
         const u32 manager = readable(sceneManager, 4) ? read(sceneManager) : 0;
-        if (!readable(manager, 32))
+        if (!readable(manager, 4 * SceneStackSlots))
             return s;
-        for (u32 i = 0; i < 8; ++i)
+        for (u32 i = 0; i < SceneStackSlots; ++i)
         {
             const u32 object = read(manager + 4 * i);
             if (!readable(object, 0x18))

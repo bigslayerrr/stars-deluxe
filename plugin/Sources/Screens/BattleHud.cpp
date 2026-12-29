@@ -886,8 +886,9 @@ namespace Hud
             return -1;
         }
         for (int i = 0; i < count && i < 4; i++)
-            // From E's capsule start (48 px left of D's plate lean); nothing else sits there.
-            if (x >= SX(MoveX - 30.f - HoneyMoveShift) && y >= SY(MoveY[i]) && y < SY(MoveY[i] + MoveH))
+            // From E's capsule start, 48 px left of D's plate lean. Not on D: the Mega / Z button's right end is there, and
+            // a tap on it before the button is known would choose a move.
+            if (x >= SX(MoveX - 30.f - (look == Look::E ? HoneyMoveShift : 0.f)) && y >= SY(MoveY[i]) && y < SY(MoveY[i] + MoveH))
                 return i;
         return -1;
     }
