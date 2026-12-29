@@ -721,7 +721,42 @@ namespace OneScreen
     }
 
     static void CutsceneSkipFrameInner(void);
+    static CutsceneRules::StuckWatch s_stuck;
+    static std::string s_stuckLine;
 
+    std::string CutsceneSkipTakeLog(void)
+    {
+        std::string line;
+        line.swap(s_stuckLine);
+        return line;
+    }
+
+    // Nothing of the scene has moved for StuckWatch::LimitMs while the skip ran: only the skip is switched off (as B
+    // does), with one line for the log. The scene isn't pushed on, and no key is pressed any more.
+    static void StuckFrame(u32 sys, bool demo, u64 now)
+    {
+        CutsceneRules::Mark mark;
+        const bool skipping = s_engaged && s_hooked && !demo;
+        if (skipping)
+        {
+            mark.calls = s_nativeCalls;
+            mark.script = Read(sys + SysScript);
+            mark.message = Read(sys + SysMsgFunc);
+            u16 waiting = 0;
+            if (mark.script != 0 && Readable(mark.script + ObjWaiting)) std::memcpy(&waiting, (const void *)(mark.script + ObjWaiting), 2);
+            mark.wait = waiting != 0 ? Read(mark.script + ObjWaitFunc) : 0;
+        }
+        if (!s_stuck.Update(skipping, mark, now)) return;
+        s_engaged = false;
+        s_chainUntil = 0;
+        s_appHeld = false;
+        s_needRelease = true;
+        s_holdStart = 0;
+        const char *name = NativeName(s_lastFn);
+        s_stuckLine = Utils::Format("skip: nothing moved for %lu s, skip switched off (last call %s %08lX(%ld, %ld, %ld), message %08lX, wait %08lX)",
+                                    (unsigned long)(CutsceneRules::StuckWatch::LimitMs / 1000), name != nullptr ? name : "?", (unsigned long)s_lastFn,
+                                    (long)s_lastArgs[0], (long)s_lastArgs[1], (long)s_lastArgs[2], (unsigned long)mark.message, (unsigned long)mark.wait);
+    }
     // The demo sequence running now (if any), whether to skip through it, and A for its messages.
     static bool DemoFrame(u64 now, bool yHeld, bool running)
     {
@@ -820,6 +855,7 @@ namespace OneScreen
         const u32 sys = System();
         const bool running = s_enabled && sys != 0 && Read(sys + SysScript) != 0;
         const bool burst = DemoFrame(now, yHeld, running);
+        StuckFrame(sys, burst || s_demoKind != DemoNone, now);
         const bool fast = s_engaged && s_hooked;
         const bool quick = fast || burst;
         static bool s_quick = false;

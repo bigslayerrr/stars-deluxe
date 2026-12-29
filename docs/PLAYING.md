@@ -40,7 +40,7 @@ an unofficial fan project and contains no game files: you need your own copy of 
 - **Mac**: Apple silicon (M1 or newer), macOS 13.4 or later. Intel Macs aren't supported.
 - **Windows** (community build by HXW): 64-bit Windows 10 or 11, a GPU with Vulkan (best) or
   OpenGL 4.3.
-- **All**: your own Pokémon Ultra Sun (USA) and its v1.2 update, and about 1 GB free.
+- **All**: your own Pokémon Ultra Sun and its v1.2 update, and about 1 GB free.
 
 ## Install on Android
 

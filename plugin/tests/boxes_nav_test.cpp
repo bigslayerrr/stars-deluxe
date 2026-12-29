@@ -30,8 +30,8 @@ struct Process
 namespace Utils { template <class... T> static std::string Format(const char *f, T...) { return f; } }
 
 struct BoxesHit { enum Kind : u8 { None, Cell, Name, PrevBox, NextBox, BoxList, Key, PickTile, Entry, More, Less } kind = None; int index = 0; };
-enum class BoxesCommand : u8 { None };
-static const u32 BoxesKeyR = Key::R, BoxesKeyL = Key::L, BoxesKeyB = Key::B, CaptureKeys = Key::A | Key::L | Key::R | Key::X | Key::Y;
+enum class BoxesCommand : u8 { None, Details, Menu, Pick };
+static const u32 BoxesKeyA = Key::A, BoxesKeyX = Key::X, BoxesKeyR = Key::R, BoxesKeyL = Key::L, BoxesKeyB = Key::B, CaptureKeys = Key::A | Key::L | Key::R | Key::X | Key::Y;
 static struct View { bool picker = false; int jumpTo = -1; std::string busy; } s_view;
 static struct { u32 realCursor = RealAt, cursor = 0; BoxMode mode = BoxMode::Idle; } s_game;
 static u32 s_navMask = 0, s_navRepeatDir = 0, s_navRepeatAt = 0, s_navTarget = ~0u, s_navAt = 0, s_navPressFrames = 0, s_navHeldPrev = 0, s_navQueued = 0,
@@ -43,11 +43,24 @@ static bool ActionRunning(void) { return false; }
 static void ButtonsActionSet(u32 keys) { s_keys = keys; }
 static void InputCaptureBegin(u32, bool, bool) {}
 static void CaptureRealStick(s32 &x, s32 &y) { x = y = 0; }
-static void OpenPicker(std::vector<std::string> &) {}
-static BoxesCommand BoxesCommandFor(u32, BoxMode, u32, bool) { return BoxesCommand::None; }
-static void Run(BoxesCommand, u32, std::vector<std::string> &) { s_turns++; }
+static int s_opened = 0;
+static bool s_details = false;
+static void OpenPicker(std::vector<std::string> &) { s_opened++; }
+static BoxesCommand BoxesCommandFor(u32 key, BoxMode, u32, bool) { return key == Key::A ? BoxesCommand::Pick : key == Key::X ? BoxesCommand::Menu : BoxesCommand::None; }
+static std::vector<BoxesCommand> s_ran;
+static void Run(BoxesCommand command, u32, std::vector<std::string> &) { s_turns++; s_ran.push_back(command); if (command == BoxesCommand::Details) s_details = !s_details; }
 static std::string Where(u32) { return ""; }
 #include "build/boxes_nav_input.inc"
+
+// HandleInput's other keys.
+static u32 s_lrKey = 0;
+static bool s_lrSpoiled = false;
+static void Keys(u32 pressed, u32 cursor)
+{
+    const u32 held = pressed, sceneManager = 0;
+    const bool occupied = true;
+    std::vector<std::string> log;
+#include "build/boxes_keys.inc"
 
 // One frame. True: the other keys (A, X, Y, L, R) would act in it, as HandleInput has them after the directions.
 static bool Frame(u32 held = 0, int tap = -1)
@@ -128,6 +141,21 @@ int main()
         for (int i = 0; i < 4; i++) Frame();
         CHECK(s_real == 0 && Frame());
     }
+    // Details: X and A start nothing in the boxes behind the page (the game's menu with "Release" opened there unseen), Y goes back.
+    s_game.mode = BoxMode::Idle;
+    for (bool details : { false, true })
+        for (u32 at : { 3u, (u32)BoxSlots + 1u, (u32)BoxCursorName, (u32)BoxCursorBoxList })
+            for (u32 key : { (u32)Key::A, (u32)Key::X })
+            {
+                s_details = details; s_ran.clear(); s_opened = 0; s_keys = 0; s_navPressFrames = 0;
+                Keys(key, at);
+                const bool did = s_opened > 0 || s_keys != 0 || !s_ran.empty();
+                CHECK(did == !details);
+            }
+    s_details = true; s_ran.clear();
+    Keys(Key::Y, 3);
+    CHECK(!s_details && s_ran.size() == 1);
+    s_keys = 0; s_navPressFrames = 0;
     std::printf("boxes_nav_test: %d checks, %d failed\n", s_checks, s_fail);
     return s_fail != 0;
 }

@@ -23,6 +23,7 @@
 #include "Buttons.hpp"
 #include "InputCapture.hpp"
 #include "Cursor.hpp"
+#include "Panel.hpp"
 #include "Screens/FestivalPlaza.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
@@ -1593,7 +1594,7 @@ namespace OneScreen
         const bool prompts = s_shown && !s_hits.empty();
         const std::vector<T::PromptHit> hits = prompts ? s_hits : std::vector<T::PromptHit>();
         s_lock.Unlock();
-        const bool takes = prompts && UI::Record::HostTapsOnPicture();
+        const bool takes = prompts && UI::Record::HostTapsOnPicture() && GetPanelMode() == PanelMode::Off;     // not under the game's own screen
         s_takesTaps = takes;
         CursorHideTouch(TouchOwner, takes);
         static bool s_was = false;

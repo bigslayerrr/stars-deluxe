@@ -73,4 +73,6 @@ namespace OneScreen
     bool OnlineFlowShown(void);         // its card is up
     // One of both offers' answers, as X, Y or B there: 1 Check Yours, 2 Check Partner's, 3 Cancel (taps on the game's buttons).
     void OnlineFlowTradeAnswer(int answer);
+    bool OnlineFlowOverOffer(void);     // the page about one Pokemon lies over both offers
+    std::string OnlineFlowTakeLog(void);    // a line for the log since the last call ("" none)
 }

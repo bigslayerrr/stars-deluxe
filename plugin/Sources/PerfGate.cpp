@@ -142,7 +142,8 @@ namespace OneScreen
             case ProbeScene::Field:
                 if (!FieldActive(in) && in.framesSinceActive >= FieldLinger)
                     return 0;
-                return !FieldUrgent(in) && in.framesSinceXMenuRead < ThinEvery ? ThinXMenu : WantXMenu;
+                return !FieldUrgent(in) && in.framesSinceXMenuRead < (in.fieldState == TalkState && !in.xmenuSeen ? TalkGap : ThinEvery)
+                           ? ThinXMenu : WantXMenu;
             default:
                 // An action that waits on a probe in another scene (none today) still gets all of them.
                 return in.busy ? WantAll : 0;

@@ -128,7 +128,7 @@ static std::vector<State> States(void)
             return Screens::LinkMoving(clock);
         }, [q](const std::vector<Op> &ops, bool) {
             CHECK(Says(ops, q.text) && Says(ops, q.answers[0]) && Says(ops, q.answers[1]) && s_plates.size() == 2);
-            CHECK(s_hits.size() == 1 && TapOn(ops, Button::A, T("online.choose", "Choose")));
+            CHECK(s_hits.size() == 2 && TapOn(ops, Button::A, T("online.choose", "Choose")) && TapOn(ops, Button::B, T("online.back", "Back")));
         } });
     };
     cable("cable", { "What will Clamperl become?", { "Huntail", "Gorebyss" }, 0 });

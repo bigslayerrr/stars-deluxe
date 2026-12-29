@@ -1,5 +1,6 @@
 #include "UI/Record.hpp"
 #include "Screens/BattleMenu.hpp"
+#include <algorithm>
 #include <initializer_list>
 
 #include <cstdio>
@@ -525,6 +526,9 @@ namespace Screens
             m_sentHold = 60;
         // An A in the very frame another page turns into the move list was not for a row of it.
         m_unseen = page == BattlePage::Moves && !ahead && m_page != BattlePage::Moves;
+        // Run is sent in a battle without an escape only to forfeit a link battle. The game asks first: shown at once, or its answers
+        // stay out of the picture for 1.5 s while A already takes the one its cursor stands on.
+        m_forfeit = page == BattlePage::Game && (m_page == BattlePage::Game ? m_forfeit : m_pendingRun && !BattleCanRun(snap.kind));
         m_page = page;
         m_menu = snap.menu;
         m_afterCatch = snap.afterCatch;
@@ -569,6 +573,7 @@ namespace Screens
 
     // Notes more than one place ends a goal with.
     static std::string NoAnswer(void) { return TR("battle_bag.silent", "The game didn't answer, try again", "Battle menu note. Max 60"); }
+    static std::string NoZMove(void) { return TR("battle.power.no_z", "No Z-Move", "Move plate tag (styles D/E) while Z-Power is on: this move has no Z-Move. Max 18"); }
     static std::string CantRun(void) { return TR("battle_note.trainer", "Can't run from a trainer", "Battle menu note. Max 48"); }
     static std::string BagChanged(void) { return TR("battle_bag.changed", "The Bag changed, choose again", "Battle Bag note. Max 60"); }
     static std::string AskMoveNote(const std::string &item)
@@ -766,7 +771,13 @@ namespace Screens
                 else if (m_goalArg >= snap.bagItemCount || snap.bagItems[m_goalArg].id != m_goalItem)
                     EndGoal(BagChanged());
                 else
-                    Tap(out, "bag.item_row1");  // its page; the arrows then go to the item
+                {
+                    // Its own row opens its page. From the eighth item on the last whole row is the nearest one, and
+                    // a list still scrolled from before opens another item: the arrows go the rest of the way.
+                    static const char *const Rows[] = { "bag.item_row1", "bag.item_row2", "bag.item_row3", "bag.item_row4",
+                                                        "bag.item_row5", "bag.item_row6", "bag.item_row7" };
+                    Tap(out, Rows[std::min<int>(std::max<int>(m_goalArg, 0), 6)]);
+                }
             }
             else if (snap.bagPageIndex >= snap.bagItemCount)
                 EndGoal(NoAnswer());
@@ -817,7 +828,7 @@ namespace Screens
                 EndGoal(NoAnswer());
             else if (m_goal == Goal::Target && (m_goalArg < 0 || m_goalArg >= 4
                      || !TargetSelectable(snap.targets[m_goalArg], m_moveTarget)))
-                EndGoal("Target changed, choose again");
+                EndGoal(NoAnswer());
             else
             {
                 Tap(out, m_goal == Goal::Target ? TargetButton((u8)m_goalArg) : "battle_target.back", 2);
@@ -1251,13 +1262,21 @@ namespace Screens
         else if (!snap.inBattle || snap.menu == GameMenu::Command || snap.menu == GameMenu::Moves
                  || snap.menu == GameMenu::Bag)
             m_questionThisTurn = 0;
+        // The command menu the move was sent from: the game leaves it up until the turn starts, a second and more. Counted
+        // as the next turn's, an A more chose Fight there and its list stood over the attack (a player, Windows 0.2.1).
+        // Two of ours: the second one's menu comes at once, that is no old one.
+        const bool old = m_moveSent && !m_fast && page == BattlePage::Command && snap.inBattle && !snap.afterCatch
+                         && snap.ownInBattle <= 1 && m_oldFrames < OldMenuFrames;
+        m_oldFrames = !m_moveSent ? 0 : old ? m_oldFrames + 1 : m_oldFrames;
+        if (old)
+            page = BattlePage::Hidden;
         if (m_sentHold > 0)
         {
             if ((page == BattlePage::Command || page == BattlePage::Moves) && snap.inBattle && !snap.afterCatch)
                 page = BattlePage::Hidden;
             m_sentHold--;
         }
-        if (!snap.inBattle)
+        if (!snap.inBattle || (old && m_page == BattlePage::Hidden))
             m_sentHold = 0;
         // The item went if the Bag closed after our Use (or our choice of who gets it).
         // The Bag back without a command menu in between: the game only said why it can't.
@@ -1283,7 +1302,7 @@ namespace Screens
         m_menu = snap.menu;
         if (m_stable < 0xFFFF)
             m_stable++;
-        m_hiddenFrames = m_page == BattlePage::Hidden ? m_hiddenFrames + 1 : 0;
+        m_hiddenFrames = m_page == BattlePage::Hidden && !old ? m_hiddenFrames + 1 : 0;
         // The game menu's arrival on this page, the kept press's gap, the
         // flicker guard and the "bar shown" mark for the timing log.
         m_timing.clock++;
@@ -1325,7 +1344,7 @@ namespace Screens
         if (!snap.inBattle)
             m_bagCached = false;
         if (m_hiddenFrames >= TurnPlayedFrames || !snap.inBattle)
-            m_turnSent = false;
+            m_turnSent = m_moveSent = false;
         if (m_page == BattlePage::Command && m_stable >= CommandSettleFrames) m_zMode = false;
         // Not on the second Pokemon's menu, nor back on the first one's: the turn has to have played.
         if (m_usedItem != 0 && m_page == BattlePage::Command && m_stable >= CommandSettleFrames && snap.choosing <= m_usedBy && !m_turnSent)
@@ -1477,8 +1496,8 @@ namespace Screens
             {
                 m_power = m_powerOff;
                 m_powerSent = true;
-                m_powerStays = true;     // not "Power tap failed; choose again" below: that is for the tap turning it on
-                m_note = "Power tap failed; it is still on";
+                m_powerStays = true;     // not the note below: that is for the tap turning it on
+                m_note = NoAnswer();
             }
             m_powerOff = BattlePower::None;
         }
@@ -1520,7 +1539,7 @@ namespace Screens
             else if (m_peekPower && (m_peekHeld & BattleKeys::A))
             {
                 m_peekHeld = 0;     // the player wanted it with this move: not without
-                m_note = "Power unavailable: no button";
+                m_note = NoAnswer();
             }
             pressed = m_peekHeld;
             DropEarlyKeys();
@@ -1554,18 +1573,18 @@ namespace Screens
                 m_power = BattlePower::None;
                 m_powerSent = false;
                 m_zMode = snap.zSlots != 0;
-                m_note = "Power tap failed; choose again";
+                m_note = NoAnswer();
                 return out;
             }
             if (m_power == BattlePower::Z) {
                 if (!snap.zSlots) {
                     if (m_powerWait >= ZListNoticeFrames)
-                        m_note = "Z rows unconfirmed: panel / B";
+                        m_note = NoAnswer();
                     return out;
                 }
                 if (!(snap.zSlots & (1u << m_cursor))) {
                     m_queued = nullptr;
-                    m_note = "No Z-Power in this slot";
+                    m_note = NoZMove();
                     return out;
                 }
             }
@@ -1573,7 +1592,7 @@ namespace Screens
         }
         if (m_page == BattlePage::Moves && m_queued == nullptr && (!m_description || InfoCard()) && (pressed & BattleKeys::R))
         {
-            if (m_zMode) m_note = "B returns to normal moves";
+            if (m_zMode) m_note = TR("battle.power.z_back", "B Normal moves; base names", "Classic battle move list with Z-Power on: B goes back to the normal moves; the rows show the moves' own names. B is the button (keep it). Max 32");
             else if (m_powerSent && m_power != BattlePower::None && m_power != BattlePower::Z)
             {
                 // The game has it on already: our tap went with a move it refused (Torment, Disable, Choice), and it stays
@@ -1581,7 +1600,7 @@ namespace Screens
                 // Mega Evolved anyway with HD saying off. Its toggle goes off with the tap that turned it on; with its button
                 // not seen nothing is tapped and nothing changes, so HD still says what the game will do.
                 if (snap.power != m_power)
-                    m_note = "Power is on in the game: no button to undo it";
+                    m_note = NoAnswer();
                 else if (!powerOffReady)
                     m_powerOffHeld = true;              // tapped once the game's message is done (above)
                 else
@@ -1736,7 +1755,7 @@ namespace Screens
                         anyPp = anyPp || snap.moves[i].pp > 0;
                     const MoveRow &row = snap.moves[m_cursor];
                     if (m_zMode && !(snap.zSlots & (1u << m_cursor)))
-                        m_note = snap.zSlots ? "No Z-Power in this slot" : "Z rows unconfirmed: panel / B";
+                        m_note = snap.zSlots ? NoZMove() : NoAnswer();
                     else if (row.pp == 0 && anyPp)
                         m_note = Lang::Fill(TR("battle_note.no_pp", "{move} has no PP left", "Battle menu note. Max 32"), { { "move", row.name.empty() ? std::string("?") : row.name } });
                     else {
@@ -1789,7 +1808,7 @@ namespace Screens
                 if (snap.power != m_power) {
                     m_queued = nullptr;
                     m_power = BattlePower::None;
-                    m_note = "Power unavailable: no button";
+                    m_note = NoAnswer();
                     return out;
                 }
                 out.tap = m_power == BattlePower::Z ? "battle_moves.z_power" : "battle_moves.mega";   // Ultra Burst: Mega's spot
@@ -1802,7 +1821,7 @@ namespace Screens
             if (m_page == BattlePage::Moves && m_zMode && m_queued != MoveBack) {
                 if (!(snap.zSlots & (1u << m_cursor))) {
                     m_queued = nullptr;
-                    m_note = "No Z-Power in this slot";
+                    m_note = NoZMove();
                     return out;
                 }
                 static const char *const zActions[] = {"battle-z-move1", "battle-z-move2", "battle-z-move3", "battle-z-move4"};
@@ -1817,7 +1836,9 @@ namespace Screens
                 m_usedItem = 0;
                 return out;
             }
-            if (m_page == BattlePage::Moves && m_queued != MoveBack)
+            if (m_page == BattlePage::Moves)
+                m_moveSent = m_queued != MoveBack;
+            if (m_moveSent)
                 m_turnSent = true;
             if (m_queued == CommandActions[(int)BattleCommand::Pokemon])
                 m_sentPokemon = true;
@@ -1845,7 +1866,7 @@ namespace Screens
     {
         // Before the first command menu only the intro's objects come up.
         if (Prompt())
-            return m_seenCommand && m_stable >= PromptShowFrames;
+            return m_seenCommand && (m_forfeit || m_stable >= PromptShowFrames);
         // fast_input: after a choice went, the bar waits for the game's next
         // input-ready command menu (its byte), or without the byte for ReshowFrames in a row.
         if (m_fast && m_page == BattlePage::Command && m_awaitReady)

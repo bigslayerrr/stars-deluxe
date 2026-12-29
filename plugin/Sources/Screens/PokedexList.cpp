@@ -146,17 +146,21 @@ namespace OneScreen
     {
         // The species with an Alolan form (form 1).
         static const u8 alolan[] = { 19, 20, 26, 27, 28, 37, 38, 50, 51, 52, 53, 74, 75, 76, 88, 89, 103, 105 };
-        const auto seen = [&](u16 form) {
+        const auto in = [&](const u32 (&regions)[4], u16 form) {
             const int bit = DexFormBit(species, form, table, count);
             if (bit < 0 || bit >= 0x8C * 8) return false;
-            for (u32 region : DexZukanSeen)
+            for (u32 region : regions)
                 if (Bit(zukan + region, bit)) return true;
             return false;
         };
+        const auto seen = [&](u16 form) { return in(DexZukanSeen, form); };
         if (species == 0 || species > MaxSpecies) return 0;
+        const u16 forms = DexFormCount(species, table, count);
+        // The form the game's own page opens with; without one (an edited save), the first one seen.
+        for (u16 form = 0; form < forms; form++)
+            if (in(DexZukanShown, form)) return (u8)form;
         for (u8 s : alolan)
             if (s == species && seen(1)) return 1;
-        const u16 forms = DexFormCount(species, table, count);
         for (u16 form = 0; form < forms; form++)
             if (seen(form)) return (u8)form;
         return 0;

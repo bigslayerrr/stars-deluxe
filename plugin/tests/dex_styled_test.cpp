@@ -730,7 +730,7 @@ static void States(void)
             }
     CHECK(DexGridStep(-1, 3) == 0 && DexGridStep(3, -1) == 0);
 
-    // The form whose types a row shows: the first one seen; an Alolan form before the usual one.
+    // The form whose types a row shows: the game's own choice, else the first one seen, an Alolan form before the usual one.
     const DexFormEntry table[] = { { 19, 2 }, { 26, 2 }, { 741, 4 }, { 6, 3 } };
     std::vector<u8> flags(DexZukanBytes, 0);
     const auto see = [&](u16 species, u16 form, int region) { const int bit = DexFormBit(species, form, table, 4); flags[DexZukanSeen[region] + (bit >> 3)] |= (u8)(1 << (bit & 7)); };
@@ -743,6 +743,10 @@ static void States(void)
     CHECK(DexFormOf(flags.data(), 741, table, 4) == 2);
     see(6, 0, 0); see(6, 1, 0);
     CHECK(DexFormOf(flags.data(), 6, table, 4) == 0);
+    const auto show = [&](u16 species, u16 form, int region) { const int bit = DexFormBit(species, form, table, 4); flags[DexZukanShown[region] + (bit >> 3)] |= (u8)(1 << (bit & 7)); };
+    show(19, 0, 0); show(6, 2, 3); show(26, 1, 1);
+    CHECK(DexFormOf(flags.data(), 19, table, 4) == 0);   // both seen, the usual one chosen
+    CHECK(DexFormOf(flags.data(), 6, table, 4) == 2 && DexFormOf(flags.data(), 26, table, 4) == 1);
 
     // What a state shows, and what it keeps to itself.
     const auto has = [](const std::vector<Op> &ops, const std::string &text) { for (const Op &o : ops) if (o.kind == Op::Text && o.s == text) return true; return false; };

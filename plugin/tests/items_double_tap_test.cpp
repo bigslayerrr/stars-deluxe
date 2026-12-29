@@ -2,7 +2,7 @@
 // the shipped ones, cut out of their screens (cut.py), with a small model of the game behind them. Every place of the picture is tapped
 // once and then twice in a row, quickly and less quickly: if the first tap opened something, the second one changes nothing in it. And a
 // tap of its own a moment later still counts. TURN: the Bag's pocket change, drawn every frame (see there). An argument runs one part:
-// BAG SELL TURN PARTY BATTLE DRIVER WALK LASTSTEP GRACE.
+// BAG SELL TURN PARTY BATTLE KEYS DRIVER WALK LASTSTEP GRACE.
 #include "Buttons.hpp"
 #include "Screens/AnswerTap.hpp"
 #include "Cursor.hpp"
@@ -1132,7 +1132,9 @@ namespace party
     static PartyCommand s_cmd;
     [[maybe_unused]] static bool s_tappedB = false;
     static int Count(void) { return 6; }
-    static u32 PressedKeys(void) { return 0; }
+    static u32 s_held = 0, s_heldWas = 0;       // KEYS
+    static u32 CaptureRealHeld(void) { return s_held; }
+    static u32 PressedKeys(void) { return s_held & ~s_heldWas; }
 #include "build/party_taps.inc"
         (void)sceneManager;
         s_cmd = cmd;
@@ -1158,10 +1160,16 @@ namespace party
         if (s_menu.Page() != s_drawnPage) { s_drawnPage = s_menu.Page(); Draw(); }
         s_cmd = PartyCommand();
         HandleInput(0, log);
+        s_heldWas = s_held;
         if (s_cmd.kind != PartyCommand::None) s_used++;
+    }
+    static void Presses(u32 key, int gap, int times)
+    {
+        for (int t = 0; t < times; t++) { s_held = key; Rest(Step, 3); s_held = 0; Rest(Step, gap); }
     }
     static void Start(PartyLook look, PartyPage page)
     {
+        s_held = s_heldWas = 0;
         s_touch = false;
         PartyMenuInput in; in.count = 6; in.items = &s_items[0]; in.holding = true;
         for (auto &pocket : s_items) pocket.clear();
@@ -1203,6 +1211,69 @@ namespace party
                     }
                 std::printf("  Party, look %d, page %d: %d places open something\n", (int)look, (int)page, opened);
             }
+    }
+}
+
+// The keys: one A in the Party's items, or in the battle Bag, uses the item; not the A that opened them, pressed again and again.
+namespace fight
+{
+    static u32 s_held = 0, s_heldWas = 0;
+    static int s_sentUse = 0;
+    static u32 CaptureRealHeld(void) { return s_held; }
+    static u32 BagKeys(u32 pressed)
+    {
+        BattleMenu &s_menu = *menu;
+#include "build/battle_bag_keys.inc"
+        return menuKeys;
+    }
+    static void KeyFrame(void)
+    {
+        const u32 keys = BagKeys(s_held & ~s_heldWas);
+        s_heldWas = s_held;
+        if (keys & BattleKeys::A) s_sentUse++;
+        snap.nowMs += 17;
+        menu->Update(snap, keys & ~(u32)BattleKeys::A);     // counted, not sent: the list stays up
+    }
+}
+namespace keys
+{
+    static void Run(void)
+    {
+        for (PartyLook look : { PartyLook::Current, PartyLook::Edge, PartyLook::Honeycomb })
+            for (int gap : { 1, 3, 6, 11, 17 })
+            {
+                s_what = "Party keys, look " + N((int)look) + ", gap " + N(gap);
+                PartyMenuInput in; in.count = 6; in.items = &party::s_items[0]; in.holding = true;
+                party::Start(look, PartyPage::Menu);
+                party::Presses(KEY_DDOWN, 3, 1);                // to "Restore"
+                party::Presses(KEY_A, gap, 200);
+                Check(party::s_menu.Page() == PartyPage::Items && party::s_used == 0, party::State());
+                Rest(party::Step, 30);
+                party::Presses(KEY_DDOWN, 2, 2);
+                Check(party::s_menu.ItemCursor() == 2, "Down twice, quickly: item " + N(party::s_menu.ItemCursor()));
+                party::Presses(KEY_B, 2, 1);
+                Check(party::s_menu.Page() == PartyPage::Menu, "B at once");
+                Rest(party::Step, 30);
+                party::Presses(KEY_A, 30, 2);
+                Check(party::s_used == 1, "two calm A use the item: " + party::State());
+            }
+        for (int gap : { 1, 3, 6, 11, 17 })
+        {
+            s_what = "battle Bag keys, gap " + N(gap);
+            fight::Start(UiStyle::Current, GameMenu::Command);
+            fight::s_held = fight::s_heldWas = 0;
+            const auto press = [&](u32 key, int times, int rest) { for (int t = 0; t < times; t++) { fight::s_held = key; Rest(fight::KeyFrame, 3); fight::s_held = 0; Rest(fight::KeyFrame, rest); } };
+            press(KEY_A, 3, gap);
+            Check(fight::s_sentUse > 0, "the four buttons take A at any speed");
+            fight::snap.menu = GameMenu::Bag;
+            fight::KeyFrame();
+            fight::s_sentUse = 0;
+            press(KEY_A, 200, gap);
+            Check(fight::menu->Page() == BattlePage::Bag && fight::s_sentUse == 0, "pressed on and on: " + N(fight::s_sentUse) + " used, page " + N((int)fight::menu->Page()));
+            Rest(fight::KeyFrame, 30);
+            press(KEY_A, 1, 5);
+            Check(fight::s_sentUse == 1, "a calm A uses it");
+        }
     }
 }
 
@@ -1248,7 +1319,7 @@ namespace driver
 
 int main(int argc, char **argv)
 {
-    const struct { const char *name; void (*run)(void); } parts[] = { { "BAG", bag::Run }, { "SELL", bag::Sell }, { "TURN", bag::Turn }, { "PARTY", party::Run }, { "BATTLE", fight::Run }, { "DRIVER", driver::Run }, { "WALK", walk::Run }, { "LASTSTEP", walk::LastStep }, { "GRACE", walk::Grace } };
+    const struct { const char *name; void (*run)(void); } parts[] = { { "BAG", bag::Run }, { "SELL", bag::Sell }, { "TURN", bag::Turn }, { "PARTY", party::Run }, { "BATTLE", fight::Run }, { "KEYS", keys::Run }, { "DRIVER", driver::Run }, { "WALK", walk::Run }, { "LASTSTEP", walk::LastStep }, { "GRACE", walk::Grace } };
     for (const auto &p : parts)
     {
         if (argc > 1 && std::strcmp(argv[1], p.name) != 0) continue;

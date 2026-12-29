@@ -8,6 +8,7 @@
 #include "ActionQueue.hpp"
 #include "Screens/Boxes.hpp"
 #include "Screens/BoxesStyled.hpp"
+#include "Screens/OnlineFlow.hpp"
 #include "Screens/OnlineTrade.hpp"
 #include "UI/Design.hpp"
 #include "UI/Device.hpp"
@@ -52,6 +53,7 @@ namespace OneScreen
         static const int shown[6] = { 0, 1, 3, 2, 4, 5 };       // the game's order -> HP, Atk, Def, SpA, SpD, Spe
         for (int i = 0; i < 6; i++) p.judge[shown[i]] = d.judge[i];
         p.trade = OnlineTradeBoxActive();
+        p.offer = p.trade && OnlineFlowOverOffer();
         // The page's text has no gender and no arrows: from the Pokemon the cursor is on.
         BoxMon mon;
         if (!p.trade && BoxesCursorMon(mon) && !mon.egg && mon.name == d.name)
@@ -72,7 +74,7 @@ namespace OneScreen
 
     static bool Same(const BoxPage &a, const BoxPage &b)
     {
-        return a.look == b.look && a.best == b.best && a.gender == b.gender && a.natureUp == b.natureUp && a.natureDown == b.natureDown && a.trade == b.trade && a.national == b.national;
+        return a.look == b.look && a.best == b.best && a.gender == b.gender && a.natureUp == b.natureUp && a.natureDown == b.natureDown && a.trade == b.trade && a.offer == b.offer && a.national == b.national;
     }
 
     static bool Same(const BoxDetails &a, const BoxDetails &b)
@@ -144,7 +146,10 @@ namespace OneScreen
         T::TextStyle name;
         name.color = T::WindowText;
         T::DrawText(canvas, d.name.empty() ? d.species : d.name, UI::Rect{ x, a.y + 8, w - 60, 20 }, name);
-        // Back to the boxes: Y, at the bottom of the card.
+        // Back to the boxes: Y, at the bottom of the card. In a link trade it's B.
+        if (OnlineTradeBoxActive())
+            T::DrawButtonPrompt(canvas, BoxDetailsPromptRect().x, BoxDetailsPromptRect().y, T::Button::B, TR("online.back", "Back", "Online screens: B prompt. Max 14"));
+        else
         T::DrawButtonPrompt(canvas, BoxDetailsPromptRect().x, BoxDetailsPromptRect().y, T::Button::Y, TR("pc.boxes", "Boxes", "Button hint beside Y: back to the boxes. Max 10"));
         T::TextStyle lv;
         lv.size = T::TextSize::Small;

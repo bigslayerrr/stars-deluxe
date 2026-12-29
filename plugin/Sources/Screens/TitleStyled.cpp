@@ -83,6 +83,23 @@ namespace Screens
             w - 220.f, 18.f, DZ::Align::Center);
     }
 
+    bool TitleStandIn(const std::string &text)
+    {
+        size_t i = 0;
+        while (i < text.size())
+        {
+            const unsigned char c = (unsigned char)text[i];
+            if (c >= '0' && c <= '9')
+                i++;
+            else if (c == 0xEF && i + 2 < text.size() && (unsigned char)text[i + 1] == 0xBC
+                     && (unsigned char)text[i + 2] >= 0x90 && (unsigned char)text[i + 2] <= 0x99)
+                i += 3;
+            else
+                return false;
+        }
+        return !text.empty();
+    }
+
     void DrawTitleMenu(UI::Canvas &canvas, const TitleView &v, bool honey, const TitleClock &c)
     {
         if (!UI::Slices::On(canvas)) return;

@@ -2516,6 +2516,10 @@
     "text": "Visitantes na sua Plaza",
     "note": "Online: the guest list's heading. Max 30"
   },
+  "online.flow.no_guests": {
+    "text": "Ninguém por aqui ainda. Volte e olhe de novo mais tarde.",
+    "note": "Online: the guest list with nobody in it. Max 80"
+  },
   "online.flow.partner_ended": {
     "text": "{name} parou de jogar, então a batalha acabou.",
     "note": "Online: the partner left the battle lobby. Max 70"
@@ -3911,6 +3915,10 @@
   "notice.photo_not_now": {
     "text": "Agora não dá para usar o modo foto",
     "note": "Notice when photo mode can't start. Max 44"
+  },
+  "notice.map_later": {
+    "text": "O mapa vem com o Rotom Dex",
+    "note": "Notice when the map is asked for before the player has the Rotom Dex. Max 40"
   },
   "online.internet.title": {
     "text": "Usava os servidores da Nintendo.",

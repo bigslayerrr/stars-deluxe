@@ -315,7 +315,8 @@ namespace OneScreen
     public:
         static const u32 Frames = 8;            // empty this long: the game's own screen
         static const u32 GraceFrames = 8;       // this much longer while the item menu opens or closes by our doing
-        static const u32 ChooseFrames = 45;     // right after an entry was chosen (the driver's Choose)
+        static const u32 ChooseFrames = 45;     // right after an entry was chosen (the driver's Choose), or Yes / No answered: after a
+                                                // No to "switch the two items?" the empty menu stood long enough to show the panel
         // `empty`: the item menu is up with no entries; `goal`: the driver's now; `lateB`: a B waits to close the menu once it
         // is read (Bag.cpp). True once the empty menu has lasted long enough to be another screen.
         bool Update(bool empty, BagGoal goal, bool lateB);
@@ -324,6 +325,7 @@ namespace OneScreen
     private:
         u32 m_frames = 0;
         bool m_ours = false;    // an Open or Cancel of ours, or a kept B, at some frame of this run
+        bool m_answered = false;    // our Yes or No, the same
     };
 
     // --- Stars Deluxe: a pocket change, from the press until the game has listed the new pocket ---

@@ -14,10 +14,12 @@
 #include "Framebuffer.hpp"
 #include "Panel.hpp"
 #include "Party.hpp"
+#include "PerfGate.hpp"
 #include "Screens/BoxesGrid.hpp"
 #include "Screens/BoxesStyled.hpp"
 #include "Widescreen.hpp"
 #include "Screens/PromptTaps.hpp"
+#include "Screens/SubScreens.hpp"
 #include "Screens/Dialogue.hpp"
 #include "SpeciesData.hpp"
 #include "Screens/OnlineTrade.hpp"
@@ -240,7 +242,8 @@ namespace OneScreen
     // The Marking card goes after the grid so it is presented later: on top.
     static bool BoxesOnScreen(const Screen &screen)
     {
-        if (!screen.IsTop && s_sampleBottom)
+        static PerfGate::ReadPace s_pace;   // a loading screen swaps far more often than it shows
+        if (!screen.IsTop && s_sampleBottom && s_pace.Due(osGetTime(), PerfGate::ReadGap))
             SampleTeamHeader(screen);
         const bool drew = BoxesGridOnScreen(screen);
         PcMarkingOnScreen(screen);
@@ -694,12 +697,12 @@ namespace OneScreen
             log.push_back(std::string("boxes: details ") + (s_details ? "on" : "off"));
             return;
         case BoxesCommand::Menu:
-            def = &BoxesMenuAction(cursor);
+            def = &BoxesMenuAction(cursor, s_game.pickUp);    // the menu needs the red arrow
             busy = Lang::Fill(TR("pc.busy.menu", "Options for {mon}...", "PC, while the game's menu opens; {mon} a Pokémon. Max 36"), { { "mon", LabelAt(cursor) } });
             log.push_back("boxes: menu " + Where(cursor));
             break;
         case BoxesCommand::Pick:
-            def = &BoxesPickAction(cursor);
+            def = &BoxesPickAction(cursor, s_game.pickUp);    // blue: the slot's tap alone; green: made red first
             busy = Lang::Fill(TR("pc.busy.pick", "Picking up {mon}...", "PC, while the game does it; {mon} a Pokémon. Max 36"), { { "mon", LabelAt(cursor) } });
             log.push_back("boxes: pick " + Where(cursor));
             break;
@@ -1093,7 +1096,7 @@ namespace OneScreen
         }
         case BoxesHit::Name:
         case BoxesHit::BoxList:
-            OpenPicker(log);
+            if (!s_details) OpenPicker(log);
             return true;
         case BoxesHit::PrevBox:
         case BoxesHit::NextBox:
@@ -1154,6 +1157,18 @@ namespace OneScreen
         return c;
     }
 
+    // What the card asks, for the guards below.
+    static u32 CardAsks(const BoxCard &c)
+    {
+        u32 asked = TapGuard::Of(c.text, (u32)c.kind);
+        if (c.entries.size() <= 3) for (const std::string &e : c.entries) asked = TapGuard::Of(e, asked);     // a long list scrolls
+        return asked;
+    }
+    static const u32 CardAnsweredFrames = 60, CardStaleFrames = 90;
+    static bool s_cardOwn = false;      // CardInput sent an A this frame
+    static bool s_cardSeen = false;     // a list was up since the boxes had the buttons
+    static bool s_cardRelease = false;  // "Release" was picked and its question can't be read yet: no A before that, a finger's or the button's
+
     // Taps on such a card: the game has the buttons, so a tap becomes its keys. An entry is reached
     // a press at a time, looking where the game's cursor is after each.
     // A tap is for the question the finger landed on, never for the next one. The game doesn't lay its list out every frame, so the
@@ -1169,20 +1184,25 @@ namespace OneScreen
         static u32 s_answered = 0, s_answeredFor = 0;       // counts down from the last A or B; the question it went to
         static TapGuard s_guard;
         static const u32 DPad = Key::DPadUp | Key::DPadDown | Key::DPadLeft | Key::DPadRight;
-        static const u32 AnsweredFrames = 60, SameListFrames = 30, StaleFrames = 90;
+        static const u32 AnsweredFrames = CardAnsweredFrames, SameListFrames = 30, StaleFrames = CardStaleFrames;
         const BoxCard &c = s_card;
         if (c.kind == BoxCard::None || !s_takesTaps) { s_goal = -1; s_wait = s_answered = s_stale = 0; s_guard.Forget(); return; }
         // The second half of a double tap answers nothing that has just come up.
-        u32 asked = TapGuard::Of(c.text, (u32)c.kind);
-        if (c.entries.size() <= 3) for (const std::string &e : c.entries) asked = TapGuard::Of(e, asked);     // a long list scrolls
+        const u32 asked = CardAsks(c);
         const bool settled = s_guard.Settled(asked, (u32)osGetTime());
         const bool marking = c.kind == BoxCard::Marking, stale = s_cardHeld && c.text != s_listText;
         s_stale = stale ? s_stale + 1 : 0;
-        if (CaptureRealPressed() & (Key::A | Key::B)) { s_goal = -1; s_answered = AnsweredFrames; s_answeredFor = asked; }
+        if (CaptureRealPressed() & (KeysOfA(GameLIsA()) | (u32)Key::B)) { s_goal = -1; s_answered = AnsweredFrames; s_answeredFor = asked; }
         else if (s_answered > 0) s_answered--;
         if (asked != s_answeredFor && !s_cardHeld) s_answered = 0;      // the next question is there
         if (s_wait > 0) { s_wait--; return; }
-        const auto press = [](u32 keys) { ButtonsPress(keys, 3); s_wait = 8; };
+        // The A goes in behind our capture, as B in the boxes: the player's own stays out of the game all the while.
+        const auto press = [](u32 keys)
+        {
+            if (keys == (u32)Key::A) { ButtonsActionSet(Key::A); s_navPressFrames = 3; s_cardOwn = true; }
+            else ButtonsPress(keys, 3);
+            s_wait = 8;
+        };
         // One mark after the other may be quick; the same list read again half a second later didn't take the A.
         const auto answer = [&](u32 key) { press(key); if (!marking) { s_answered = AnsweredFrames; s_answeredFor = asked; } };
         const auto entryAt = [&](int i) { return i >= 0 && i < (int)c.entries.size() ? c.entries[(size_t)i] : std::string(); };
@@ -1204,6 +1224,8 @@ namespace OneScreen
         if (!tapped || !settled || s_answered > (s_cardHeld ? 0u : AnsweredFrames - SameListFrames)) return;
         log.push_back(Utils::Format("boxes: card tap kind %d index %d", (int)hit.kind, hit.index));
         const bool hintA = hit.kind == BoxesHit::Key && hit.index == (int)BoxesKeyA;
+        if (s_cardRelease && (s_cardHeld || c.entries.empty()) && s_game.listenerVt != BoxCroMessage
+            && !(hit.kind == BoxesHit::Key && hit.index == (int)BoxesKeyB)) return;
         if (stale)
         {
             // A line with no list of its own for this long only waits to be read.
@@ -1223,6 +1245,61 @@ namespace OneScreen
         else if (hit.kind == BoxesHit::Key) answer((u32)hit.index);
         else if (hit.kind == BoxesHit::Less) press(Key::DPadUp);
         else if (hit.kind == BoxesHit::More) press(Key::DPadDown);
+    }
+
+    // The player's own A on such a card goes straight to the game, and the second of two quick ones on "Release" was the "Yes" of a
+    // question not in the picture yet. So the game gets no A in the first 0.4 s of a question, nor while the picture still has the list
+    // that was just answered (as for the taps above). A message is only read on and a longer list is a menu: their A counts at once.
+    // B counts at once everywhere.
+    // From the A on a list to whatever it brings up nothing can be read for a while: no A then either. After "Release" that lasts until
+    // its question is read, or the menu again; B and the D-pad are the game's all the time, so nobody is stuck.
+    static u32 CardKeeps(void)
+    {
+        static const u32 SameListFrames = 30, DropFrames = 20;
+        static KeyHold s_hold;
+        static u32 s_answered = 0, s_stale = 0;
+        static u32 s_sentFor = 0, s_same = 0, s_drop = 0;   // the list an A went to, and how long it has been read again since
+        static bool s_sent = false;
+        static bool s_let = false;      // the A down now counted: it goes on to its end, the game may read it a frame late
+        const bool own = s_cardOwn;
+        s_cardOwn = false;
+        const BoxCard &c = s_card;
+        const bool list = c.kind == BoxCard::Menu || c.kind == BoxCard::Ask, live = list && !s_cardHeld;
+        if (list) s_cardSeen = true;
+        if (!s_shown || c.kind == BoxCard::Marking || (!list && s_game.listenerVt == BoxCroMessage)) s_cardSeen = false;
+        if (!s_cardSeen) { s_answered = s_stale = s_drop = 0; s_let = s_sent = s_cardRelease = false; return 0; }
+        const u32 asked = CardAsks(c);
+        s_same = live && asked == s_sentFor ? s_same + 1 : 0;
+        if (live && (asked != s_sentFor || s_same >= SameListFrames)) s_sent = s_cardRelease = false;
+        s_drop = list ? 0 : s_drop + 1;
+        const u32 aKeys = KeysOfA(GameLIsA()), pressed = CaptureRealPressed();
+        const bool a = ((pressed | CaptureRealHeld()) & aKeys) != 0, keep = list && s_hold.Keep(asked, a, (u32)osGetTime()) && c.kind == BoxCard::Ask;
+        s_stale = s_cardHeld && c.text != s_listText ? s_stale + 1 : 0;
+        const bool old = s_cardHeld && ((s_stale > 0 && s_stale <= CardStaleFrames) || s_answered > 0);
+        if (!s_cardHeld) s_answered = 0;
+        else if (s_answered > 0) s_answered--;
+        const bool hold = keep || old || s_cardRelease || (live && s_sent) || (!list && s_drop <= DropFrames);
+        if (!a || ((pressed & aKeys) != 0 && hold)) s_let = false;
+        else if (pressed & aKeys) s_let = true;
+        const bool sent = own || ((pressed & aKeys) && !hold);
+        if ((pressed & (u32)Key::B) || sent) s_answered = CardAnsweredFrames;
+        if (sent && list)
+        {
+            s_sent = true;
+            s_sentFor = asked;
+            s_same = 0;
+            // The slot menu's last but one, before "Cancel", in every language.
+            s_cardRelease = c.entries.size() >= 5 && !c.below && c.cursor == (int)c.entries.size() - 2;
+        }
+        return (hold || (sent && list)) && !s_let ? aKeys : 0;
+    }
+    static u32 s_cardKeys = 0;          // the capture they make
+    static void CardCapture(u32 keys)
+    {
+        if (keys == s_cardKeys) return;
+        s_cardKeys = keys;
+        if (keys != 0) InputCaptureBegin(keys, false, false);
+        else InputCaptureEnd();
     }
 
     static void HandleInput(u32 sceneManager, std::vector<std::string> &log)
@@ -1278,6 +1355,9 @@ namespace OneScreen
             return;
         if (s_view.busy.empty() && NavInput(held, sceneManager, log))
             return;
+        // On the Details page the boxes and their menus aren't drawn: the game's menu with "Release" opened there unseen. Y goes
+        // back first; the cursor and the boxes still turn (the page follows them).
+        if (s_details) pressed &= ~(u32)(Key::A | Key::X);
         // A on the box name: the game's own box menu (jump, wallpaper, name). A is ours here, so
         // it is handed to the game as one press.
         if ((pressed & Key::A) && cursor == BoxCursorName && s_game.mode == BoxMode::Idle && s_view.busy.empty()
@@ -1561,6 +1641,8 @@ namespace OneScreen
         CursorHideTouch(1024, s_takesTaps);
         if (owning && !ActionRunning())
         {
+            s_cardKeys = 0;             // ours takes its place
+            s_cardSeen = s_cardRelease = false;
             if (!s_capturing)
             {
                 InputCaptureBegin(CaptureKeys, false, false);
@@ -1587,6 +1669,7 @@ namespace OneScreen
             s_navMask = 0;
             s_navTarget = ~0u;
         }
+        if (!owning && !ActionRunning()) CardCapture(CardKeeps());
 
         CountBoxes();
         if (s_view.picker && (!owning || !inBox))

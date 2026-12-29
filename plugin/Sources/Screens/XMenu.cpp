@@ -144,9 +144,11 @@ namespace OneScreen
     static u32  s_frames = 0;
     static u32  s_shownAt = 0;
     static u32  s_pendingUntil = 0;
+    static bool s_pendingMenu = false;  // ... and it is our menu that comes (MenuFollows)
     static bool s_retried = false;   // the last open was already tapped a second time
     static int  s_prevFieldState = -1;
     static std::string s_prevScene;
+    static u32 s_awayAt = 0;            // the last frame outside the field
     static u32  s_repeatKey = 0, s_repeatAt = 0;
     static u32  s_lastScan = 0;
     static int  s_stablePage = -1, s_stableSlot = -1;
@@ -531,12 +533,17 @@ namespace OneScreen
     static const char *EntryName(int index);
     static void RefreshEnabled(void)
     {
-        s_enabledMask = 0;
+        unsigned mask = 0;
         for (int i = 0; i < (int)XMenuEntries().size(); i++)
         {
             if (CheckAction(XMenuAction(i)).empty())
-                s_enabledMask |= 1u << i;
+                mask |= 1u << i;
         }
+        const int map = XMenuFind("map");
+        if (map >= 0 && MapEnabled() && !MapThere())
+            mask &= ~(1u << map);
+        if (mask != s_enabledMask) s_viewVersion = s_viewVersion + 1;
+        s_enabledMask = mask;
     }
 
     static void RefreshLayout(std::vector<std::string> &log);
@@ -874,6 +881,9 @@ namespace OneScreen
             MoveTo(XMenuFlipPage(s_cursor.Index(), 0, ~0u), log);
         else if (pressed & Key::R)
             MoveTo(XMenuFlipPage(s_cursor.Index(), 1, ~0u), log);
+        // A Y meant for the page that just closed, pressed before the menu is up: not kept as Save either (see below).
+        else if (early && (pressed & Key::Y) && s_awayAt != 0 && s_frames - s_awayAt < 180)
+            log.push_back("xmenu: Y before the menu was up, right after a page closed, not taken as Save");
         else if (early && (pressed & (Key::A | Key::Y)))
         {
             // The game's menu isn't up yet: kept until it is (XMenuUpdate).
@@ -881,7 +891,13 @@ namespace OneScreen
             log.push_back(Utils::Format("xmenu: %s before the menu was up, kept", s_buffered == 2 ? "save" : "A"));
         }
         else if (pressed & Key::Y)
-            SaveFromMenu(sceneManager, log);
+        {
+            // Back from a page: a Y meant for that page (Move, in the Party) came late, and saved over the old save.
+            if (s_awayAt != 0 && s_shownAt - s_awayAt < 180 && s_frames - s_shownAt < 24)
+                log.push_back("xmenu: Y right after a page closed, not taken as Save");
+            else
+                SaveFromMenu(sceneManager, log);
+        }
         else if (pressed & Key::A)
         {
             if (std::string(EntryName(s_cursor.Index())) == "save")
@@ -949,6 +965,7 @@ namespace OneScreen
             return;
         }
         const bool inField = scene == SceneField;
+        if (!inField) s_awayAt = s_frames;
         if ((ActionProbeFlags() & WorldXMenu) != 0)
             s_probeMissing = 0;
         else if (s_probeMissing < GoneFrames)
@@ -1060,7 +1077,12 @@ namespace OneScreen
         // Field state 4 just began (or the field came back with it): most
         // likely the X menu sliding in, so keep the panel from flashing on.
         if (inField && fieldState == FieldStateMenu && (s_prevFieldState != FieldStateMenu || s_prevScene != scene))
+        {
             s_pendingUntil = s_frames + PendingFrames;
+            // The Ride Pager (Y) puts the field into the same state: our X menu slid in for a moment before the rides.
+            // Only a field that has just come back, or an X press, means that the menu follows.
+            s_pendingMenu = MenuFollows(s_frames, s_awayAt, s_earlyUntil);
+        }
         if (!inField || (fieldState >= 0 && fieldState != FieldStateMenu))
             s_pendingUntil = 0;
         s_prevFieldState = fieldState;
@@ -1149,6 +1171,7 @@ namespace OneScreen
             else if (presses != s_prevHeld && inField && (fieldState == 0 || s_earlyFs == 0) && !s_shown)
             {
                 s_earlyUntil = s_frames + EarlyFrames;
+                s_pendingMenu = true;
                 if (!s_retryX)
                     s_earlyRetried = false;   // the player's own press: it may be retried once
             }
@@ -1170,10 +1193,14 @@ namespace OneScreen
             // drawn from the field's first frame, as after an X press.
             // Not in Festival Plaza: out of the Party there the field has the same state, and the menu that comes is
             // the Plaza's own (our X menu slid in over it for a moment, 23 Dec).
-            const bool returning = inField && fieldState == FieldStateMenu && s_frames < s_pendingUntil
+            const bool returning = inField && fieldState == FieldStateMenu && s_pendingMenu && s_frames < s_pendingUntil
                                    && !FestivalPlazaDetected(sceneManager, scene);
             s_early = !shown && s_enabled && !s_yield && UI::Record::HostActive() && inField
                       && (s_frames < s_earlyUntil || returning);
+            static bool s_earlyWas = false;
+            if (s_early && !s_earlyWas)
+                RefreshEnabled();       // the Map: only once the Rotom Dex is there
+            s_earlyWas = s_early;
             SetFieldDimHidden(s_enabled && !s_yield && UI::Record::HostActive() && inField);
             if (shown)
                 s_earlyUntil = 0;
@@ -1187,6 +1214,7 @@ namespace OneScreen
             // The game's font and icons (normally loaded at the first field
             // already); the menu redraws with them once they are in.
             UI::RequestAssets();
+            RefreshEnabled();
             s_shownAt = s_frames;
             s_synced = s_movedEarly;    // moved during the early draw: the player's cursor stands
             s_stableCount = 0;

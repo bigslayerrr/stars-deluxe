@@ -79,6 +79,41 @@ int main()
     // The counter of calls may wrap round.
     s = ok; s.callsBefore = 0xFFFFFFFFu; s.callsAfter = 0; CHECK(PauseGoesOn(s));
 
+    // The stuck watch. `Passes`: that many passes of 16 ms; returns the first that switches the skip off, or -1.
+    {
+        StuckWatch w;
+        uint64_t now = 1000000;
+        Mark m; m.calls = 5; m.script = 0x30001000;
+        const auto passes = [&](int n, bool skipping, uint32_t ms = 16) {
+            int off = -1;
+            for (int i = 0; i < n; i++, now += ms) if (w.Update(skipping, m, now) && off < 0) off = i;
+            return off;
+        };
+        const int limit = (int)(StuckWatch::LimitMs / 16);
+        CHECK(passes(limit - 5, true) == -1);           // just under twenty seconds
+        m.calls++;
+        CHECK(passes(limit - 5, true) == -1);           // one call starts it afresh
+        m.message = 0x1234;                             // so do a message, a wait and another script
+        CHECK(passes(limit - 5, true) == -1);
+        m.wait = 0x5678;
+        CHECK(passes(limit - 5, true) == -1);
+        m.script += 0x100;
+        CHECK(passes(limit - 5, true) == -1);
+        CHECK(passes(10, false) == -1);
+        CHECK(passes(100000, false) == -1);             // not while the skip is off, however long
+        const int off = passes(limit + 10, true);
+        CHECK(off >= limit - 1 && off <= limit + 1);    // stuck: once
+        w = StuckWatch();
+        passes(1, true);
+        CHECK(passes(90, true, 60000) == -1);           // ninety passes a minute apart (the app was away): at most 200 ms each
+        CHECK(passes(20, true, 60000) >= 0);
+        // Two scripts that only wait side by side call Wait every frame: that is a scene going on.
+        w = StuckWatch();
+        bool never = true;
+        for (int i = 0; i < 20000; i++, now += 16) { m.calls += 2; never = never && !w.Update(true, m, now); }
+        CHECK(never);
+    }
+
     std::printf("cutscene_rules_test: %d checks, %d failed\n", s_checks, s_failed);
     return s_failed != 0;
 }

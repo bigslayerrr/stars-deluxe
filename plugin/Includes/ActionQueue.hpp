@@ -24,6 +24,7 @@ namespace OneScreen
 {
     // HID key bits used by the actions (same values as CTRPF's Key::).
     const u32 ActionKeyB = 1u << 1;
+    const u32 ActionKeyStart = 1u << 3;
     const u32 ActionKeyX = 1u << 10;
 
     // Scene IDs (SceneModule(), docs/OFFSETS.md).

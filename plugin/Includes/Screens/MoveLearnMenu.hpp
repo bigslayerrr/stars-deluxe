@@ -78,6 +78,7 @@ namespace Screens
     {
         const ActionDef *action = nullptr;  // start now
         bool capture = false;               // keep LearnKeys from the game this frame
+        bool holdA = false;                 // no capture, but keep A from it: its "Forget this move?" is up and nothing of ours
     };
 
     // HID key bits (same values as CTRPF's Key::).

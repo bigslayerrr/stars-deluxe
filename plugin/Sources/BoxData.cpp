@@ -241,4 +241,18 @@ namespace OneScreen
     {
         return stored == 0 ? 1 : stored > BoxCount ? BoxCount : stored;
     }
+    int BoxOneOfThree(const u8 flags[3])
+    {
+        int on = -1;
+        for (int i = 0; i < 3; i++)
+        {
+            if (flags[i] > 1) return -1;
+            if (flags[i] == 1)
+            {
+                if (on >= 0) return -1;
+                on = i;
+            }
+        }
+        return on;
+    }
 }

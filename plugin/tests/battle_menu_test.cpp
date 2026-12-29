@@ -181,6 +181,35 @@ static void TestPages(void)
         Idle(turn, command, BattleMenu::QuickShowFrames);
         CHECK(turn.Visible());
     }
+    // The game leaves that menu up for two seconds sometimes, and A keeps coming: nothing opens, nothing is drawn, and the
+    // next turn's menu is there as ever. With two of ours the second one's menu comes at once.
+    for (int own = 1; own <= 2; own++)
+        for (int gap = 0; gap <= 20; gap += 10)
+        {
+            BattleMenu turn;
+            BattleSnapshot moves = MovesSnap(), old = moves, none = moves;
+            moves.ownInBattle = old.ownInBattle = none.ownInBattle = (u8)own;
+            old.menu = GameMenu::Command;
+            none.menu = GameMenu::None;
+            turn.Update(moves, 0);
+            Idle(turn, moves, BattleMenu::MovesSettleFrames);
+            turn.Update(moves, BattleKeys::A);
+            Idle(turn, moves, BattleMenu::MovesSettleFrames);
+            if (gap > 0) Idle(turn, none, gap);
+            bool shown = false, sent = false;
+            for (int f = 0; f < 150; f++)
+            {
+                const BattleMenuOutput o = turn.Update(old, f % 8 == 0 ? BattleKeys::A : 0);
+                shown = shown || turn.Visible() || turn.ViewPage() == BattlePage::Moves;
+                sent = sent || o.action != nullptr;
+            }
+            CHECK(own == 1 ? !shown && !sent : shown);
+            if (own == 2) continue;
+            Idle(turn, none, BattleMenu::TurnPlayedFrames);
+            turn.Update(old, 0);
+            Idle(turn, old, BattleMenu::QuickShowFrames);
+            CHECK(turn.Visible());
+        }
 
     // Fight: the move list is drawn at once (on the last move used), while the game's own
     // list slides in; then it is the game's.
@@ -568,6 +597,7 @@ struct FakeGame
     u32 gap = 0;                // frames of "no screen" then the command menu between list and page
     int pageFor = -1;
     bool ignoreTaps = false;
+    int scrolled = 0;           // rows the game's list is scrolled down
 
     FakeGame()
     {
@@ -691,10 +721,10 @@ struct FakeGame
                     }
                 }
             }
-            else if (tap == "bag.item_row1" && s.bagItemCount > 0)
+            else if (tap.compare(0, 12, "bag.item_row") == 0 && tap[12] - '1' + scrolled < s.bagItemCount)
             {
                 s.bagItemPage = true;
-                s.bagPageIndex = 0;
+                s.bagPageIndex = (u8)(tap[12] - '1' + scrolled);
             }
             else if (tap == "battle_bag.back")
             {
@@ -1005,7 +1035,7 @@ static void TestBag(void)
         CHECK(fast.snap.bagPocket == 3 && !fastMenu.Busy());
     }
 
-    // Fresh Water (the third): its page through the arrows, Use, then
+    // Fresh Water (the third): its page through its own row, Use, then
     // "Which Pokémon...?": native pick; full HP and fainted are refused,
     // Zorua (20/37) gets it with two taps (the first only moves the cursor).
     game.Frame(menu, BattleKeys::DDown);
@@ -1015,8 +1045,7 @@ static void TestBag(void)
     game.Frame(menu, BattleKeys::A);
     game.Run(menu, 300);
     CHECK(game.snap.bagPick && !menu.Busy());
-    CHECK(game.taps.size() == 4 && game.taps[0] == "bag.item_row1" && game.taps[1] == "battle_bag_item_page.next_item"
-          && game.taps[3] == "battle_bag_item_page.use");
+    CHECK(game.taps.size() == 2 && game.taps[0] == "bag.item_row3" && game.taps[1] == "battle_bag_item_page.use");
     // The cursor starts on the first Pokémon it would help (Zorua).
     CHECK(menu.Status(game.snap).find("pick 1 of 6 (Zorua 20/37)") != std::string::npos);
     game.Frame(menu, BattleKeys::DUp);
@@ -1117,6 +1146,32 @@ static void TestBag(void)
     CHECK(fullMenu.Busy());
     full.Run(fullMenu, 300);
     CHECK(full.snap.bagPick && !full.taps.empty() && full.taps[0] == "bag.item_row1");
+
+    // A long pocket: the tenth item through the last whole row and three steps right; with the game's list
+    // still scrolled from before, a row opens a later item and the steps go left.
+    for (int from : { 0, 2, 5 })
+    {
+        FakeGame big;
+        big.scrolled = from;
+        BattleMenu bigMenu;
+        big.snap.menu = GameMenu::Bag;
+        big.Pocket(1);
+        for (u8 i = 0; i < 12; i++)
+            big.snap.bagItems[i] = BattleBagItem{ (u16)(149 + i), 3, "Berry" };
+        big.snap.bagItemCount = 12;
+        big.Run(bigMenu, BattleMenu::ListSettleFrames + 2);
+        const int want = from == 5 ? 2 : 9;
+        for (int i = 0; i < want; i++)
+            big.Frame(bigMenu, BattleKeys::DDown);
+        CHECK(bigMenu.BagCursor() == want);
+        big.taps.clear();
+        big.Frame(bigMenu, BattleKeys::A);
+        big.Run(bigMenu, 600);
+        const size_t steps = from == 0 ? 3 : from == 2 ? 1 : 5;
+        CHECK(big.snap.bagPick && big.snap.bagPageIndex == want && big.taps.size() == steps + 2);
+        CHECK(big.taps[0] == (from == 5 ? "bag.item_row3" : "bag.item_row7")
+              && big.taps[1] == (from == 5 ? "battle_bag_item_page.prev_item" : "battle_bag_item_page.next_item"));
+    }
 
     // B from the pick goes back to the list; B there leaves the Bag.
     FakeGame out;
@@ -1290,7 +1345,7 @@ static void TestTarget(void)
     stale.Update(target, BattleKeys::A);
     target.targets[0].live = false;
     Idle(stale, target, 40);
-    CHECK(!stale.Busy() && stale.Note() == "Target changed, choose again");
+    CHECK(!stale.Busy() && stale.Note() == "The game didn't answer, try again");
     target.otherVtable = 0x10C000;
     BattleMenu unknown;
     unknown.Update(target, 0);
@@ -1505,7 +1560,8 @@ static void TestTargetDrawing(void)
 static void TestButtons(void)
 {
     const char *buttons[] = { "party.slot1", "party.slot6", "battle_party.back", "battle_party_page.switch",
-                              "battle_party_page.back", "bag.item_row1", "battle_bag_item_page.use",
+                              "battle_party_page.back", "bag.item_row1", "bag.item_row2", "bag.item_row3", "bag.item_row4",
+                              "bag.item_row5", "bag.item_row6", "bag.item_row7", "battle_bag_item_page.use",
                               "battle_bag_item_page.next_item", "battle_bag_item_page.prev_item",
                               "battle_bag_item_page.back", "battle_bag.back", "bag_party.slot1", "bag_party.slot6",
                               "battle_ask.first" };
@@ -2169,7 +2225,7 @@ static void TestZRowsAndBack(void)
             Idle(menu,snap,40);
             const auto out = menu.Update(snap,BattleKeys::A);
             if (mask & (1u<<slot)) CHECK(out.action && std::string(out.action) == "battle-z-move" + std::to_string(slot+1));
-            else CHECK(!out.action && !out.tap && menu.Note().find("No Z-Power") != std::string::npos);
+            else CHECK(!out.action && !out.tap && menu.Note().find("No Z-Move") != std::string::npos);
             const auto *def = FindAction("battle-z-move" + std::to_string(slot+1));
             CHECK(def && CheckAction(*def).empty());
             ActionWorld world{SceneBattle,WorldBattleMoves | WorldBattleZList | WorldBattleZSlot(slot)};
@@ -2207,7 +2263,7 @@ static void TestZRowsAndBack(void)
     Idle(menu,snap,40); menu.Update(snap,BattleKeys::R); menu.Update(snap,BattleKeys::A);
     snap.power = BattlePower::None; snap.zSlots = 8; snap.powerStepSucceeded = true;
     CHECK(Idle(menu,snap,40) == nullptr);
-    CHECK(menu.Note().find("No Z-Power") != std::string::npos);
+    CHECK(menu.Note().find("No Z-Move") != std::string::npos);
     const auto zBack = menu.Update(snap,BattleKeys::B);
     CHECK(zBack.action && std::string(zBack.action) == "battle-z-back");
     snap.actionRunning = true; Idle(menu,snap,10);
@@ -2268,7 +2324,7 @@ static void TestZListNoticeGrace(void)
         CHECK(!out.action && !out.tap && menu.Note().empty());
     }
     const auto stalled=menu.Update(snap,0);
-    CHECK(!stalled.action && !stalled.tap && menu.Note().find("unconfirmed")!=std::string::npos);
+    CHECK(!stalled.action && !stalled.tap && menu.Note().find("try again")!=std::string::npos);
     CHECK(menu.Update(snap,BattleKeys::B).action != nullptr); // Back still works
 
     BattleMenu cancel; snap=MovesSnap(); snap.power=BattlePower::Z;
@@ -2353,7 +2409,7 @@ static void TestBattlePower(void)
             snap.actionRunning = false; snap.powerStepSucceeded = true;
             if (kind == 1) {
                 for (u32 i = 0; i < BattleMenu::ZListNoticeFrames; ++i) CHECK(!menu.Update(snap, 0).action);
-                CHECK(menu.Note().find("unconfirmed") != std::string::npos);
+                CHECK(menu.Note().find("try again") != std::string::npos);
                 // Confirm the same row with a gold bar.
                 snap.zSlots = 1u << slot;
             }
@@ -2365,12 +2421,12 @@ static void TestBattlePower(void)
         Idle(missing, snap, 40); missing.Update(snap, BattleKeys::R);
         snap.power = BattlePower::None;
         auto out = missing.Update(snap, BattleKeys::A);
-        CHECK(!out.tap && !out.action && missing.Note().find("unavailable") != std::string::npos);
+        CHECK(!out.tap && !out.action && missing.Note().find("try again") != std::string::npos);
         // A failed power action cannot advance to a move.
         BattleMenu failed; snap.power = power; Idle(failed, snap, 40);
         failed.Update(snap, BattleKeys::R); failed.Update(snap, BattleKeys::A);
         CHECK(Idle(failed, snap, 50) == nullptr);
-        CHECK(failed.Note().find("failed") != std::string::npos);
+        CHECK(failed.Note().find("try again") != std::string::npos);
         // Local toggle off does not tap anything.
         BattleMenu cancel; Idle(cancel, snap, 40);
         cancel.Update(snap, BattleKeys::R);
@@ -2403,7 +2459,7 @@ static void TestBattlePower(void)
         snap.menu = GameMenu::Other; menu.Update(snap, 0);
         snap.menu = GameMenu::Moves; snap.power = BattlePower::None; Idle(menu, snap, 40);
         auto out = menu.Update(snap, BattleKeys::A);
-        CHECK(!out.action && !out.tap && menu.Note().find("unconfirmed") != std::string::npos);
+        CHECK(!out.action && !out.tap && menu.Note().find("try again") != std::string::npos);
         out = menu.Update(snap, BattleKeys::B);
         CHECK(out.action && std::string(out.action) == "battle-z-back");
     }
@@ -2483,7 +2539,7 @@ static void TestPowerAfterRefusal(void)
                 CHECK(out.tap && std::string(out.tap) == "battle_moves.mega" && menu.PowerSelected() == BattlePower::None);
                 snap.powerStepSucceeded = false;        // the step was refused: it never ran, and nothing runs
                 Idle(menu, snap, BattleMenu::ListSettleFrames + 1);
-                CHECK(menu.PowerSelected() == power && menu.PowerSent() && menu.Note().find("still on") != std::string::npos);
+                CHECK(menu.PowerSelected() == power && menu.PowerSent() && menu.Note().find("try again") != std::string::npos);
             }
             else if (way == 2)
             {

@@ -739,6 +739,7 @@ namespace party
     static std::string s_note;                                   // PartyScreen.cpp's, declared before the cut
     static std::vector<UI::Theme::RowHit> s_partyRows;
     static int Count(void) { return 6; }
+    static u32 CaptureRealHeld(void) { return 0; }
     static u32 PressedKeys(void) { return 0; }
 #include "build/party_taps.inc"
         (void)sceneManager;

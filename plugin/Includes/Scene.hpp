@@ -28,6 +28,7 @@ namespace OneScreen
     // can't read. For a check from the game thread (PcAnywhere.cpp): call
     // this from the plugin thread only, it shares FieldState()'s cache.
     u32 FieldStateObject(u32 sceneManager, u32 &vtable);
+    std::string CompareFieldState(u32 sceneManager, bool always);   // QA: both ways to it; empty: nothing changed
 
     // Header address of the loaded CRO module containing `address` (0 if
     // none), and a module's name from its header.

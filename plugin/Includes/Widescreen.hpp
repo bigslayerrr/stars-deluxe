@@ -39,6 +39,12 @@ namespace OneScreen
         return active != 0.0f && TopPerspective(incoming) ? active : incoming;
     }
 
+    // How much narrower a picture made for 400 x 240 has to be drawn to look right with `active` (0: off).
+    inline float ViewerScaleX(float active)
+    {
+        return std::isfinite(active) && active > 0.0f ? 400.0f / 240.0f / active : 1.0f;
+    }
+
     // Live setters update session settings; reload restores the INI value.
     std::string SetFieldFov(float scale);
     std::string DescribeFieldFov(void);

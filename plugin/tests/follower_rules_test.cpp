@@ -643,6 +643,12 @@ static void TestHeld()
     CHECK(n == 1 && at > 3.0f && at < 7.5f);
     // Waiting close by: never.
     for (int i = 0; i < 600; i++) CHECK(!HeldStep(h, s, 2.9f, 1 / 60.0f));
+    // The rule for close by: after 1.2 s without getting on, then twice a second; not at its place, not while it comes.
+    Held c; n = 0; int first = 0;
+    for (int i = 0; i < 120; i++) if (HeldStep(c, s, 1.5f, 1 / 60.0f, NearGap, NearTime, 0.5f)) { if (!n++) first = i; }
+    CHECK(n == 2 && first >= 70 && first <= 74);
+    c = {}; for (int i = 0; i < 600; i++) CHECK(!HeldStep(c, s, 0.7f, 1 / 60.0f, NearGap, NearTime, 0.5f));
+    c = {}; for (int i = 0; i < 600; i++) { s += 0.01f; CHECK(!HeldStep(c, s, 2.0f, 1 / 60.0f, NearGap, NearTime, 0.5f)); }
 }
 
 int main()

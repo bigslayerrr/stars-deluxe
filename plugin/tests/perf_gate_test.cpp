@@ -206,6 +206,13 @@ static void TestFieldCameFrom(void)
     CHECK(e.Step(F, true, -1, false) && e.noMenu);
     e.Step(F, true, 0, false); e.Step(O, true, -1, false);
     CHECK(e.Step(F, true, 0, false) && !e.noMenu);    // the battle counts once
+    // A story scene that goes on through another map and never says 0; and the menu open before it goes.
+    e.Step(F, true, TalkState, false);
+    e.Step(O, false, -1, false);
+    CHECK(e.Step(F, true, -1, false) && e.noMenu);
+    e.Step(F, true, TalkState, false); e.Step(F, true, 4, true);
+    e.Step(O, false, -1, false);
+    CHECK(e.Step(F, true, 4, false) && !e.noMenu);
 }
 
 // The field's probe open with nothing changing (a conversation, a story scene, the menu still up): one read in
@@ -217,8 +224,9 @@ static void TestFieldThinning(void)
     {
         ProbeInputs in = Field(state, 0);
         in.xmenuSettled = true;
+        const uint32_t every = state == TalkState ? TalkGap : ThinEvery;
         uint32_t lastRead = 0, reads = 0, thinned = 0, closed = 0, gap = 0, maxGap = 0;
-        for (uint32_t frame = 1; frame <= 30 * ThinEvery; frame++)
+        for (uint32_t frame = 1; frame <= 30 * every; frame++)
         {
             in.framesSinceXMenuRead = frame - lastRead;   // what Actions.cpp stamps on each read
             const uint32_t want = ProbeWant(in);
@@ -228,10 +236,10 @@ static void TestFieldThinning(void)
             else if (want & ThinXMenu) { thinned++; if (++gap > maxGap) maxGap = gap; }
             else closed++;
         }
-        CHECK(reads == 30);                           // 1 in 3
-        CHECK(thinned == 30 * (ThinEvery - 1));
+        CHECK(reads == 30);                           // 1 in 3, 1 in 15 while someone talks
+        CHECK(thinned == 30 * (every - 1));
         CHECK(closed == 0);
-        CHECK(maxGap == ThinEvery - 1);               // never more than 2 frames without a read
+        CHECK(maxGap == every - 1);
     }
     // The battle probe's settled gap leaves the X menu at 1 in 3.
     for (uint32_t battleGap : { 1u, 3u, 15u, 30u, 60u })
@@ -240,7 +248,7 @@ static void TestFieldThinning(void)
         in.xmenuSettled = true;
         in.battleGap = battleGap;
         uint32_t lastRead = 0, reads = 0;
-        for (uint32_t frame = 1; frame <= 30 * ThinEvery; frame++)
+        for (uint32_t frame = 1; frame <= 30 * TalkGap; frame++)
         {
             in.framesSinceXMenuRead = frame - lastRead;
             const uint32_t want = ProbeWant(in);
@@ -248,6 +256,15 @@ static void TestFieldThinning(void)
             if (want & WantXMenu) { reads++; lastRead = frame; }
         }
         CHECK(reads == 30);
+    }
+    // The menu seen in it after all: as before.
+    {
+        ProbeInputs in = Field(0x11, 0, false, true);
+        in.xmenuSettled = true;
+        in.framesSinceXMenuRead = ThinEvery - 1;
+        CHECK(ProbeWant(in) == ThinXMenu);
+        in.framesSinceXMenuRead = ThinEvery;
+        CHECK(ProbeWant(in) == WantXMenu);
     }
     // The same with the menu still seen at state 0, and in the linger after it.
     ProbeInputs in = Field(0, 1000, false, true);

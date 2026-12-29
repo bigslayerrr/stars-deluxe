@@ -442,12 +442,15 @@ namespace OneScreen
         // through a gap its body doesn't fit; Follower.cpp lets it skip the tight place once it is out of the picture.
         constexpr float HeldGap = 3.0f, HeldMove = 0.5f, HeldTime = 0.7f;
         struct Held { float at = 0, t = 0; };
-        inline bool HeldStep(Held &h, float s, float behind, float dt)
+        // The same close by: the player stands just past the gap, so it never gets HeldGap behind. Longer, as it is in the
+        // picture: back into its ball and out beside them. Again only once they are NearAgain from where that was.
+        constexpr float NearGap = 0.8f, NearTime = 1.2f, NearAgain = 3.0f;
+        inline bool HeldStep(Held &h, float s, float behind, float dt, float gap = HeldGap, float time = HeldTime, float again = 0.1f)
         {
-            if (behind <= HeldGap || s > h.at + HeldMove || s < h.at - HeldMove) { h.at = s; h.t = 0; return false; }
+            if (behind <= gap || s > h.at + HeldMove || s < h.at - HeldMove) { h.at = s; h.t = 0; return false; }
             h.t += dt;
-            if (h.t < HeldTime) return false;
-            h.t = HeldTime - 0.1f; return true;   // asked again ten times a second until it has moved
+            if (h.t < time) return false;
+            h.t = time - again; return true;   // asked again until it has moved
         }
 
         // A model we can ask the game for at all (a misread party must not send its loader after a file that isn't there).

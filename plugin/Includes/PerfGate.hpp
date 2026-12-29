@@ -89,6 +89,8 @@ namespace OneScreen
         const uint32_t XPressFrames = 120, FieldEntryFrames = 120;
 
         const int MenuState = 4;               // the field's menu is up (Scene.hpp FieldStateMenu); 1 to 3: it comes
+        // Someone talks, or a story scene runs (docs/OFFSETS.md): the menu can't be open then either.
+        const int TalkState = 17;
         // What the field came up from. The X menu can only still be open after a screen it opened itself. A battle (then
         // maybe a Pokédex entry or an evolution) closes it, and through a door or on to another map the field follows
         // itself: no other scene between, and the menu not open when it went. Those first 120 frames were read in vain:
@@ -97,7 +99,7 @@ namespace OneScreen
         {
             bool field = false;                // the scene last pass
             bool battle = false, other = false; // since the field was last up
-            bool closed = false;               // the field's state said its menu is closed (0), and nothing since that it opened
+            bool closed = false;               // the field's state said its menu is closed (0 or TalkState), and nothing since that it opened
             bool noMenu = false;               // for the field that is up
 
             // Every pass. named: the scene could be read (between two maps there is none). True when the field came up.
@@ -113,7 +115,7 @@ namespace OneScreen
                     (scene == ProbeScene::Battle ? battle : other) = true;
                 if (now && (xmenuSeen || (state > 0 && state <= MenuState)))
                     closed = false;
-                else if (now && state == 0)
+                else if (now && (state == 0 || state == TalkState))
                     closed = true;
                 field = now;
                 return came;
@@ -136,6 +138,8 @@ namespace OneScreen
         // menu state, not the probe, tells it the list went (battle_gate); a settled read that disagrees with the
         // last result starts the 3-read confirmation over, and that is every frame again (BattleUrgent).
         const uint32_t ThinEvery = 3, ThinSettle = 3, PowerSettleFrames = 60;
+        // In TalkState with no menu seen, one X menu read in this many: a long story scene has nothing to see there.
+        const uint32_t TalkGap = 15;
         // The Z / Burst hold (Actions.cpp: a button seen clearly in the last 30 frames still counts) covers
         // as many settled reads as 30 frames do at 1 in 3.
         const uint32_t PowerHoldFrames = 30, PowerHoldReads = PowerHoldFrames / ThinEvery;

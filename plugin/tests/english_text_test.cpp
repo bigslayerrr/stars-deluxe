@@ -43,6 +43,7 @@ namespace OneScreen
 {
     namespace UI { static std::string AssetTypeName(u8) { return "~Type"; } }
     namespace Details {
+        static bool OnlineTradeBoxActive(void) { return false; }
 #include "build/en_details.inc"
     }
     namespace Search_ {

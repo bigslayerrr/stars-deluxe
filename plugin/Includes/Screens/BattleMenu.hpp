@@ -354,6 +354,7 @@ namespace Screens
         // Stars Deluxe: at the start of a turn (no choice sent since the last turn played
         // out) the command bar shows almost at once; the long wait is only for the flash.
         static const u32 QuickShowFrames = 6;
+        static const u32 OldMenuFrames = 300;     // the longest that menu is taken for the old one
         static const u32 TurnPlayedFrames = 30;   // hidden this long: the turn has played
         // Step driver (Pokémon list, Bag, questions): the game must look the
         // same this long before the next step is chosen; a goal fails after
@@ -444,6 +445,8 @@ namespace Screens
         // so intro objects don't flash it.
         bool Prompt(void) const;
         static const u32 PromptShowFrames = 90;
+        // That screen is the game's question after Run in a link battle ("Would you like to forfeit the match?").
+        bool Forfeit(void) const { return m_forfeit && Prompt(); }
         // Where Draw draws for the current page (empty when hidden).
         UI::Rect Area(void) const;
         // A tap at (x, y) (layer space) on the party page (phones, Mac): on a card, the cursor
@@ -564,7 +567,8 @@ namespace Screens
         // After a sent choice the game's menu went away: for this many more frames its command
         // and move lists, which it still reports for a moment before the attack plays, stay
         // hidden (testers, 4 Dec: mashing A showed the HD menu again just before the animation).
-        u32 m_sentHold = 0;
+        u32 m_sentHold = 0, m_oldFrames = 0;
+        bool m_moveSent = false;
         u16 m_questionThisTurn = 0; // a question since the last command menu (0: none)
         u16 m_lastQuestion = 0;     // the last two-choice question the game asked (its message id)
         MotionTimes m_motion;
@@ -647,6 +651,7 @@ namespace Screens
         // The game's command menu has been up in this battle: the intro's
         // objects come before it, the battle's questions after.
         bool m_seenCommand = false;
+        bool m_forfeit = false;     // Forfeit
         // Party page.
         bool m_sentPokemon = false; // the Pokémon command was sent (not a faint)
         bool m_forced = false;

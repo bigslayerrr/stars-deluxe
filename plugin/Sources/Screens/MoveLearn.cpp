@@ -408,7 +408,11 @@ namespace OneScreen
             if (read.monParam != lastParam)
             {
                 s_paramSlot = LearnerSlot(read, ReadParty(sceneManager), log);
-                lastParam = read.monParam;
+                // Not found: maybe a slot read while the game was writing it. Asked again for a second (not in battle, where the
+                // question names the learner), before the slot byte counts: that one is 0 after an evolution.
+                static u32 s_tries = 0, s_triedParam = 0;
+                if (s_triedParam != read.monParam) { s_triedParam = read.monParam; s_tries = 0; }
+                if (s_paramSlot >= 0 || !read.field || ++s_tries >= 60) lastParam = read.monParam;
             }
             if (s_paramSlot >= 0)
             {
@@ -624,7 +628,7 @@ namespace OneScreen
             static u32 s_confirmFrames = 0;
             if (read.field && read.stage == Screens::LearnStage::Confirm && !s_menu.Visible() && !s_acting && !running)
             {
-                if (++s_confirmFrames == 45)
+                if (++s_confirmFrames % 45 == 0)
                 {
                     ButtonsPress(Key::B, 3);
                     log.push_back("move-learn: the game was on its confirm page before the HD page: back to its list");
@@ -678,7 +682,14 @@ namespace OneScreen
             }
             s_was = touching;
         }
-        Screens::LearnOutput out = s_menu.Update(s_snap, inBattle ? (Screens::LearnPressed(pressed, GameLIsA()) | tapKeys) : 0);
+        // The same for the keys: with A pressed quickly through the messages the first move was gone before anybody saw the list.
+        u32 learnKeys = inBattle ? Screens::LearnPressed(pressed, GameLIsA()) : 0;
+        {
+            static KeyGuard s_keyGuard;
+            const bool a = ((learnKeys | Screens::LearnPressed(CaptureRealHeld(), GameLIsA())) & Screens::LearnKeys::A) != 0;
+            if (inBattle && !s_keyGuard.Settled((u32)s_menu.Page(), a, (u32)osGetTime())) learnKeys &= ~Screens::LearnKeys::A;
+        }
+        Screens::LearnOutput out = s_menu.Update(s_snap, inBattle ? learnKeys | tapKeys : 0);
         const std::string status = s_menu.Status(s_snap);
         if (status != s_status)
         {
@@ -757,7 +768,7 @@ namespace OneScreen
             }
         }
         frame.asked = read.stage != Screens::LearnStage::None || s_menu.Visible();
-        frame.capture = out.capture ? Screens::LearnCaptureKeys : 0;
+        frame.capture = out.capture ? Screens::LearnCaptureKeys : out.holdA ? KeysOfA(GameLIsA()) : 0;
 
         const bool visible = s_menu.Visible();
         const std::string key = visible ? s_menu.DrawKey(s_snap) : std::string();

@@ -35,6 +35,7 @@ namespace OneScreen
         bool partyValid = false;
         u32 party[BoxPartySlots] = {};  // pml::pokepara::PokemonParam
         static constexpr u32 OfferSlots = 4;
+        int pickUp = -1;                // the arrow: 0 red, 1 blue, 2 green, -1 not known (BoxOneOfThree)
         u32 offer[OfferSlots] = {};     // a link trade: the offered Pokémon (PokemonParam), 0 if none
     };
 

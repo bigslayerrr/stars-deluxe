@@ -782,7 +782,7 @@ namespace OneScreen
             Bar(pen, x + 270.f, y + 24.f, 620.f, 18.f, (float)Number(p.stats[i]) / full, k.honey ? Rgb(0x3F, 0xD8, 0xC8) : Rgb(0x4F, 0xA8, 0xFF), 18.f);
             Mid(pen, p.stats[i], right - 24.f, y + 33.f, O2(30.f), White, k.ink, 90.f, 20.f, DZ::Align::Right);
         }
-        pen.Chip(x, HintY + 4.f, p.trade ? Button::B : Button::Y, PageHint(p.trade));
+        pen.Chip(x, HintY + 4.f, p.trade ? Button::B : Button::Y, p.offer ? std::string(TR("online.cancel", "Cancel", "Wait card prompt (B). Max 12")) : std::string(PageHint(p.trade)));
 
         // Its moves, or what the Judge says.
         const float sx = 1248.f, sw = 588.f, top = 562.f;

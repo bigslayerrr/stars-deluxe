@@ -7,6 +7,7 @@
 #include "Screens/AnswerTap.hpp"
 #include "InputCapture.hpp"
 #include "Screens/PartyMenu.hpp"
+#include "Screens/PromptTaps.hpp"
 #include "Screens/TeamSelect.hpp"
 #include "UI/Record.hpp"
 #include "UI/ScreenBuffer.hpp"
@@ -53,6 +54,7 @@ namespace OneScreen
 #include "build/capture_buttons.inc"
     u32 CaptureRealPressed(void) { return s_pressedNow; }
     u32 CaptureRealHeld(void) { return s_heldNow; }
+    bool GameLIsA(void) { return false; }
     bool CaptureRealTouch(u32 &x, u32 &y) { x = s_tx; y = s_ty; return s_touch; }
     void TouchToLayer(u32 x, u32 y, float &fx, float &fy) { fx = (float)x; fy = (float)y; }
     bool ActionRunning(void) { return s_actionRunning; }
@@ -205,9 +207,10 @@ namespace Cable
     static bool s_asking = false;
     static bool s_askWanted = false;
     static u32 s_choice = 0;
+    static volatile bool s_backedOut = false;
     static int s_cursor = 0;
     static u64 s_askSeen = 0;
-    enum : u32 { Huntail = 367, Gorebyss = 368 };
+    enum : u32 { Huntail = 367, Gorebyss = 368, ChoiceBack = 1 };
     static void HideCard(void) {}
     static int AskTaps(bool) { return -1; }
     static const u32 KeyLeft = KEY_DLEFT, KeyRight = KEY_DRIGHT;
@@ -233,8 +236,8 @@ namespace Cable
     // A Left / Right press while a pocket loads: no pocket changes here.
     [[maybe_unused]] static void TurnOn(u32, Log &) {}
     struct UI { struct Record { static bool HostTapsOnPicture(void) { return false; } }; };
-    static int s_bagA = 0;
-    static void HandleInput(u32, Log &) { if (CaptureRealPressed() & KEY_A) s_bagA++; }
+    static int s_bagA = 0, s_bagB = 0;
+    static void HandleInput(u32, Log &) { if (CaptureRealPressed() & KEY_A) s_bagA++; if (CaptureRealPressed() & KEY_B) s_bagB++; }
     [[maybe_unused]] static void FollowFinger(bool, Log &) {}
     static void Bag(bool interactive)
     {
@@ -246,6 +249,7 @@ namespace Cable
     static void Frame(u32 pressed, bool bag = true)
     {
         s_pressedNow = pressed;
+        s_stubMs += 17;
         std::string log;
         AskFrame(log);          // main.cpp's order: the question, then the Bag
         Bag(bag);
@@ -262,6 +266,7 @@ namespace Cable
         Frame(0);
         for (int i = 0; i < 3; i++) Frame(KEY_DRIGHT);
         CHECK(s_asking);
+        for (int i = 0; i < 30; i++) Frame(0);
         const u32 card = InputCaptureRequest();
         CHECK((card & KEY_START) != 0); // the card's capture, not the Bag's
         Frame(KEY_A);
@@ -271,6 +276,16 @@ namespace Cable
         CHECK(GameGets(KEY_A) == 0 && GameGets(KEY_START) != 0);     // the Bag has its keys again
         Frame(KEY_A);
         CHECK(s_bagA == 2);
+        // B on the question is no B in the Bag either.
+        s_choice = 0;
+        s_askWanted = true;
+        Frame(0);
+        CHECK(s_asking);
+        Frame(KEY_B);
+        CHECK(!s_asking && s_choice == ChoiceBack && s_bagB == 0);
+        Frame(0);
+        Frame(KEY_B);
+        CHECK(s_bagB == 1);
         Frame(0, false);
         CHECK(InputCaptureRequest() == 0);
     }

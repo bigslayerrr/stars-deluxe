@@ -716,6 +716,20 @@ static void Files(const std::string &art)
     std::printf("  %d slices drawn, every PNG there\n", (int)s_slicesUsed.size());
 }
 
+// The layout's own digits are no menu (the game's question whether the save is deleted stands over them).
+static void StandIns(void)
+{
+    CHECK(Screens::TitleStandIn("\xEF\xBC\x91\xEF\xBC\x92\xEF\xBC\x93\xEF\xBC\x90\xEF\xBC\x99"));
+    CHECK(Screens::TitleStandIn("123456789012"));
+    CHECK(!Screens::TitleStandIn(""));
+    CHECK(!Screens::TitleStandIn("Continue"));
+    CHECK(!Screens::TitleStandIn("1 Continue"));
+    CHECK(!Screens::TitleStandIn("Reprendre"));
+    CHECK(!Screens::TitleStandIn("\xE7\xBB\xA7\xE7\xBB\xAD\xE6\xB8\xB8\xE6\x88\x8F"));   // Chinese
+    CHECK(!Screens::TitleStandIn("\xEF\xBC\x9A"));                                   // the full-width colon
+    CHECK(!Screens::TitleStandIn("\xEF\xBC"));                                       // cut off
+}
+
 int main(int argc, char **argv)
 {
     const std::string dir = argc > 1 && argv[1][0] != '-' ? argv[1] : "../lang", art = argc > 2 && argv[2][0] != '-' ? argv[2] : "../art/ui";
@@ -777,6 +791,7 @@ int main(int argc, char **argv)
     }
     UI::Design::SetGameFont(false);
     if (dump) { std::fprintf(dump, "]\n"); std::fclose(dump); return 0; }
+    StandIns();
     Files(art);
     std::printf("  layout: %d screens, %d problems; smallest text S %.0f: %s\n", screens, s_problems, s_smallest, s_smallestText.c_str());
     CHECK(s_problems == 0);

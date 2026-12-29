@@ -6,6 +6,47 @@ All notable changes to Stars Deluxe, one section per release
 
 ## [Unreleased]
 
+## [0.2.3]
+
+Fixes for Android, Mac and Windows. Install over the old version: your saves and settings stay.
+
+### Fixed
+
+- Deleting your save on the title screen (Up + B + X) shows the game's question again. The menu lay over it with made-up numbers.
+- Questions and lists: A counts once the page has been up for a moment and the button has been let go, in the Party, the Bag, the PC,
+  Link Trade and when a Pokémon learns a move or evolves.
+- Link Cable on Clamperl: B goes back. Clamperl stays as it is and the cable isn't used.
+- Link Trade: checking a Pokémon shows its whole page, and B there cancels the offer. X, Y and B on the page with both offers work
+  with the buttons too, not only by tap. The page about one Pokémon keeps its buttons to itself.
+- Link Battle: after Run, the answers show together with the question.
+- Party: after L + R during "Use item" our pages come back by themselves.
+- Boxes: after "Release" the game's question comes up first, then your answer counts.
+- Festival Plaza: the note in an empty guest list is translated (German, Spanish, Italian, Portuguese).
+- Ride page: the X menu no longer flashes up for a moment each time it opens, nor the game's own text box the first time.
+- Bag: after an evolution the message says who evolved ("Charmeleon evolved into Charizard!", it said Charizard twice).
+- PC, Details: X and A no longer open the Pokémon's menu unseen behind the page. Y goes back to the boxes first.
+- PC: A and X work whichever arrow the game is set to (START changes it). With the green one A did nothing.
+- Battle: the notes about Z-Power are in your language.
+- Battle Royal: the target buttons show the Pokémon of this battle. In a second Battle Royal they could still show those of the first.
+- Bag, Classic look: the word "Egg" no longer lies over the egg's picture in the party list.
+- Android: closing the game while it is still starting no longer freezes the app ("isn't responding"), and a start you end yourself
+  no longer counts as a crash.
+- Windows and Mac: a picture's soft shadow is soft again. The Pokémon on the Party and Summary pages looked drawn twice.
+- Battle Bag: an item opens through its own row, not through every item before it.
+- Bag: the lower screen no longer shows for a moment after No to switching held items.
+- Pokédex: the types belong to the form the game's own page shows.
+- Map: off in the X menu until the Rotom Dex is there, and ZR says so.
+- Wide screens: the Pokémon on the catch page and in the Pokédex keeps its shape.
+- Following Pokémon: left behind somebody it can't pass, it catches up and no longer slows the game. After a door it comes out
+  by itself, and it goes into its ball only where it can come out again.
+- Cutscene Skip lets go of a scene in which nothing has moved for 20 seconds.
+- Fewer small hitches: screen checks in Poké Pelago, Festival Plaza, the Party and the PC, and reads of the game's modules, run less often.
+- Android: saved shader files that were cut off are repaired, and the driver's file is saved when the app goes to the background.
+- Android with OpenGL ES: outlines are left out rather than drawn as dots where the driver doesn't give the picture's stencil.
+- Anime4K: its last pass works on drivers that refused it.
+- An incomplete `.cia` is refused before anything is installed.
+- Plates in battle: the level and PP words are in the menus' language.
+
 ## [0.2.2]
 
 Fixes for Android, Mac and Windows, and online play and the new menus for iPhone and iPad. Install over the old version: your

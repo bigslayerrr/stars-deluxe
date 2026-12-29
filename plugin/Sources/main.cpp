@@ -897,6 +897,7 @@ namespace CTRPluginFramework
     static u64 s_profLast = 0;
     static u32 s_profPasses = 0;
     static bool s_profOn = false;     // "prof on": checkpoints cost a system call each, so off in play
+    static bool s_fieldCompare = false; // "field compare on|off"
     static bool s_latencyOn = false;  // "latency on|off": press -> scene / first HD frame timings
     static void ProfStart(void)
     {
@@ -1405,6 +1406,10 @@ namespace CTRPluginFramework
                 ? OneScreen::SetWidescreenAspect(aspect)
                 : "widescreen: invalid aspect (use 0, off, a positive float, 16:9 or 21:9)", false);
         }
+        else if (line == "field state")
+            WriteLog(OneScreen::CompareFieldState(s_game->offsets.sceneManager, true), false);
+        else if (line == "field compare on" || line == "field compare off")
+            s_fieldCompare = line == "field compare on";
         else if (line == "scene")
             WriteLog("scene: " + OneScreen::SceneModule(s_game->offsets.sceneManager), false);
         else if (line == "heapguard")
@@ -2268,6 +2273,11 @@ namespace CTRPluginFramework
 
         OneScreen::CutsceneSkipFrame(scene == OneScreen::SceneField, scene == OneScreen::SceneField
                                       && OneScreen::FieldState(s_game->offsets.sceneManager) == OneScreen::FieldStateMenu);
+        {
+            const std::string skipLog = OneScreen::CutsceneSkipTakeLog();
+            if (!skipLog.empty())
+                WriteLog(skipLog, false);
+        }
         ProfMark("CutsceneSkipFrame");
 
         const std::string battleWideLog = OneScreen::BattleWidescreenFrame(s_game->offsets.sceneManager);
@@ -2428,6 +2438,8 @@ namespace CTRPluginFramework
         ProfMark("BattleTreeUpdate");
         OneScreen::OnlinePlazaUpdate(scene, s_game->offsets.sceneManager);
         {
+            const std::string flowLog = OneScreen::OnlineFlowTakeLog();
+            if (!flowLog.empty()) WriteLog(flowLog, false);
             const std::string onlineLog = OneScreen::OnlinePlazaTakeLog();
             if (!onlineLog.empty())
                 WriteLog(onlineLog, false);
@@ -2533,6 +2545,11 @@ namespace CTRPluginFramework
             WriteLog(Utils::Format("overlay: motion tag %u used twice in one list (scene %s)", (unsigned)dup, scene.c_str()), false);
 
         const int fieldState = scene == "FieldRo" ? OneScreen::FieldState(s_game->offsets.sceneManager) : -1;
+        if (s_fieldCompare)   // QA: the field state's two ways, a line at every change
+        {
+            const std::string both = OneScreen::CompareFieldState(s_game->offsets.sceneManager, false);
+            if (!both.empty()) WriteLog(both + " (" + scene + ")", false);
+        }
         {
             // The game's screen-edge blur (overworld): upscaled by the emulator it shows as a ghosted
             // border (tester, Mac alpha.8). v1.2 0x42F33C is "beq +8" (0A000000) before the branch to
@@ -2619,10 +2636,13 @@ namespace CTRPluginFramework
                 {
                     s_charmTick = 0;
                     const OneScreen::BagState bag = OneScreen::ReadBag();
+                    // The whole pocket in one checked read: one system call per slot was a small hitch a second.
+                    static u32 s_keyItems[OneScreen::BagPocketMaxSlots];
+                    const bool copied = OneScreen::CopyBagPocket(bag, OneScreen::Pocket::KeyItems, s_keyItems);
                     bool charm = false;
-                    for (u32 i = 0; bag.valid && i < bag.capacity[(int)OneScreen::Pocket::KeyItems] && !charm; i++)
-                        charm = OneScreen::ReadBagSlot(bag, OneScreen::Pocket::KeyItems, i).item == 632;
-                    if (bag.valid)
+                    for (u32 i = 0; copied && i < bag.capacity[(int)OneScreen::Pocket::KeyItems] && !charm; i++)
+                        charm = OneScreen::DecodeBagSlot(s_keyItems[i]).item == 632;
+                    if (copied)
                         OneScreen::ShinyOddsSetCharm(charm);
                 }
             }

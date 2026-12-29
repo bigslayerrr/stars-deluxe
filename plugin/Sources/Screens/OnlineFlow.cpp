@@ -13,6 +13,7 @@
 #include "InputCapture.hpp"
 #include "Cursor.hpp"
 #include "LinkGuard.hpp"
+#include "Panel.hpp"
 #include "Screens/Dialogue.hpp"
 #include "Screens/FestivalPlaza.hpp"
 #include "Screens/OnlineTrade.hpp"
@@ -20,6 +21,7 @@
 #include "Screens/LinkTimes.hpp"
 #include "Screens/PlazaStyled.hpp"
 #include "Screens/PromptTaps.hpp"
+#include "Screens/SubScreens.hpp"
 #include "UI/Device.hpp"
 #include "UI/Record.hpp"
 #include "UI/SplitLayer.hpp"
@@ -301,6 +303,13 @@ namespace OneScreen
     static u32 s_capKeys = 0;
     static bool s_checking = false;         // 08's X / Y opened the game's status page
     static bool s_checkSeen = false;        // ... and the HD details page has shown it
+    static u32 s_checkWait = 0;             // frames until it has to be up: no A meanwhile, the game's cursor stands on Trade
+    static bool s_overOffer = false;        // the page about one Pokemon is up over 08, however it was opened
+    static u32 s_offerAgo = 1000;           // frames since 08 was up
+    static u32 s_pageAgo = 1000;            // frames since such a page was readable
+    static std::string s_logLine;           // OnlineFlowTakeLog
+
+    bool OnlineFlowOverOffer(void) { return s_overOffer; }
 
     // Begun or ended only when the set changes. Never touch: A taps the game's button.
     static void Capture(u32 keys, bool stick)
@@ -316,6 +325,22 @@ namespace OneScreen
         InputCaptureBegin(keys, stick, false, CaptureOnlineFlow);
         s_capturing = true;
     }
+
+    // With the game's L = A, L is also half of L + R (the game's own screen): it counts as A when it is let go without R.
+    struct LAsA
+    {
+        bool down = false, clean = false;
+        // Every frame. `may`: an A pressed now would count. True: L was let go, and counts.
+        bool Step(bool on, u32 held, bool may)
+        {
+            const bool l = on && (held & KEY_L) != 0;
+            if (l && !down) clean = may;
+            if (l && (held & KEY_R)) clean = false;
+            const bool out = on && down && !l && clean;
+            down = l;
+            return out;
+        }
+    };
 
     static void Tap(int x, int y)
     {
@@ -374,19 +399,44 @@ namespace OneScreen
     {
         // 08's game buttons are touch only (Command_01..03, right column; gate 18 Dec).
         if (answer < 1 || answer > 3) return;
+        OnlineTradeFreeTouch();     // 08 keeps every touch from the game while it takes taps itself: X, Y and B did nothing
         Tap(295, 79 + 28 * answer);
         s_tapHold = 20;
         if (answer < 3) { s_checking = true; s_checkSeen = false; }
+        s_checkWait = answer < 3 ? 60 : 0;
+    }
+
+    std::string OnlineFlowTakeLog(void)
+    {
+        std::string out;
+        out.swap(s_logLine);
+        return out;
     }
 
     void OnlineFlowUpdate(const std::string &scene)
     {
         NativePrompt p;
         OnlineNativeText text;
-        // Over the trade box only the game's message window ("A communication partner has
-        // ended the trade...", waiting for A) comes through: 07 would show the partner still
-        // choosing (gate 18 Dec).
-        const bool tradeBox = OnlineTradeShown() && scene == "Box";
+        // The page about one Pokemon over 08: from X / Y, a tap, or A on the game's own cursor. The game's answers may read as gone
+        // for a moment before it comes, and the page itself for a moment while it's up: half a second and 10 frames are let pass.
+        // The box, or 08 again without the page, ends it at once.
+        const bool detailsUp = OnlineTradeBoxActive() && BoxDetailsShown();
+        s_offerAgo = OnlineTradeOfferShown() ? 0 : std::min<u32>(s_offerAgo + 1, 1000);
+        s_pageAgo = detailsUp ? 0 : std::min<u32>(s_pageAgo + 1, 1000);
+        const bool overOffer = (detailsUp || !OnlineTradeShown()) && (s_overOffer || s_offerAgo <= 30 || s_checkWait > 0) && s_pageAgo <= 10;
+        if (overOffer) s_checking = detailsUp;
+        else if (s_overOffer) s_checking = s_checkSeen = false;     // over, however it ended: the next Summary's B is its own
+        if (overOffer != s_overOffer)
+        {
+            char line[96];
+            std::snprintf(line, sizeof(line), "online: the page over both offers %s, %u frames after the offers", overOffer ? "up" : "gone", (unsigned)s_offerAgo);
+            s_logLine = line;
+        }
+        s_overOffer = overOffer;
+        if (s_checkWait > 0) s_checkWait--;
+
+        // The same under the page about one Pokemon: 08 is away there, and the game's own question came up as a card over the page.
+        const bool tradeBox = detailsUp || s_overOffer || (OnlineTradeShown() && scene == "Box");
         const bool ours = OnlineBattleShown() || (OnlineTradeShown() && !tradeBox) || OnlinePlazaShown();
         // An answer the game takes as a key: pressed once the player's A is up. Until then the end of our capture still hides A
         // from the game (MaskPadSamples), a press of ours with it. The card stays down meanwhile, so nothing takes A back.
@@ -450,6 +500,17 @@ namespace OneScreen
 
         u32 want = 0;
         bool stick = false;
+        const bool lIsA = GameLIsA();
+        const u32 aKeys = KeysOfA(lIsA);
+        const u32 nowMs = (u32)osGetTime();
+        // What is asked. A counts once nobody has pressed it for 0.4 s since it came up (KeyGuard): entry 0 is mostly "Yes".
+        u32 asked = TapGuard::Of(p.card.title, TapGuard::Of(p.card.body, (u32)p.kind));
+        for (const std::string &c : p.card.choices) asked = TapGuard::Of(c, asked);
+        static KeyGuard s_cardGuard, s_lGuard;
+        static LAsA s_cardL, s_offerL;
+        const u32 heldNow = CaptureRealHeld() | CaptureRealPressed();
+        const bool cardA = n > 0 && s_cardGuard.Settled(asked, (heldNow & aKeys) != 0, nowMs);
+        const bool cardL = s_cardL.Step(lIsA && n > 0, heldNow, cardA);
         // Two choices side by side (no body: ChoiceModal) also step with left / right.
         const bool sideBySide = n == 2 && p.card.body.empty();
         // The Plaza's menus and guest list close on the game's touch Back (bottom left), not B.
@@ -469,9 +530,26 @@ namespace OneScreen
         else if (OnlineTeamPickShown())
             want = KEY_START;
         else if (OnlineTradeOfferShown())
+        {
             want = KEY_B | KEY_X | KEY_Y;
-        else if (s_checking && BoxDetailsShown())
-            want = KEY_B;
+            // The game's cursor starts on Trade: the A that offered ours, pressed once more, said yes to a Pokémon only just shown,
+            // or to the one the partner had just changed theirs for.
+            static KeyHold s_offerHold;
+            if (s_offerHold.Keep(OnlineTradeOfferKey(), (heldNow & KEY_A) != 0, nowMs)) want |= KEY_A;
+            // L is never the game's here: let go without R, it is the game's A.
+            if (lIsA) want |= KEY_L;
+            const bool lMay = s_lGuard.Settled(OnlineTradeOfferKey(), (heldNow & KEY_L) != 0, nowMs) && !(want & KEY_A) && s_checkWait == 0;
+            if (s_offerL.Step(lIsA, heldNow, lMay) && !(want & KEY_A)) ButtonsPress(KEY_A, 4);
+            if (s_checkWait > 0) want |= aKeys;
+        }
+        else if (s_overOffer && !p.card.okChip && !OnlinePlazaShown())     // a card of ours (the connection was lost): its A closes it
+        {
+            // The game's four answers are still there below, with its cursor on one of them: only our B counts, as Cancel's tap.
+            want = KEY_B | KEY_X | KEY_Y | PartyKeys | aKeys;
+            stick = true;
+        }
+        else if (s_checkWait > 0 && !p.card.okChip && !OnlinePlazaShown())
+            want = aKeys;       // 08 went before the page came
         // 07 with the game's cursor in the party (or a move of ours on its way there): the D-pad and the circle pad are ours.
         const int partySlot = OnlineTradePartySlot();
         if (want != 0 || p.kind != NativeKind::None) { s_partyLeft = 0; s_partyOwn = 0; }   // something else came up: no more presses
@@ -479,7 +557,8 @@ namespace OneScreen
         const bool party = want == 0 && p.kind == NativeKind::None && (partySlot >= 0 || partyBusy);
         if (party)
         {
-            want = PartyKeys;
+            // No A before the game's cursor is where 07 shows it going: it offered the Pokémon on the way.
+            want = PartyKeys | (partyBusy ? aKeys : 0u);
             stick = true;
         }
         if (s_checking && BoxDetailsShown()) s_checkSeen = true;
@@ -492,9 +571,33 @@ namespace OneScreen
         const std::vector<UI::Theme::PromptHit> hits = s_drawOn ? s_hits : std::vector<UI::Theme::PromptHit>();
         const std::vector<UI::Rect> plates = s_drawOn ? s_plates : std::vector<UI::Rect>();
         s_lock.Unlock();
-        const bool takes = p.kind != NativeKind::None && (!hits.empty() || !plates.empty()) && UI::Record::HostTapsOnPicture();
-        s_takesTaps = takes;
-        CursorHideTouch(TouchOwner, takes);
+        // Not while the game's own screen is up (L + R): a finger there is the game's.
+        const bool takes = p.kind != NativeKind::None && (!hits.empty() || !plates.empty()) && UI::Record::HostTapsOnPicture()
+                           && GetPanelMode() == PanelMode::Off;
+        // The page about one Pokemon: a finger on the picture fell through to the game's list below it ("Trade" lies under the
+        // model). It is ours there, and the drawn Back is B.
+        const bool pageTaps = detailsUp && p.kind == NativeKind::None && !OnlinePlazaShown() && UI::Record::HostTapsOnPicture()
+                              && GetPanelMode() == PanelMode::Off;
+        s_takesTaps = takes || pageTaps;    // told, or a device with a second screen keeps a finger on the picture to itself
+        CursorHideTouch(TouchOwner, takes || (pageTaps && s_tapHold == 0));
+        bool tapBack = false;
+        {
+            // Answers when the finger lifts, as on the cards: a touch still down would hide our own tap below.
+            static bool s_pageWas = false, s_onBack = false;
+            static u32 s_pageSince = 0;
+            u32 tx = 0, ty = 0;
+            const bool touching = CaptureRealTouch(tx, ty);
+            if (!pageTaps) { s_pageSince = (u32)osGetTime(); s_onBack = false; }
+            else if (touching && !s_pageWas && (u32)osGetTime() - s_pageSince >= TapGuard::FreshMs)
+            {
+                float fx, fy;
+                TouchToLayer(tx, ty, fx, fy);
+                s_onBack = fx >= 12.f && fx < 102.f && fy >= 200.f && fy < 230.f;    // the corner all looks draw it in
+            }
+            else if (!touching && s_pageWas) { tapBack = s_onBack; s_onBack = false; }
+            s_pageWas = touching;
+        }
+        if (tapBack && !s_checking) ButtonsPress(KEY_B, 3);     // a Summary: the game's own way back
         // What the touch went down on counts when it lifts: the finger is off the screen by
         // then, so the game's own button tapped below isn't hidden as a held touch.
         u32 tapKeys = 0;
@@ -505,8 +608,6 @@ namespace OneScreen
             static u32 s_downKeys = 0, s_downAsked = 0;
             // The second tap of a double tap never answers what came up after the first.
             static TapGuard s_guard;
-            u32 asked = TapGuard::Of(p.card.title, TapGuard::Of(p.card.body, (u32)p.kind));
-            for (const std::string &c : p.card.choices) asked = TapGuard::Of(c, asked);
             const bool settled = takes && s_guard.Settled(asked, (u32)osGetTime());
             if (!takes) s_guard.Forget();
             u32 tx = 0, ty = 0;
@@ -551,6 +652,8 @@ namespace OneScreen
             u32 pressed = CaptureRealPressed();
             if (n > 0)
             {
+                if (!cardA) pressed &= ~(u32)KEY_A;
+                if (cardL) pressed |= KEY_A;
                 if (tapChoice >= 0) { s_cursor = tapChoice; pressed |= KEY_A; }
                 pressed |= tapKeys;
             }
@@ -621,14 +724,14 @@ namespace OneScreen
                                                                        : key == KEY_DLEFT ? PartyDir::Left : PartyDir::Right);
                     s_partyLeft = m.steps;
                     s_partyOwn = m.own ? key : 0u;
-                    PartyPresses(partySlot);       // the first press at once
+                    if (PartyPresses(partySlot)) Capture(want | aKeys, stick);      // the first press at once
                 }
             }
             else if (OnlineTradeOfferShown())
             {
                 OnlineFlowTradeAnswer((pressed & KEY_X) ? 1 : (pressed & KEY_Y) ? 2 : (pressed & KEY_B) ? 3 : 0);
             }
-            else if (s_checking && (pressed & KEY_B))
+            else if (s_checking && (tapBack || (pressed & KEY_B)))
             {
                 // The status page keeps 08's four buttons; only Cancel leaves it (the offer is
                 // withdrawn: the box again).

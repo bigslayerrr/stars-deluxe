@@ -663,11 +663,17 @@ namespace OneScreen
             return;
         }
         const Pk7 &a = s_flow.before.slots[slot].mon, &b = s_partyState.slots[slot].mon;
+        if (s_flow.item == LinkCableItem && LinkCableBackedOut() && a.species == b.species)
+        {
+            log.push_back("bag: back from the Link Cable's question");
+            return;
+        }
         BagResult r = BaseResult(countAfter);
         r.picked = true;
         // An Egg is "Egg", as in the Party and the Summary: an Egg can carry its Pokémon's name, which the
         // message must not tell. The log keeps the name the game has.
-        const std::string nickname = MonName(b);
+        // Without a nickname an evolution changes the name too: the one it had ("Charizard evolved into Charizard!").
+        const std::string nickname = MonName(a.species != b.species ? a : b);
         r.mon = b.isEgg ? std::string(TR("mon.egg", "Egg", "Name shown for an Egg. Max 10")) : nickname;
         r.hpBefore = a.hp;
         r.hpAfter = b.hp;

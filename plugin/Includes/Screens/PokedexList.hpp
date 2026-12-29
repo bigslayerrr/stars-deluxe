@@ -74,7 +74,8 @@ namespace OneScreen
     // ZukanData offsets (from the object; +0 is its vtable, +4 the magic).
     static const u32 DexZukanCaught = 0x8C;                     // bit species-1
     static const u32 DexZukanSeen[4] = { 0xF4, 0x180, 0x20C, 0x298 };  // male, female, shiny male, shiny female
-    static const u32 DexZukanBytes = 0x298 + 0x8C;              // what DexStateOf reads
+    static const u32 DexZukanShown[4] = { 0x324, 0x3B0, 0x43C, 0x4C8 };  // the same four: the one form the game's own pages show
+    static const u32 DexZukanBytes = 0x4C8 + 0x8C;              // what DexStateOf and DexFormOf read
 
     enum class DexState : u8 { Unseen, Seen, Caught };
     // As the game's 0x4C7A7C (caught) and 0x4C7B7C (seen: any form in any of

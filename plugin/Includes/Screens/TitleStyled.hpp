@@ -26,6 +26,9 @@ namespace Screens
         bool reduced = false, still = false;        // Menu Motion Reduced; Off
     };
 
+    // The layout's own stand-in text (digits only, full width or not): the game hasn't filled in its menu. It never does
+    // for its question whether the save is deleted (Up + B + X on the title), which stands over the empty layout.
+    bool TitleStandIn(const std::string &text);
     void DrawTitleMenu(UI::Canvas &canvas, const TitleView &v, bool honey, const TitleClock &c);
     bool TitleMenuMoving(const TitleClock &c);
     // What is drawn as chosen: the game's cursor's place; -1 (nothing) if that isn't drawn. Never another one: A is the

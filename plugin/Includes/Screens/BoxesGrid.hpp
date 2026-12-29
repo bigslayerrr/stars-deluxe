@@ -23,13 +23,16 @@ namespace OneScreen
     // Pick up the Pokémon at `cursor`: tap its slot (the game opens its slot
     // menu), tap Move; done when the game holds it. Starts with the Box
     // screen idle.
-    const ActionDef &BoxesPickAction(u32 cursor);
+    // `pickUp`, the game's way of picking up as read (Box.hpp). Blue (1): a tap on the slot picks it up without a menu, so only
+    // the slot is tapped, never again (a second tap would put it down) and never Move. Green (2): a tap only starts marking an
+    // area, so START makes the arrow red first. Red or not read (0, -1): as above.
+    const ActionDef &BoxesPickAction(u32 cursor, int pickUp = -1);
     // Drop the held Pokémon at `cursor` (a Pokémon already there swaps
     // places); done when the Box screen is idle again.
     const ActionDef &BoxesDropAction(u32 cursor);
     // Stars Deluxe: open the game's menu for the Pokemon at `cursor` (Move, Summary, Held
     // Item, Marking, Release) and leave it up for the player.
-    const ActionDef &BoxesMenuAction(u32 cursor);
+    const ActionDef &BoxesMenuAction(u32 cursor, int pickUp = -1);
     // Previous / next box: tap the arrow next to the box name. Works with or
     // without a held Pokémon.
     const ActionDef &BoxesTurnAction(bool next);

@@ -36,6 +36,9 @@ namespace OneScreen
     static const u32 ParamOffers = 0x3C;
     // Work: +0 the parameter block, +0x1C 6 PokemonParam* (the screen's party).
     static const u32 WorkParam = 0x00, WorkParty = 0x1C;
+    // The object DrawWorkRef names is the page's state: +0 the work, +4 the parameter block, +0x66 the three ways of picking
+    // up (red, blue, green), one flag each.
+    static const u32 StateParam = 0x04, StatePickUp = 0x66, StateSize = 0x70;
 
     static u8 Read8(u32 address)
     {
@@ -180,6 +183,11 @@ namespace OneScreen
                     view.partyValid = false;
                 view.party[i] = p;
             }
+            if (Readable(ref, StateSize) && Read32(ref + StateParam) == param)
+            {
+                const u8 flags[3] = { Read8(ref + StatePickUp), Read8(ref + StatePickUp + 1), Read8(ref + StatePickUp + 2) };
+                view.pickUp = BoxOneOfThree(flags);
+            }
             // A link trade's offers (PokemonParams; which is whose is told by name and PID: the
             // reader compares them with the names on screen and its own offer).
             for (u32 i = 0; i < BoxView::OfferSlots; i++)
@@ -294,7 +302,8 @@ namespace OneScreen
         if (!view.valid)
             return out + "\n  box screen: not open";
         out += Utils::Format("\n  box screen: box %lu, mode %s, cursor %lu, draw %08lX", view.tray + 1,
-                             BoxModeName(view.mode), view.cursor, view.draw);
+                             BoxModeName(view.mode), view.cursor, view.draw)
+             + Utils::Format(", pick-up %d", view.pickUp);
         if (view.partyValid)
         {
             out += "\n  box screen party:";

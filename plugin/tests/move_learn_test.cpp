@@ -207,6 +207,76 @@ static void TestPages(void)
     CHECK(menu.Page() == LearnPage::Choose && menu.Cursor() == 0);
 }
 
+// Two moves in one evolution, and A pressed quickly in the field: the game's list and its "Forget this move?" can be up behind the
+// first result, or with nothing of ours. No A goes there.
+static void TestUnseen(void)
+{
+    LearnSnapshot none, snap = AskSnap(), confirm = AskSnap();
+    none.field = snap.field = confirm.field = true;
+    confirm.stage = LearnStage::Confirm;
+    const auto done = [&](MoveLearnMenu &menu) {
+        Idle(menu, snap, MoveLearnMenu::ShowFrames + 2);
+        menu.Update(snap, LearnKeys::A);
+        CHECK(menu.Update(snap, LearnKeys::A).action != nullptr);
+        menu.ActionDone(true);
+        CHECK(menu.Page() == LearnPage::Done);
+        CHECK(!menu.Update(snap, 0).capture);       // the one just answered
+        const LearnOutput out = Idle(menu, none, 5);
+        CHECK(menu.Page() == LearnPage::Done && !out.capture && !out.holdA);      // its messages are read on
+    };
+    MoveLearnMenu second;
+    done(second);
+    for (u32 i = 1; i < MoveLearnMenu::ShowFrames; i++)
+        CHECK(second.Update(snap, 0).capture && second.Page() == LearnPage::Done);
+    CHECK(Idle(second, snap, 2).capture && second.Page() == LearnPage::Choose);
+
+    MoveLearnMenu past;
+    done(past);
+    CHECK(past.Update(confirm, 0).holdA && past.Page() == LearnPage::Hidden);
+    LearnOutput out = Idle(past, confirm, 44);
+    CHECK(out.holdA && !out.capture);
+    out = past.Update(snap, 0);                     // B sent it back to its list
+    CHECK(out.capture && !out.holdA);
+    Idle(past, snap, MoveLearnMenu::ShowFrames);
+    CHECK(past.Page() == LearnPage::Choose);
+
+    MoveLearnMenu quick;
+    Idle(quick, none, 3);
+    CHECK(quick.Update(confirm, 0).holdA);          // from its first frame
+    confirm.field = false;                          // in battle nothing sends it back: the game keeps its keys
+    MoveLearnMenu battle;
+    CHECK(!battle.Update(confirm, 0).holdA);
+}
+
+// While A is kept from the game's "Forget this move?", the B that sends it back to its list goes out until it is there: one the game
+// missed would have left the player without an A.
+namespace rescue
+{
+    namespace Screens = OneScreen::Screens;
+    namespace Key { enum : u32 { B = 2 }; }
+    static struct { bool visible = false; bool Visible(void) const { return visible; } } s_menu;
+    static bool s_acting = false;
+    static std::vector<u32> s_sent;
+    static void ButtonsPress(u32 keys, u32) { s_sent.push_back(keys); }
+    static void Frame(LearnStage stage)
+    {
+        const struct { bool field; LearnStage stage; } read = { true, stage };
+        const bool running = false;
+        std::vector<std::string> log;
+        {
+#include "build/learn_rescue.inc"
+    }
+}
+static void TestRescue(void)
+{
+    for (int i = 0; i < 44; i++) rescue::Frame(LearnStage::Confirm);
+    CHECK(rescue::s_sent.empty());
+    for (int i = 44; i < 200; i++) rescue::Frame(LearnStage::Confirm);
+    CHECK(rescue::s_sent == std::vector<u32>(4, 2u));       // at 45, 90, 135, 180
+    for (int i = 0; i < 100; i++) rescue::Frame(LearnStage::List);
+    CHECK(rescue::s_sent.size() == 4);
+}
+
 static void TestSkipAndFailure(void)
 {
     MoveLearnMenu menu;
@@ -517,6 +587,8 @@ int main(int argc, char **argv)
     TestMovePack();
     TestRealMoveData(argc > 2 ? argv[2] : nullptr);
     TestPages();
+    TestUnseen();
+    TestRescue();
     TestSkipAndFailure();
     TestUnread();
     TestActions();

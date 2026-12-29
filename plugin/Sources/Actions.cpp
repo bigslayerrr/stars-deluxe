@@ -199,6 +199,12 @@ namespace OneScreen
             s_pelagoLock.Unlock();
             return;
         }
+        static PerfGate::ReadPace s_pace[2];   // a loading screen swaps far more often than it shows (PerfGate.hpp)
+        if (!s_pace[screen.IsTop ? 1 : 0].Due(osGetTime(), PerfGate::ReadGap))
+        {
+            s_pelagoLock.Unlock();
+            return;
+        }
         // In widescreen the game's top-screen 2D is squeezed about x=200 (Widescreen.cpp), so
         // points measured at 5:3 move toward the centre. Without this the leave question was
         // never recognised at 16:9 and Poké Pelago could not be left.
@@ -241,7 +247,8 @@ namespace OneScreen
     static void SampleFestival(const Screen &screen)
     {
         if (screen.IsTop || s_festivalLock.TryLock()) return;
-        if (s_festivalWatching)
+        static PerfGate::ReadPace s_pace;   // as for Poké Pelago
+        if (s_festivalWatching && s_pace.Due(osGetTime(), PerfGate::ReadGap))
         {
             // Tolerant unless [display] tolerant_checks = off.
             const FbSource src = { GetLayout(screen), (s32)BottomWidth };
@@ -508,7 +515,8 @@ namespace OneScreen
             s_xmenuFrame = s_frames;
             PerfGate::CountXMenuRead();
         }
-        if (want & PerfGate::WantParty)
+        static PerfGate::ReadPace s_partyPace;
+        if ((want & PerfGate::WantParty) && s_partyPace.Due(osGetTime(), PerfGate::ReadGap))
         {
             const FbSource src = { fb, (s32)BottomWidth };
             s_partyListSeen = PartyListAt({ &src, ReadFb }, s_tolerantChecks);

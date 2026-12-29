@@ -1200,6 +1200,13 @@ namespace OneScreen
     }
 
     static constexpr u32 TouchOwner = 1u << 21;     // CursorHideTouch (OnlineBattle has 1 << 20)
+    static u32 s_free = 0;          // frames the game's own touch screen stays open for an answer of ours
+
+    void OnlineTradeFreeTouch(void)
+    {
+        s_free = 20;
+        CursorHideTouch(TouchOwner, false);
+    }
 
     // Taps on the button hints (phones, Mac): as if the button were pressed. On both offers' page the hints are the answers
     // themselves: Trade goes through the game's cursor, wherever that is, the others through the game's own buttons. The current
@@ -1214,7 +1221,6 @@ namespace OneScreen
         static u32 s_tradeFor = 0;      // the two Pokémon that tap said yes to, or what that window asked
         static int s_answer = 0;        // X, Y or B there, until the finger is off
         static u32 s_answerFor = 0;     // what that was asked
-        static u32 s_free = 0;          // frames the game's own touch screen stays open for that
         static bool s_answered = false; // a tap has answered s_answeredFor
         static u32 s_answeredFor = 0;
         s_lock.Lock();
@@ -1255,8 +1261,7 @@ namespace OneScreen
             const int answer = s_answer;
             s_answer = 0;
             if (question != s_answerFor) return;
-            s_free = 20;
-            CursorHideTouch(TouchOwner, false);
+            OnlineTradeFreeTouch();
             s_answered = true; s_answeredFor = question;
             OnlineFlowTradeAnswer(answer);
             return;
@@ -1727,7 +1732,13 @@ namespace OneScreen
     bool OnlineTradeBoxActive(void) { return s_boxActive; }
     bool OnlineTradeShown(void) { return s_screenNow != TradeScreen::None; }
     bool OnlineTradeTakesTaps(void) { return s_takesTaps; }
-    bool OnlineTradeOfferShown(void) { return s_screenNow == TradeScreen::Offer; }
+    // Never under the page about one Pokemon: in that page's first frame this still said yes, and 08's keys were given up for good.
+    bool OnlineTradeOfferShown(void) { return s_screenNow == TradeScreen::Offer && !BoxDetailsShown(); }
+    u32 OnlineTradeOfferKey(void)
+    {
+        const OnlineMonCard &c = s_offerNow.theirs;
+        return (TapGuard::Of(c.mon.name, 1) ^ c.pid) * 16777619u + (u32)c.mon.level;
+    }
     int OnlineTradePartySlot(void)
     {
         if (s_screenNow != TradeScreen::Box || !s_boxActive || !s_boxNow.choices.empty()) return -1;

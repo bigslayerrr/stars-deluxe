@@ -892,7 +892,7 @@
     "note": "Settings help card (the game's own option). Max 120"
   },
   "settings.help.ui_style": {
-    "text": "L’apparence des menus et combats. Bord Alola : plaques hexagonales et bandes. Nid d’abeille : capsules et gemmes.",
+    "text": "L’apparence des menus et combats. Bord Alola : plaques hexagonales et bandes. Alvéoles : capsules et gemmes.",
     "note": "Settings help card. Max 120"
   },
   "settings.help.ultra_space": {
@@ -3423,6 +3423,10 @@
     "text": "Mode photo : impossible pour le moment",
     "note": "Notice when photo mode can't start. Max 44"
   },
+  "notice.map_later": {
+    "text": "La carte arrive avec Motisma",
+    "note": "Notice when the map is asked for before the player has the Rotom Dex. Max 40"
+  },
   "online.internet.title": {
     "text": "Il fallait les serveurs Nintendo.",
     "note": "Online: the heading where the game wants the Internet (GTS, Wonder Trade, Battle Spot). Max 34"
@@ -3430,5 +3434,45 @@
   "online.internet.body": {
     "text": "Ils sont fermés. Les échanges et combats entre amis fonctionnent toujours.",
     "note": "Online: the line under online.internet.title. Max 80"
+  },
+  "online.party": {
+    "text": "Équipe",
+    "note": "Prompt on the Plaza: open the party. Max 12"
+  },
+  "online.card.ability": {
+    "text": "TALENT",
+    "note": "Online trade card row label, capitals. Max 16"
+  },
+  "online.card.item": {
+    "text": "OBJET TENU",
+    "note": "Online trade card row label, capitals. Max 16"
+  },
+  "online.card.none": {
+    "text": "Aucun",
+    "note": "Online trade card: no held item. Max 12"
+  },
+  "online.choose": {
+    "text": "Choisir",
+    "note": "Online screens: A prompt. Max 14"
+  },
+  "online.yes": {
+    "text": "Oui",
+    "note": "Online screens: A prompt on a question card. Max 10"
+  },
+  "online.no": {
+    "text": "Non",
+    "note": "Online screens: B prompt on a question card. Max 10"
+  },
+  "online.ok": {
+    "text": "OK",
+    "note": "Online screens: A prompt on a yes/no card. Max 10"
+  },
+  "online.back": {
+    "text": "Retour",
+    "note": "Online screens: B prompt. Max 14"
+  },
+  "battle.target.you": {
+    "text": "Vous",
+    "note": "Classic battle target choice: the place of the Pokémon using the move, when it can't be picked. Max 10"
   }
 }

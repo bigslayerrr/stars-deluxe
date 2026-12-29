@@ -58,6 +58,9 @@ int main()
     }
     assert(FieldFovY(0.8f, 1.5f, 4.0f/3.0f) == 0.8f);
     assert(PerspectiveAspect(4.0f/3.0f, 21.0f/9.0f) == 4.0f/3.0f);
+    // The menus' Pokemon viewer: as wide on the picture as on the 3DS.
+    assert(ViewerScaleX(0.0f) == 1.0f && ViewerScaleX(400.0f/240.0f) == 1.0f && ViewerScaleX(NAN) == 1.0f);
+    assert(std::fabs(ViewerScaleX(16.0f/9.0f) - 0.9375f) < 1e-6f && std::fabs(ViewerScaleX(21.0f/9.0f) * (21.0f/9.0f) - 400.0f/240.0f) < 1e-6f);
     assert(!TopPerspective(stock + 0.002f));
     assert(TopPerspective(stock + 0.0009f));
     assert(TopPerspective(1.67f));   // battle send-out / ball close-up cameras

@@ -14,6 +14,7 @@
 #include "Framebuffer.hpp"
 #include "Panel.hpp"
 #include "PartyData.hpp"
+#include "PerfGate.hpp"
 #include "Screens/BattleVideo.hpp"
 #include "Screens/Options.hpp"
 #include "Screens/RidePager.hpp"
@@ -300,7 +301,8 @@ namespace OneScreen
         if (!screen.IsTop)
         {
             const int index = s_sampling;
-            if (index >= 0 && !s_lock.TryLock())
+            static PerfGate::ReadPace s_pace;   // a loading screen swaps far more often than it shows
+            if (index >= 0 && s_pace.Due(osGetTime(), PerfGate::ReadGap) && !s_lock.TryLock())
             {
                 SampleBottom(screen, index);
                 s_lock.Unlock();
@@ -524,7 +526,13 @@ namespace OneScreen
 
         // The Ride Pager's dock leaves the field in view: the game's prompt bar and dim behind
         // it go too (Widescreen.cpp).
-        SetRidePromptHidden(active == 3 && UI::Record::HostActive());
+        // The first time in a game the list can be read a few frames after the prompt is drawn, and it
+        // flashed up: from the Y press that opens the pager it's gone too.
+        static u32 s_yAt = 0;
+        if (s_active < 0 && scene == SceneField && (ButtonsGameHeld() & (u32)Key::Y) != 0)
+            s_yAt = s_frames;
+        const bool opening = s_enabled && s_yAt != 0 && s_frames - s_yAt < 30 && scene == SceneField;
+        SetRidePromptHidden((active == 3 || opening) && UI::Record::HostActive());
 
         // (Latched before Leave() forgets that the pager was up: the pager closes while the
         // scene is still the field, after X; the scene then goes through "" to the help page.)

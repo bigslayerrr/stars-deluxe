@@ -103,8 +103,8 @@ namespace Screens
     {
         if (!UI::Slices::On(canvas)) return;
         const Tone &k = honey ? HoneyTone : EdgeTone;
-        // Over our own Bag or the game's; it has no way back, so no B.
-        Card(Under(canvas, k, c, 109, 0.6f), k, v.text, false, { v.answers[0], v.answers[1] }, v.cursor, Choose(false), c, plates);
+        // Over our own Bag or the game's; B goes back to it.
+        Card(Under(canvas, k, c, 109, 0.6f), k, v.text, false, { v.answers[0], v.answers[1] }, v.cursor, Choose(true), c, plates);
     }
 }
 }

@@ -21,6 +21,8 @@ namespace OneScreen
     // The "What will Clamperl become?" card is up and has the keys (plugin thread).
     bool LinkCableAsking(void);
     bool LinkCableTakesTaps(void);     // its answers take taps (phones, Mac), only in the new looks
+    // The player went back from the question to the Bag since the last call: nothing was used, nothing to say about it.
+    bool LinkCableBackedOut(void);
     // OSD callback: the Clamperl choice card.
     bool LinkCableOnScreen(const CTRPluginFramework::Screen &screen);
     std::string LinkCableStatus(void);

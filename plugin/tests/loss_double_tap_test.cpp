@@ -2,7 +2,7 @@
 // "Release" also answered "Yes", and the Pokémon was gone). As items_double_tap_test.cpp: the lines that take the touch are the
 // shipped ones, cut out of their screens (cut.py), with a small model of the game behind them. Every place of the picture is tapped
 // once; where that one tap opens the question, the same place is tapped twice in a row, quickly and less quickly, and the second tap
-// answers nothing. A tap of its own a moment later still answers. An argument runs one part: ASK COUNTER SELLONE PC LEARN.
+// answers nothing. A tap of its own a moment later still answers. An argument runs one part: ASK COUNTER SELLONE PC LEARN LEARNKEYS.
 //
 // loss_guard: each loss, the code that takes the tap that answers it, and the test that checks a double tap there.
 //   Release a Pokémon, PC, Current      Boxes.cpp CardInput (TapGuard on the card), TappedHit      pc_card_taps_test.cpp
@@ -405,6 +405,14 @@ namespace pc
     static struct { bool Step(bool, int, int, int, int, int &) { return false; } int x = 0, y = 0; } s_listDrag;    // the Box List isn't up
     static bool OnlineTradeBoxActive(void) { return false; }
     static u32 CaptureRealPressed(void) { return 0; }
+    static u32 CaptureRealHeld(void) { return 0; }
+    static bool GameLIsA(void) { return false; }
+    static u32 s_kept = 0;              // what the game doesn't get: never a key of a tap
+    static bool s_shown = true, s_behind = false;
+    static u32 s_navPressFrames = 0;
+    static void ButtonsActionSet(u32 keys) { s_sent.push_back(keys); s_behind = true; }     // its A goes in behind the capture
+    static void InputCaptureBegin(u32 keys, bool, bool) { s_kept = keys; }
+    static void InputCaptureEnd(void) { s_kept = 0; }
     static bool s_dirty = false;
     static constexpr u32 BoxCroMessage = 7;
     static bool Styled(const BoxesView &v) { return v.look != PartyLook::Current; }
@@ -444,7 +452,11 @@ namespace pc
         if (Styled(s_view) && s_view.card != s_card) { s_view.card = s_card; s_dirty = true; }
         s_takesTaps = s_card.kind != BoxCard::None && UI::Record::HostTapsOnPicture() && GetPanelMode() == PanelMode::Off;
         const BoxesHit hit = TappedHit();
+        const size_t sent = s_sent.size();
+        s_behind = false;
         CardInput(hit, s_tapped, log);
+        CardCapture(CardKeeps());
+        if (s_sent.size() > sent && !s_behind) Check((s_sent.back() & s_kept) == 0, "our own press is kept from the game");
         Game();
     }
     static void Start(UiStyle style, int late)
@@ -513,11 +525,15 @@ namespace learn
     static bool s_takesTaps = false;
     static Mutex s_promptLock;
     static std::vector<UI::Theme::PromptHit> s_prompts;
-    // MoveLearnUpdate's taps (MoveLearn.cpp): the keys a tap stands for this frame.
-    static u32 TapKeys(bool inBattle, bool running, std::vector<std::string> &log)
+    static u32 s_held = 0, s_heldWas = 0;   // the keys the player holds, and those of the frame before
+    static bool s_lIsA = false;
+    static u32 CaptureRealHeld(void) { return s_held; }
+    static bool GameLIsA(void) { return s_lIsA; }
+    // MoveLearnUpdate's taps and keys (MoveLearn.cpp): what the menu gets this frame.
+    static u32 TapKeys(bool inBattle, bool running, u32 pressed, std::vector<std::string> &log)
     {
 #include "build/learn_taps.inc"
-        return tapKeys;
+        return learnKeys | tapKeys;
     }
     // MoveLearnOnScreen: the hints of the two looks, as the page is drawn (once for each page: Menu Motion Off).
     static std::vector<UI::Theme::PromptHit> Hints(void)
@@ -551,7 +567,8 @@ namespace learn
         s_snap.reducedMotion = st.reducedMotion;
         s_snap.nowMs = st.menuMotion == 2 ? 0 : std::max<u32>(1, (u32)osGetTime());
         s_snap.actionRunning = s_acting;
-        const u32 tapKeys = TapKeys(true, s_acting, log);
+        const u32 tapKeys = TapKeys(true, s_acting, s_held & ~s_heldWas, log);
+        s_heldWas = s_held;
         const LearnOutput out = s_menu.Update(s_snap, tapKeys);
         if (out.action != nullptr) { s_actions++; s_acting = true; }
         const std::string key = s_menu.Visible() ? s_menu.DrawKey(s_snap) : std::string();
@@ -570,7 +587,7 @@ namespace learn
         return m;
     }
     // The game asks (its question, or its list): Buneary knows four moves and wants a fifth.
-    static void Start(UiStyle style, bool field)
+    static void Start(UiStyle style, bool field, bool settle = true)
     {
         Settings st = GetSettings();
         st.uiStyle = style; st.menuMotion = 2; st.reducedMotion = true;
@@ -589,7 +606,53 @@ namespace learn
         s_snap.newMove = Move(608, "Baby-Doll Eyes", 17, 0, 0, 30);
         s_snap.scale = 1.f;
         s_acting = false; s_actions = 0; s_drawn.clear(); s_prompts.clear();
-        Rest(Frame, (int)MoveLearnMenu::ShowFrames + 40);
+        s_held = s_heldWas = 0;
+        if (settle) Rest(Frame, (int)MoveLearnMenu::ShowFrames + 40);
+    }
+    // `key` for 3 frames, let go for `gap`, `times` times.
+    static void Presses(u32 key, int gap, int times)
+    {
+        for (int t = 0; t < times; t++) { s_held = key; Rest(Frame, 3); s_held = 0; Rest(Frame, gap); }
+    }
+    // Keys: A pressed quickly from the last message on forgot the first move, 42 frames after the question.
+    static void Keys(void)
+    {
+        UI::Record::BlockForTest().hostFlags = TouchOn;
+        for (UiStyle style : { UiStyle::Current, UiStyle::AlolaEdge, UiStyle::Honeycomb })
+            for (bool field : { false, true })
+                for (u32 key : { (u32)KEY_A, (u32)KEY_L })
+                {
+                    s_lIsA = key == KEY_L;
+                    const std::string look = "keys, look " + N((int)style) + (field ? ", TM" : ", battle") + (key == KEY_L ? ", L = A" : "");
+                    for (int gap : { 1, 3, 6, 11, 17 })
+                    {
+                        s_what = look + ", gap " + N(gap);
+                        Start(style, field, false);
+                        Presses(key, gap, 200);
+                        Check(s_menu.Page() == LearnPage::Choose && s_actions == 0, "pressed on and on: page " + N((int)s_menu.Page()) + ", sent " + N(s_actions));
+                        // The same on the check itself.
+                        Start(style, field);
+                        Presses(key, gap, 200);
+                        Check(s_menu.Page() == LearnPage::Confirm && s_actions == 0, "on the check: page " + N((int)s_menu.Page()) + ", sent " + N(s_actions));
+                    }
+                    s_what = look + ", held";
+                    Start(style, field, false);
+                    s_held = key; Rest(Frame, 300);
+                    Check(s_menu.Page() == LearnPage::Choose && s_actions == 0, "held from the message on");
+                    // Calm presses do what they say; directions and B wait for nothing.
+                    s_what = look + ", calm";
+                    Start(style, field);
+                    Presses(KEY_DDOWN, 2, 2);
+                    Check(s_menu.Cursor() == 2, "Down twice, quickly");
+                    Presses(key, 3, 1);
+                    Check(s_menu.Page() == LearnPage::Confirm, "A opens the check");
+                    Presses(KEY_B, 3, 1);
+                    Check(s_menu.Page() == LearnPage::Choose, "B at once");
+                    Rest(Frame, 30);
+                    Presses(key, 30, 2);
+                    Check(s_actions == 1, "two calm A forget the move: sent " + N(s_actions));
+                }
+        s_lIsA = false;
     }
     static void Run(void)
     {
@@ -641,7 +704,7 @@ int main(int argc, char **argv)
     s_stubBusy = false;
     s_stubMs = 100000;
     const struct { const char *name; void (*run)(void); } parts[] = {
-        { "ASK", bag::Ask }, { "COUNTER", bag::Counter }, { "SELLONE", bag::SellOne }, { "PC", pc::Run }, { "LEARN", learn::Run } };
+        { "ASK", bag::Ask }, { "COUNTER", bag::Counter }, { "SELLONE", bag::SellOne }, { "PC", pc::Run }, { "LEARN", learn::Run }, { "LEARNKEYS", learn::Keys } };
     for (const auto &p : parts)
     {
         if (argc > 1 && std::strcmp(argv[1], p.name) != 0) continue;

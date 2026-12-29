@@ -921,6 +921,14 @@ namespace Hud
 
     // No PP left: a grey plate, its name and numbers dimmed, no effectiveness.
     static bool NoPp(const MovePlate &m) { return m.maxPp > 0 && m.pp == 0; }
+    static std::string PpWord() { return TR("move.pp", "PP", "PP label, as the game abbreviates it. Max 3"); }
+    // The word before the level on the battle plates ("Lv.", "Nv.", "N."): the one the other menus use, without the number.
+    static std::string LevelWord()
+    {
+        std::string w = Lang::Fill(TR("mon.level", "Lv. {level}", "Level on plates and cards; {level} a number. Max 8"), { { "level", "" } });
+        while (!w.empty() && w.back() == ' ') w.pop_back();
+        return w.empty() ? "Lv." : w;
+    }
     static constexpr Color NoPpName = Rgb(0xC9, 0xCD, 0xDA), NoPpNumbers = Rgb(0xFF, 0x8A, 0x7A);
 
     // The power button: Edge (1160, 783) 290 x 92, Honeycomb the dial's middle (1573, 680) 214 x 185.
@@ -999,9 +1007,9 @@ namespace Hud
         // label's box reached 2 px under the numbers' and the numbers' 8 px past the edge; the host
         // fits a run to its whole box).
         const std::string pp = std::to_string(m.pp) + "/" + std::to_string(m.maxPp);
-        const float ppW = TextW(pp, 26.f), labelW = TextW("PP", 17.f) + 2.f * 1.f;
+        const float ppW = TextW(pp, 26.f), labelW = TextW(PpWord(), 17.f) + 2.f * 1.f;
         Text(canvas, pp, x + 386.f, y + 11.f + 13.f, 26.f, noPp ? NoPpNumbers : PpColor(m), ink, alpha, ppW, Align::Right);
-        Text(canvas, "PP", x + 386.f - ppW - 6.f, y + 11.f + 15.f, 17.f, ppColour, ink, alpha, labelW, Align::Right);
+        Text(canvas, PpWord(), x + 386.f - ppW - 6.f, y + 11.f + 15.f, 17.f, ppColour, ink, alpha, labelW, Align::Right);
         EffectTag(canvas, x + 386.f, y + 44.f, effect, labels, alpha);
     }
 
@@ -1368,8 +1376,9 @@ namespace Hud
         if (p.caught && marks) EdgeMark(canvas, "ball_ok_26", nameLeft - 34.f, mid - 13.f, alpha);
         // "Lv." S 22 #FFD23F, 2 px, then the number S 34 ("Lv." in its measured box too: its
         // 8 px of slack reached under the number).
-        const float lvW = TextW("Lv.", 22.f);
-        Text(canvas, "Lv.", levelLeft, top + S * 0.829f - 22.f * 0.329f, 22.f, Rgb(0xFF, 0xD2, 0x3F), Navy, alpha, lvW);
+        const std::string word = LevelWord();
+        const float lvW = TextW(word, 22.f);
+        Text(canvas, word, levelLeft, top + S * 0.829f - 22.f * 0.329f, 22.f, Rgb(0xFF, 0xD2, 0x3F), Navy, alpha, lvW);
         Text(canvas, std::to_string(p.level), levelLeft + lvW + 2.f, top + S * 0.5f, S, White, Navy, alpha);
     }
 
@@ -1999,7 +2008,7 @@ namespace Hud
         {
             const Color ppColour = noPp ? NoPpNumbers : White;
             HText(canvas, pp, X(426.8f), Y(base), ppNum, noPp ? NoPpNumbers : PpColor(m), ink, alpha, DZ::Anchor::Baseline, DZ::Align::Right, 0.f, s);
-            HText(canvas, "PP", X(426.8f - numW - 5.f), Y(base), ppLabel, ppColour, ink, alpha, DZ::Anchor::Baseline, DZ::Align::Right, 0.f, s);
+            HText(canvas, PpWord(), X(426.8f - numW - 5.f), Y(base), ppLabel, ppColour, ink, alpha, DZ::Anchor::Baseline, DZ::Align::Right, 0.f, s);
         }
         // The effectiveness tag (right edge 426.8, top 47.9) and the name (S 35 italic) left of it.
         float tagW = 0.f;
@@ -2423,13 +2432,13 @@ namespace Hud
         // Level pill (left W - 118, top 10): "Lv." S 15 + the number S 24, wght 1000 #3A2400, gap 2,
         // on one baseline, centred in a pill text + 24 wide.
         static const HFont lvF = { 15.f, 1000, false, 0.f, 0.f, 0.f }, numF = { 24.f, 1000, false, 0.f, 0.f, 0.f };
-        const std::string lv = std::to_string(p.level);
-        const float lvW = HTextW("Lv.", lvF), numW = HTextW(lv, numF), textW = lvW + 2.f + numW, pillW = textW + 24.f;
+        const std::string lv = std::to_string(p.level), word = LevelWord();
+        const float lvW = HTextW(word, lvF), numW = HTextW(lv, numF), textW = lvW + 2.f + numW, pillW = textW + 24.f;
         const float pillX = x + W - 118.f;
         SliceH3(canvas, "hc_lvpill_32_blank", pillX, y + 10.f, pillW, 19.f, 19.f, alpha);
         const Color onGold = Rgb(0x3A, 0x24, 0x00);
         const float base = y + 10.f + 16.f + 0.329f * 24.f;
-        HText(canvas, "Lv.", pillX + 12.f, base, lvF, onGold, NoInk, alpha, DZ::Anchor::Baseline);
+        HText(canvas, word, pillX + 12.f, base, lvF, onGold, NoInk, alpha, DZ::Anchor::Baseline);
         HText(canvas, lv, pillX + 12.f + lvW + 2.f, base, numF, onGold, NoInk, alpha, DZ::Anchor::Baseline);
         // Name (left L, top 13, S 31 wght 1000, outline 2.6 / 3 #0B1530) and the gender glyph 7 px after it.
         // The caught ball first in the row, the shiny star 7 px after the sign (or the name).

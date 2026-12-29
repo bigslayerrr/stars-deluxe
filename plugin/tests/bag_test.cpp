@@ -1091,6 +1091,15 @@ static void TestEmptyMenu(void)
         for (u32 i = 1; i < BagEmptyMenu::ChooseFrames; i++) CHECK(!e.Update(true, BagGoal::Choose, false));
         CHECK(e.Update(true, BagGoal::Choose, false));
     }
+    // After Yes / No: ChooseFrames too, also once the answer is done and the menu still stands empty.
+    {
+        BagEmptyMenu e;
+        for (u32 i = 1; i < BagEmptyMenu::ChooseFrames; i++) CHECK(!e.Update(true, i <= 5 ? BagGoal::Answer : BagGoal::None, false));
+        CHECK(e.Update(true, BagGoal::None, false));
+        CHECK(!e.Update(false, BagGoal::None, false));
+        for (u32 i = 1; i < F; i++) CHECK(!e.Update(true, BagGoal::None, false));
+        CHECK(e.Update(true, BagGoal::None, false));
+    }
 }
 
 static void TestSignature(void)

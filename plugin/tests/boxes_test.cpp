@@ -155,7 +155,7 @@ static void TestButtons(void)
     // Every action only taps verified buttons, and never Release.
     for (u32 i = 0; i < BoxSlots + BoxPartySlots; i++)
     {
-        for (const ActionDef *def : { &BoxesPickAction(i), &BoxesDropAction(i) })
+        for (const ActionDef *def : { &BoxesPickAction(i), &BoxesPickAction(i, 1), &BoxesPickAction(i, 2), &BoxesMenuAction(i, 1), &BoxesMenuAction(i, 2), &BoxesDropAction(i) })
         {
             const std::string bad = CheckAction(*def);
             if (!bad.empty())
@@ -168,6 +168,11 @@ static void TestButtons(void)
     CHECK(CheckAction(BoxesTurnAction(false)).empty());
     CHECK(CheckAction(BoxesTurnAction(true)).empty());
     CHECK(std::string(BoxesPickAction(7).name) == "box-pick-7");
+    CHECK(std::string(BoxesPickAction(7, 0).name) == "box-pick-7" && std::string(BoxesPickAction(7, -1).name) == "box-pick-7");
+    CHECK(std::string(BoxesPickAction(7, 1).name) == "box-take-7" && std::string(BoxesPickAction(35, 2).name) == "box-red-pick-35");
+    CHECK(std::string(BoxesMenuAction(7, 1).name) == "box-red2-menu-7" && std::string(BoxesMenuAction(35, 2).name) == "box-red1-menu-35");
+    CHECK(std::string(BoxesMenuAction(7, 0).name) == "box-menu-7" && std::string(BoxesMenuAction(7).name) == "box-menu-7");
+    CHECK(std::string(BoxesPickAction(7, 3).name) == "box-pick-7");
     CHECK(std::string(BoxesDropAction(31).name) == "box-drop-31");
 }
 
@@ -207,9 +212,11 @@ struct FakeBox
     bool occupied[BoxSlots + BoxPartySlots] = {};
     int tray = 0;
     int menuFor = -1, held = -1;
+    int arrow = 0;              // 0 red (a tap opens the slot menu), 1 blue (a tap picks up at once), 2 green (a tap marks an area)
+    int starts = 0;
     bool refuseDrop = false;    // the game says no (e.g. the last party Pokémon)
     bool deaf = false;          // ignores every tap
-    bool wasTouching = false;
+    bool wasTouching = false, wasStart = false;
     u32 frame = 0;
     std::vector<std::string> tapped;
     struct Change { u32 at; u32 flags; };
@@ -249,7 +256,14 @@ struct FakeBox
         const int slot = SlotOf(name);
         if (world.flags & WorldBoxIdle)
         {
-            if (slot >= 0 && occupied[slot])
+            if (slot >= 0 && arrow == 2)
+                Later(6, 0);        // the area: neither idle nor a menu nor holding
+            else if (slot >= 0 && occupied[slot] && arrow == 1)
+            {
+                held = slot;
+                Later(6, WorldBoxCarrying);
+            }
+            else if (slot >= 0 && occupied[slot])
             {
                 menuFor = slot;
                 Later(8, WorldBoxModal);
@@ -293,6 +307,13 @@ struct FakeBox
                 Tap(b->name);
             }
         wasTouching = out.touching;
+        const bool start = (out.keys & ActionKeyStart) != 0;
+        if (start && !wasStart && !deaf && (world.flags & WorldBoxIdle))
+        {
+            arrow = (arrow + 1) % 3;
+            starts++;
+        }
+        wasStart = start;
         frame++;
         for (size_t i = 0; i < pending.size();)
             if (pending[i].at <= frame)
@@ -399,6 +420,69 @@ static void TestActions(void)
         CHECK(Run(game, BoxesDropAction(3), log));
         CHECK(game.tapped.size() == before + 1);
         CHECK(game.world.flags == WorldBoxModal);
+    }
+
+    // The game's three flags (the way of picking up): exactly one on, else not known.
+    {
+        const u8 a[3] = { 0, 1, 0 }, none[3] = { 0, 0, 0 }, two[3] = { 1, 0, 1 }, odd[3] = { 0, 2, 0 }, last[3] = { 0, 0, 1 };
+        CHECK(BoxOneOfThree(a) == 1 && BoxOneOfThree(last) == 2);
+        CHECK(BoxOneOfThree(none) == -1 && BoxOneOfThree(two) == -1 && BoxOneOfThree(odd) == -1);
+    }
+    // Blue: the slot's tap alone picks up; one tap, no Move. Green: START once (red), then tap and Move. Red: tap and Move.
+    for (int arrow = 1; arrow <= 2; arrow++)
+    {
+        FakeBox game;
+        game.arrow = arrow;
+        game.occupied[4] = true;
+        std::vector<std::string> log;
+        CHECK(Run(game, BoxesPickAction(4, arrow), log));
+        CHECK(game.tapped.size() == (arrow == 1 ? 1u : 2u) && game.tapped[0] == "box.slot_4" && game.starts == arrow - 1);
+        CHECK(arrow == 1 ? game.arrow == 1 : game.arrow == 0 && game.tapped[1] == "box_menu.move");
+        CHECK(game.world.flags == WorldBoxCarrying && game.held == 4);
+        CHECK(Run(game, BoxesDropAction(35), log) && game.occupied[35] && !game.occupied[4]);
+        // Today's action there (tap, wait for a menu, tap again): it never ends holding the one it went for.
+        FakeBox old;
+        old.arrow = arrow;
+        old.occupied[4] = true;
+        std::vector<std::string> oldLog;
+        Run(old, BoxesPickAction(4), oldLog);
+        CHECK(old.tapped.size() >= 2 && !(old.world.flags == WorldBoxCarrying && old.held == 4));
+        // A game that ignores the tap: tapped once, never again, and the action says it failed.
+        FakeBox deaf;
+        deaf.arrow = arrow;
+        deaf.deaf = true;
+        deaf.occupied[4] = true;
+        ActionRunner runner;
+        std::vector<std::string> deafLog;
+        CHECK(runner.Start(BoxesPickAction(4, arrow), deaf.world, deafLog));
+        u32 taps = 0;
+        bool was = false;
+        for (u32 i = 0; i < 2000 && runner.Running(); i++)
+        {
+            const ActionOutput out = runner.Update(deaf.world, deafLog);
+            taps += out.touching && !was;
+            was = out.touching;
+            deaf.Feed(out);
+        }
+        CHECK(taps == 1 && deaf.held < 0 && !deafLog.empty() && deafLog.back().find("FAILED") != std::string::npos);
+    }
+    // The slot's menu is there with the red arrow only: made red first, nothing picked up.
+    for (int arrow = 0; arrow <= 2; arrow++)
+    {
+        FakeBox game;
+        game.arrow = arrow;
+        game.occupied[4] = true;
+        std::vector<std::string> log;
+        CHECK(Run(game, BoxesMenuAction(4, arrow), log));
+        CHECK(game.world.flags == WorldBoxModal && game.menuFor == 4 && game.held < 0 && game.arrow == 0);
+        CHECK(game.starts == (arrow == 0 ? 0 : 3 - arrow) && game.tapped.size() == 1);
+    }
+    {
+        FakeBox game;
+        game.occupied[4] = true;
+        std::vector<std::string> log;
+        CHECK(Run(game, BoxesPickAction(4, 0), log));
+        CHECK(game.tapped.size() == 2 && game.tapped[1] == "box_menu.move" && game.held == 4);
     }
 
     // The arrows, idle and holding.

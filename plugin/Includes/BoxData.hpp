@@ -123,4 +123,7 @@ namespace OneScreen
 
     // Unlocked box count from the save byte, kept to 1..BoxCount.
     u32 BoxUnlockedCount(u8 stored);
+    // Three flags of the game's that say which one of three is on (the Box page's way of picking up): its index when exactly
+    // one is 1 and the others 0, else -1 (not known).
+    int BoxOneOfThree(const u8 flags[3]);
 }

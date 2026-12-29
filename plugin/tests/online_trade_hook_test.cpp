@@ -437,6 +437,21 @@ int main()
     Frame();
     CHECK(!Draws("o_card_mon") && OnlineTradeTakesTaps());
 
+    // Another Pokémon of the partner's is another offer, one with the same name and level too; the same one again is not.
+    {
+        const TradeOfferView was = s_offerNow;
+        s_offerNow.theirs.mon.name = "Magikarp"; s_offerNow.theirs.mon.level = 5; s_offerNow.theirs.pid = 1;
+        const u32 one = OnlineTradeOfferKey();
+        CHECK(OnlineTradeOfferKey() == one);
+        s_offerNow.theirs.pid = 2;
+        CHECK(OnlineTradeOfferKey() != one);
+        s_offerNow.theirs.pid = 1; s_offerNow.theirs.mon.level = 6;
+        CHECK(OnlineTradeOfferKey() != one);
+        s_offerNow.theirs.mon.level = 5; s_offerNow.theirs.mon.name = "Gyarados";
+        CHECK(OnlineTradeOfferKey() != one);
+        s_offerNow = was;
+    }
+
     std::printf("online_trade_hook_test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures != 0;
 }

@@ -14,6 +14,7 @@
 #include "Screens/LinkTimes.hpp"
 #include "Screens/PlazaStyled.hpp"
 #include "Screens/PromptTaps.hpp"
+#include "Screens/SubScreens.hpp"
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Record.hpp"
@@ -105,7 +106,8 @@ namespace OneScreen
 
         // Clamperl without a Deep Sea Tooth or Scale: the player picks.
         volatile bool s_askWanted = false;   // game thread: the use step waits for a choice
-        volatile u32 s_choice = 0;           // plugin thread: Huntail or Gorebyss, 0 = none yet
+        volatile u32 s_choice = 0;           // plugin thread: Huntail, Gorebyss or ChoiceBack, 0 = none yet
+        constexpr u32 ChoiceBack = 1;        // B: Clamperl stays as it is
         volatile u64 s_askSeen = 0;          // the use step's last wait (ms)
         int s_cursor = 0;
         bool s_asking = false;
@@ -288,6 +290,18 @@ namespace OneScreen
             return held != DeepSeaTooth && held != DeepSeaScale;
         }
 
+        // Back from the question: the step opens the Bag again as at its start (state 0), with the use data as they were then.
+        // +0x3A says what the Bag comes back from; 2, an evolution (an earlier one leaves it there), and the Bag takes the
+        // item (Bag.cro +0x1306C). +0x4C to +0x57 is the last choice: item, its row, how it ended, party slot.
+        void BackToBag(u8 *step, u8 *use)
+        {
+            use[0x3A] = 0;
+            std::memset(use + 0x4C, 0, 12);
+            std::memset(step + 8, 0, 4);
+        }
+
+        volatile bool s_backedOut = false;      // for the Bag's message: LinkCableBackedOut
+
         u32 StepHook(u32 self, u32 arg)
         {
             const u32 state = *(u32 *)(self + 8);
@@ -296,6 +310,17 @@ namespace OneScreen
             if (cable)
             {
                 s_steps++;
+                if (s_choice == ChoiceBack)
+                {
+                    s_choice = 0;
+                    s_askWanted = false;
+                    if (ClamperlNeedsChoice(arg, use))
+                    {
+                        BackToBag((u8 *)self, (u8 *)use);
+                        s_backedOut = true;
+                        return 0;
+                    }
+                }
                 if (s_choice == 0 && ClamperlNeedsChoice(arg, use))
                 {
                     // Wait here (the game keeps running) until the player picks.
@@ -535,7 +560,7 @@ namespace OneScreen
         volatile bool s_takesTaps = false;
         constexpr u32 TouchOwner = 1u << 22;        // CursorHideTouch (the link trade box has 1 << 21)
 
-        // Every frame. What a finger lifted from: answer 0 or 1, 2 for the A hint, else -1.
+        // Every frame. What a finger lifted from: answer 0 or 1, 2 for the A hint, 3 for B, else -1.
         int AskTaps(bool up)
         {
             static TapGuard s_guard;
@@ -563,7 +588,7 @@ namespace OneScreen
                 float x = 0.f, y = 0.f;
                 TouchToLayer(tx, ty, x, y);
                 T::Button b;
-                s_down = T::HitPrompt(hits, (s32)x, (s32)y, b) ? 2 : -1;
+                s_down = !T::HitPrompt(hits, (s32)x, (s32)y, b) ? -1 : b == T::Button::B ? 3 : 2;
                 for (int i = 0; i < (int)plates.size(); i++)
                     if (x >= plates[i].x && x < plates[i].Right() && y >= plates[i].y && y < plates[i].Bottom()) s_down = i;
             }
@@ -582,12 +607,13 @@ namespace OneScreen
 
         void AskFrame(std::string &log)
         {
+            const u32 aKeys = KeysOfA(GameLIsA());
             const bool want = s_askWanted && s_choice == 0 && NowMs() - s_askSeen < 1000;
             if (want && !s_asking)
             {
                 s_asking = true;
                 s_cursor = 0;
-                InputCaptureBegin(KEY_A | KEY_B | KEY_X | KEY_Y | KEY_DUP | KEY_DDOWN | KeyLeft | KeyRight | KEY_START | KEY_SELECT,
+                InputCaptureBegin(aKeys | KEY_B | KEY_X | KEY_Y | KEY_DUP | KEY_DDOWN | KeyLeft | KeyRight | KEY_START | KEY_SELECT,
                                   true, true);
                 log = "link cable: Clamperl choice up";
             }
@@ -601,21 +627,33 @@ namespace OneScreen
             if (!s_asking)
                 return;
             u32 pressed = CaptureRealPressed();
+            // Not the A that used the cable, pressed again: it evolved Clamperl into Huntail before the question was drawn.
+            static KeyGuard s_keyGuard;
+            const bool settled = s_keyGuard.Settled(1, ((pressed | CaptureRealHeld()) & aKeys) != 0, (u32)osGetTime());
+            pressed = settled && (pressed & aKeys) ? pressed | KEY_A : pressed & ~(u32)KEY_A;
             const int tapped = AskTaps(true);
-            if (tapped >= 0) pressed = KEY_A;
+            if (tapped >= 0) pressed = tapped == 3 ? KEY_B : KEY_A;
             if (tapped == 0 || tapped == 1) s_cursor = tapped;
             if (pressed & (KeyLeft | KEY_DUP)) s_cursor = 0;
             if (pressed & (KeyRight | KEY_DDOWN)) s_cursor = 1;
-            if (pressed & KEY_A)
+            if (pressed & (KEY_A | KEY_B))
             {
-                s_choice = s_cursor == 0 ? Huntail : Gorebyss;
+                const bool back = (pressed & KEY_B) != 0;
+                s_choice = back ? ChoiceBack : s_cursor == 0 ? Huntail : Gorebyss;
                 s_askWanted = false;
                 s_asking = false;
                 HideCard();
                 InputCaptureEnd();
-                log = Utils::Format("link cable: Clamperl -> %s", s_cursor == 0 ? "Huntail" : "Gorebyss");
+                log = Utils::Format("link cable: Clamperl -> %s", back ? "itself (B)" : s_cursor == 0 ? "Huntail" : "Gorebyss");
             }
         }
+    }
+
+    bool LinkCableBackedOut(void)
+    {
+        const bool was = s_backedOut;
+        s_backedOut = false;
+        return was;
     }
 
     std::string LinkCableName(void)

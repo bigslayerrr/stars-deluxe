@@ -765,6 +765,7 @@ namespace OneScreen
         if (space != std::string::npos) s.erase(space, 1);
         return s;
     }
+    static std::string PpWord(void) { return TR("move.pp", "PP", "PP label, as the game abbreviates it. Max 3"); }
     static std::string HaWord(void) { return TR("mon.ha", "HA", "Pill beside a hidden ability, abbreviated. Max 3"); }
     // The stats, short, in the game's order.
     static std::string StatWord(int i)
@@ -961,7 +962,7 @@ namespace OneScreen
             x += Theme::TypePlateW + 6;
         }
         const int most = info.pp * (5 + (ups > 3 ? 3 : ups)) / 5;
-        const std::string ppText = info.valid && info.pp ? Format("%d/%d", pp, pp > most ? pp : most) : Format("PP %d", pp);
+        const std::string ppText = info.valid && info.pp ? Format("%d/%d", pp, pp > most ? pp : most) : PpWord() + Format(" %d", pp);
         const int ppW = Theme::MeasureText("88/88", Theme::TextSize::Small) + 4;
         Theme::TextStyle ppStyle = Style(Theme::TextSize::Small, Theme::RowText(canvas), UI::Align::Right);
         Theme::DrawText(canvas, ppText, UI::Rect{ r.Right() - 12 - ppW, r.y, ppW, r.h }, ppStyle);
@@ -1654,7 +1655,7 @@ namespace OneScreen
                                                           Theme::TypePlateH }, info.category);
             // The move table has the base PP; PP Ups raise the maximum by a fifth each.
             const int maxPp = info.pp * (5 + (mon.ppUps[i] > 3 ? 3 : mon.ppUps[i])) / 5;
-            const std::string pp = info.valid && info.pp ? Format("PP %d/%d", mon.pp[i], maxPp) : Format("PP %d", mon.pp[i]);
+            const std::string pp = info.valid && info.pp ? PpWord() + Format(" %d/%d", mon.pp[i], maxPp) : PpWord() + Format(" %d", mon.pp[i]);
             Theme::DrawText(canvas, pp, UI::Rect{ r.x + 8, bottom, r.w - 16, 17 },
                             Style(Theme::TextSize::Small, ValueText(canvas), UI::Align::Right));
         }

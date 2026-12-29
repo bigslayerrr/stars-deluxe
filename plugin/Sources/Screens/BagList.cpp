@@ -1199,12 +1199,13 @@ namespace OneScreen
         if (!empty)
         {
             m_frames = 0;
-            m_ours = false;
+            m_ours = m_answered = false;
             return false;
         }
         m_frames++;
+        m_answered = m_answered || goal == BagGoal::Answer;
         m_ours = m_ours || goal == BagGoal::Open || goal == BagGoal::Cancel || lateB;
-        const u32 wait = goal == BagGoal::Choose ? ChooseFrames : m_ours ? Frames + GraceFrames : Frames;
+        const u32 wait = goal == BagGoal::Choose || m_answered ? ChooseFrames : m_ours ? Frames + GraceFrames : Frames;
         return m_frames >= wait;
     }
 
@@ -1648,8 +1649,8 @@ namespace OneScreen
             }
             if (!mon.held.empty())
                 canvas.FillRoundRect(UI::Rect{ r.x + 4, r.y + 3, 5, 5 }, 2, HeldDot);
-            if (mon.egg)
-                T::DrawText(canvas, TR("mon.egg", "Egg", "Name shown for an Egg. Max 10"), UI::Inset(r, 12, 1, 4, 1), name);
+            if (mon.egg)     // right of its picture, as the other names (it began over the picture)
+                T::DrawText(canvas, TR("mon.egg", "Egg", "Name shown for an Egg. Max 10"), UI::Rect{ textX, r.y + 1, r.Right() - 4 - textX, r.h - 2 }, name);
             else
             {
                 const s32 barW = modern ? 36 : 48;

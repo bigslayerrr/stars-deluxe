@@ -806,6 +806,28 @@ static void States(void)
         // And the styled one draws nothing in the Current look.
         CHECK(Draw(a).empty() && BagStyledHitTest(a, 200, 100).kind == BagHit::None);
     }
+    // The Current look's team rows: an Egg's name starts where the others' do, right of its picture (it began over it).
+    {
+        BagView v = Scenes(Langs[0])[0].view;
+        CHECK(v.party.size() == 6);
+        if (v.party.size() == 6)
+        {
+            v.party[0].egg = true;
+            float egg = -1.f, name = -1.f;
+            Ops([&](UI::Canvas &c) { DrawBag(c, v); });
+            // This look writes with the older text command (Ops reads the styled looks' one): x is at byte 4, the words at 20.
+            for (size_t at = 0; at + 20 <= s_raw.size() && s_raw[at + 1] != 0; at += (size_t)s_raw[at + 1] * 4)
+            {
+                const u8 *d = s_raw.data() + at;
+                if (d[0] != UI::Record::OpText || at + 20 + d[3] > s_raw.size()) continue;
+                const std::string words((const char *)d + 20, d[3]);
+                const float x = (float)(int16_t)(d[4] | d[5] << 8) / 8.f;
+                if (words == "Egg") egg = x;
+                else if (words == v.party[1].name && name < 0.f) name = x;
+            }
+            CHECK(egg > 0.f && name > 0.f && std::fabs(egg - name) < 0.5f);
+        }
+    }
     // The list keeps its own number of rows.
     CHECK(BagListTop(0, 7, 20) == 3 && BagListTop(0, 7, 20, BagStyledRows) == 0 && BagListTop(0, 8, 20, BagStyledRows) == 1);
 }

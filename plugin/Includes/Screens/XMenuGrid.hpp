@@ -82,6 +82,14 @@ namespace OneScreen
         mutable int m_gamePage = -1, m_gameSlot = -1;   // last game cursor we know of
     };
 
+    // The field has just entered its menu state: does our menu follow? Yes after an X press and when the field has come
+    // back from a screen that the menu opened; no when the Ride Pager (Y) opens in the middle of a walk.
+    constexpr unsigned ReturnFrames = 30;
+    constexpr bool MenuFollows(unsigned now, unsigned awayAt, unsigned earlyUntil)
+    {
+        return (awayAt != 0 && now - awayAt <= ReturnFrames) || (earlyUntil != 0 && now < earlyUntil);
+    }
+
     // True if entry `index` opens a native top-screen screen
     // (Screens/SubScreens.hpp); the others show on the bottom screen
     // (L+R: the panel).

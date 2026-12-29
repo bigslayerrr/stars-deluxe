@@ -23,6 +23,7 @@
 #include "Box.hpp"
 #include "Buttons.hpp"
 #include "Lang.hpp"
+#include <algorithm>
 #include "Party.hpp"
 #include "PartyData.hpp"
 #include "PerfGate.hpp"
@@ -72,6 +73,14 @@ namespace OneScreen
         std::string name;
     };
     static std::vector<CachedName> s_moveNames, s_moveDescriptions, s_speciesNames, s_itemNames;
+
+    // "Lv.100" on the plates and cards, with the word the other menus use ("Nv.", "N.").
+    static std::string LevelText(u32 level)
+    {
+        std::string s = Lang::Fill(TR("mon.level", "Lv. {level}", "Level on plates and cards; {level} a number. Max 8"), { { "level", std::to_string(level) } });
+        s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
+        return s;
+    }
 
     // What the OSD callback draws, handed over under s_drawLock: the plugin
     // thread copies the menu and snapshot when what they show changes; the
@@ -342,7 +351,7 @@ namespace OneScreen
     static BattleTargetRef s_targetRef[4] = {};        // ... and its slot's battle record
     // Who stands in each target slot, for its icon where the HUD has no plate for it (a Battle Royal's three
     // foes: their discs stayed empty, 23 Dec).
-    struct TargetFace { std::string name; u32 param = 0; u16 species = 0; u8 form = 0, gender = 0; u16 icon = 0; bool ready = false; };
+    struct TargetFace { std::string name; u32 param = 0; u16 of = 0, species = 0; u8 form = 0, gender = 0; u16 icon = 0; bool ready = false; };
     static TargetFace s_targetFace[4];
     // Stars Deluxe: after a catch the game shows its Pokedex page and asks about a nickname
     // and where to send it; the caught Pokemon's plate (as it was in battle) shows at the top
@@ -885,7 +894,7 @@ namespace OneScreen
         name.size = T::TextSize::Small;
         name.color = T::WindowText;
         name.outline = UI::Rgb(0x08, 0x26, 0x46, 0xD0);   // white on the bright lagoon
-        const std::string level = "Lv." + std::to_string(plate.level);
+        const std::string level = LevelText(plate.level);
         // The level as a gold chip, as on the player's card.
         const s32 lvW = T::MeasureText(level, T::TextSize::Small) + 10;
         const UI::Rect chip = { r.Right() - 7 - lvW, r.y + 2, lvW, 12 };
@@ -1028,7 +1037,7 @@ namespace OneScreen
         name.color = T::WindowText;
         name.outline = UI::Rgb(0x08, 0x26, 0x46, 0xD0);   // white on the bright lagoon
         // Level chip, gold, at the right of the name row.
-        const std::string level = "Lv." + std::to_string(plate.level);
+        const std::string level = LevelText(plate.level);
         const s32 lvW = T::MeasureText(level, T::TextSize::Small) + 10;
         const UI::Rect chip = { right - lvW, card.y + 3, lvW, 13 };
         canvas.FillRoundRect(chip, 6, T::SunGold);
@@ -1144,7 +1153,7 @@ namespace OneScreen
         name.outline = UI::Rgb(0x08, 0x26, 0x46, 0xD0);   // white on the bright lagoon
         const s32 left = r.x + Screens::Wire::StripPad, right = r.Right() - Screens::Wire::StripPad;
         // Level at the right of the name row, in gold text (no chip: the strip stays slim).
-        const std::string level = "Lv." + std::to_string(plate.level);
+        const std::string level = LevelText(plate.level);
         const s32 lvW = T::MeasureText(level, T::TextSize::Small) * 11 / 10 + 2;
         T::TextStyle lv = name;
         lv.color = T::SunGold;
@@ -1374,7 +1383,7 @@ namespace OneScreen
                         head.size = T::TextSize::Small;
                         head.color = T::WindowText;
                         T::DrawText(canvas, s_drawLevel.name, UI::Rect{ r.x + 12, r.y + 6, r.w - 70, 16 }, head);
-                        const std::string lv = "Lv." + std::to_string(s_drawLevel.level);
+                        const std::string lv = LevelText(s_drawLevel.level);
                         const s32 lvW = T::MeasureText(lv, T::TextSize::Small) + 10;
                         const UI::Rect chip = { r.Right() - 10 - lvW, r.y + 7, lvW, 14 };
                         canvas.FillRoundRect(chip, 7, T::SunGold);
@@ -1755,6 +1764,7 @@ namespace OneScreen
         {
             s_lastFoe = Plate(); s_lastFoe2 = Plate();
             for (Screens::Wire::PlateData &t : s_talkers) t = Screens::Wire::PlateData();
+            for (TargetFace &t : s_targetFace) t = TargetFace();
         }
         s_wasInBattle = inBattle;
         const bool on = inBattle && UI::Record::HostActive() && s_plates[0].valid;
@@ -2830,10 +2840,14 @@ namespace OneScreen
                 TargetFace &face = s_targetFace[i];
                 const BattleMon *shown = DisguiseRecord(state, target);
                 const u32 param = v.icon != 0 ? 0 : shown ? shown->pokemonParam : target.fakeParam != 0 ? target.fakeParam : target.pokemonParam;
-                if (param != face.param)
+                // The next battle's Pokemon can lie at the same address: whose picture it is, is the species in the
+                // battle's own record too (a second Battle Royal's targets showed the first one's Pokemon, 27 Dec).
+                const u16 of = shown ? shown->species : target.species;
+                if (param != face.param || of != face.of)
                 {
                     face = TargetFace();
                     face.param = param;
+                    face.of = of;
                     const Pk7 mon = param != 0 ? ReadPokemonParam(param) : Pk7();
                     if (param != 0 && mon.form != Pk7Form::Invalid && mon.species >= 1 && mon.species <= 807)
                     {
@@ -3253,7 +3267,14 @@ namespace OneScreen
         const u32 tapKeys = BattleTapKeys(inBattle && s_snap.inBattle, s_menu.Page(),
                                           s_menu.Layout() == BattleLayout::Bar, s_menu.DescriptionOpen(), s_menu.Area(),
                                           s_menu, s_snap);
-        const Screens::BattleMenuOutput out = s_menu.Update(s_snap, pressed | tapKeys);
+        // One A in the Bag's list uses the item or throws the ball: not the A that opened the Bag, pressed twice.
+        u32 menuKeys = pressed;
+        {
+            static KeyGuard s_keyGuard;
+            const bool settled = s_keyGuard.Settled((u32)s_menu.Page(), ((pressed | CaptureRealHeld()) & Screens::BattleKeys::A) != 0, (u32)osGetTime());
+            if (!settled && s_menu.Page() == Screens::BattlePage::Bag) menuKeys &= ~(u32)Screens::BattleKeys::A;
+        }
+        const Screens::BattleMenuOutput out = s_menu.Update(s_snap, menuKeys | tapKeys);
         {
             // [perf] battle_gate: R (or the chip that stands for it) and a new touch may change the Mega / Z / Burst
             // button; its probe reads every frame for a while (PerfGate::PowerSettleFrames).
@@ -3349,7 +3370,13 @@ namespace OneScreen
         // An action captures everything while it runs and then restores the
         // request it found (ours), so only change ours between actions.
         if (!ActionRunning())
-            SetCapture(out.capture ? out.keys : learn.capture);
+        {
+            // The forfeit question's A is the game's: it counts once nobody has pressed it for 0.4 s since the question came.
+            static KeyHold s_forfeitHold;
+            const u32 aKeys = KeysOfA(GameLIsA());
+            const bool wait = s_menu.Forfeit() && s_forfeitHold.Keep(1, ((pressed | CaptureRealHeld()) & aKeys) != 0, (u32)osGetTime());
+            SetCapture(out.capture ? out.keys : wait ? aKeys : learn.capture);
+        }
 
         // Stars Deluxe: a game screen the native menu does not know (the choice of where a
         // caught Pokémon goes, a Pokédex page, any other question) is on the bottom screen

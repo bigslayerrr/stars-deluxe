@@ -40,13 +40,13 @@ namespace OneScreen
     struct BoxesActions
     {
         std::vector<std::string> names, summaries;
-        std::vector<ActionDef> pick, drop, turn, menu, fastTurn;
+        std::vector<ActionDef> pick, take, redPick, drop, turn, menu, redMenu[2], fastTurn;
 
         BoxesActions(void)
         {
             const u32 count = BoxSlots + BoxPartySlots;
-            names.reserve(3 * count + 4);   // actions keep c_str() pointers: never reallocate
-            summaries.reserve(3 * count + 4);
+            names.reserve(7 * count + 4);   // actions keep c_str() pointers: never reallocate
+            summaries.reserve(7 * count + 4);
             const ActionCond idle = InScene(SceneBox).With(WorldBoxIdle);
             const ActionCond modal = InScene(SceneBox).With(WorldBoxModal);
             const ActionCond carrying = InScene(SceneBox).With(WorldBoxCarrying);
@@ -67,6 +67,36 @@ namespace OneScreen
                     StepWaitFor(carrying, 60).Retry(3, 1),
                 } });
             }
+            // The blue arrow: the slot's tap itself picks up. Once, without a retry: a second tap would put it down.
+            for (u32 i = 0; i < count; i++)
+            {
+                const char *slot = BoxesSlotButton(i);
+                std::snprintf(buf, sizeof(buf), "box-take-%u", (unsigned)i);
+                names.push_back(buf);
+                summaries.push_back(std::string("Box: blue arrow, tap ") + slot);
+                take.push_back({ names.back().c_str(), summaries.back().c_str(), idle, {
+                    StepTap(slot),
+                    StepWaitFor(carrying, 60),
+                } });
+            }
+            // The green arrow: a tap only starts marking an area, and our pages have none. START makes the arrow red first
+            // (red > blue > green > red), then as with red.
+            for (u32 i = 0; i < count; i++)
+            {
+                const char *slot = BoxesSlotButton(i);
+                std::snprintf(buf, sizeof(buf), "box-red-pick-%u", (unsigned)i);
+                names.push_back(buf);
+                summaries.push_back(std::string("Box: green arrow, START (red), tap ") + slot + ", tap box_menu.move");
+                redPick.push_back({ names.back().c_str(), summaries.back().c_str(), idle, {
+                    StepPress(ActionKeyStart),
+                    StepWait(20),
+                    StepTap(slot),
+                    StepWaitFor(modal, 45),
+                    StepWait(10),
+                    StepTap("box_menu.move"),
+                    StepWaitFor(carrying, 60).Retry(3, 1),
+                } });
+            }
             for (u32 i = 0; i < count; i++)
             {
                 const char *slot = BoxesSlotButton(i);
@@ -78,6 +108,24 @@ namespace OneScreen
                     StepWaitFor(modal, 45).Retry(0, 1),
                 } });
             }
+            // The slot's menu exists with the red arrow only: START twice from blue, once from green.
+            for (int presses = 1; presses <= 2; presses++)
+                for (u32 i = 0; i < count; i++)
+                {
+                    const char *slot = BoxesSlotButton(i);
+                    std::snprintf(buf, sizeof(buf), "box-red%d-menu-%u", presses, (unsigned)i);
+                    names.push_back(buf);
+                    summaries.push_back(std::string(presses == 2 ? "Box: blue arrow, START twice (red), tap " : "Box: green arrow, START (red), tap ") + slot);
+                    std::vector<ActionStep> steps;
+                    for (int n = 0; n < presses; n++)
+                    {
+                        steps.push_back(StepPress(ActionKeyStart));
+                        steps.push_back(StepWait(20));
+                    }
+                    steps.push_back(StepTap(slot));
+                    steps.push_back(StepWaitFor(modal, 45));
+                    redMenu[presses - 1].push_back({ names.back().c_str(), summaries.back().c_str(), idle, steps });
+                }
             for (u32 i = 0; i < count; i++)
             {
                 const char *slot = BoxesSlotButton(i);
@@ -122,9 +170,9 @@ namespace OneScreen
         return actions;
     }
 
-    const ActionDef &BoxesPickAction(u32 cursor)
+    const ActionDef &BoxesPickAction(u32 cursor, int pickUp)
     {
-        const std::vector<ActionDef> &list = TheActions().pick;
+        const std::vector<ActionDef> &list = pickUp == 1 ? TheActions().take : pickUp == 2 ? TheActions().redPick : TheActions().pick;
         return list[cursor < list.size() ? cursor : 0];
     }
 
@@ -134,9 +182,9 @@ namespace OneScreen
         return list[cursor < list.size() ? cursor : 0];
     }
 
-    const ActionDef &BoxesMenuAction(u32 cursor)
+    const ActionDef &BoxesMenuAction(u32 cursor, int pickUp)
     {
-        const std::vector<ActionDef> &list = TheActions().menu;
+        const std::vector<ActionDef> &list = pickUp == 1 ? TheActions().redMenu[1] : pickUp == 2 ? TheActions().redMenu[0] : TheActions().menu;
         return list[cursor < list.size() ? cursor : 0];
     }
 

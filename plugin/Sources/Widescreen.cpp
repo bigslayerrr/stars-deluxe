@@ -29,6 +29,11 @@ namespace OneScreen
     static constexpr u32 CalculateMtxAddress = 0x2A22EC;
     static Hook s_perspectiveHook;
     static Hook s_calculateMtxHook;
+    // The viewer that stands a Pokemon in a menu (the Pokedex, the page after a catch) builds its projection itself.
+    static constexpr u32 ViewerCameraAddress = 0x3FBC94;
+    static constexpr u32 ViewerCameraWords[] = { 0xE3510000, 0x012FFF1E, 0xE92D40F0, 0xE1A04000 };
+    static Hook s_viewerHook;
+    static volatile u32 s_viewerFits = 0;
     static volatile bool s_battlePanelsHud = false;
     void SetBattlePanelsHud(bool enabled) { s_battlePanelsHud = enabled; }
     bool BattlePanelsHudActive(void) { return s_battlePanelsHud; }
@@ -1726,6 +1731,18 @@ namespace OneScreen
 
     // Only code.bin uses this wrapper. Battle keeps the aspect-only callback,
     // even if a scene transition occurs between plugin frame publications.
+    // viewer: byte 0 is 0 for the top screen (400 wide), 1 for the bottom one (320). camera: a projection, row by row,
+    // from its second word on; the call writes all of it. With a wider picture everything on it was as wide as the
+    // stretch (a tester's Buneary, 26 Dec): the row of x is narrowed about the middle, as the pages' own 2D is.
+    static void ViewerCameraHook(const u8 *viewer, float *camera, float *look)
+    {
+        HookContext::GetCurrent().OriginalFunction<void>(viewer, camera, look);
+        const float scale = ViewerScaleX(s_aspect);
+        if (camera == nullptr || viewer[0] != 0 || scale == 1.f) return;
+        for (int i = 1; i <= 4; i++) camera[i] *= scale;
+        s_viewerFits++;
+    }
+
     static void FieldPerspectiveHook(Matrix34or44 *out, u32 pivot, float fovy,
                                      float aspect, float near, float far)
     {
@@ -2078,7 +2095,7 @@ namespace OneScreen
             bool message = false;
             for (int depth = 0; depth < 6 && at != nullptr && !message; depth++)
             {
-                if (!Process::CheckAddress((u32)at + PaneName + 23, MEMPERM_READ)) break;
+                if (!PaneReadable((u32)at + PaneName + 23)) break;
                 message = PaneNameCmp(at + PaneName, "Plt_Msg", 8) == 0;
                 at = reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(at + 0xC));
             }
@@ -2102,7 +2119,7 @@ namespace OneScreen
                 bool talk = false;
                 for (int depth = 0; depth < 7 && at != nullptr && !talk; depth++)
                 {
-                    if (!Process::CheckAddress((u32)at + PaneName + 23, MEMPERM_READ)) break;
+                    if (!PaneReadable((u32)at + PaneName + 23)) break;
                     talk = PaneNameCmp(at + PaneName, "Pos_TalkWindow", 15) == 0;
                     at = reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(at + 0xC));
                 }
@@ -2247,7 +2264,12 @@ namespace OneScreen
                 }
             }
             // The Battle Tree's team select (see TeamSelectRead).
-            if (parentOk && grandOk && pane[0x46] >= 200 && name[0] == 'T')     // all four names below
+            // The four names first: the text is checked (two system calls) for one of them only, not for
+            // every pane whose name starts with T.
+            if (parentOk && grandOk && pane[0x46] >= 200 && name[0] == 'T'
+                && (PaneNameCmp(name, "Text_TeamName_00", 17) == 0 || PaneNameCmp(name, "TextLvNumb_0", 12) == 0
+                    || (PaneNameCmp(name, "TextBox_1", 9) == 0 && PaneNameCmp(up, "Null_Text1", 11) == 0)
+                    || (PaneNameCmp(name, "TextBox_00", 11) == 0 && PaneNameCmp(up2, "Message_L1", 11) == 0)))
             {
                 const u32 text = *reinterpret_cast<const u32 *>(pane + TextBoxString);
                 const bool readable = text != 0 && Process::CheckAddress(text, MEMPERM_READ) && Process::CheckAddress(text + 127, MEMPERM_READ);
@@ -2298,7 +2320,14 @@ namespace OneScreen
                     if (PaneNameCmp(n, "Parts_OK", 9) == 0) { tile = 6; break; }
                     at = reinterpret_cast<const u8 *>(*reinterpret_cast<const u32 *>(at + 0xC));
                 }
-                const u32 text = PaneNameCmp(name, "TextBox_0", 9) == 0 ? *reinterpret_cast<const u32 *>(pane + TextBoxString) : 0;
+                // Only the text boxes read below (_00, _02, _04, right under one of these) have their text checked.
+                const bool ours = PaneNameCmp(name, "TextBox_0", 9) == 0 && (name[9] == '0' || name[9] == '2' || name[9] == '4')
+                               && name[10] == 0
+                               && (tile == 6 || PaneNameCmp(up, "Main", 5) == 0 || PaneNameCmp(up, "TextBox_01", 11) == 0
+                                   || PaneNameCmp(up, "Window_00", 10) == 0 || PaneNameCmp(up, "NullVisible_01", 15) == 0
+                                   || PaneNameCmp(up, "Null_ItemName", 14) == 0
+                                   || (PaneNameCmp(up, "All", 4) == 0 && PaneNameCmp(up2, "Command_0", 9) == 0));
+                const u32 text = ours ? *reinterpret_cast<const u32 *>(pane + TextBoxString) : 0;
                 const bool readable = text != 0 && Process::CheckAddress(text, MEMPERM_READ) && Process::CheckAddress(text + 39, MEMPERM_READ);
                 if (tile >= 0 && tile < 6)
                 {
@@ -3383,6 +3412,15 @@ namespace OneScreen
         const HookResult cullResult = s_calculateMtxHook.Enable();
         report += Utils::Format("\nwidescreen: pane CalculateMtx hook at %08lX -> %d",
                                 CalculateMtxAddress, (int)cullResult);
+        bool same = true;
+        for (unsigned i = 0; i < 4; i++)
+        {
+            u32 word = 0;
+            same = same && Process::Read32(ViewerCameraAddress + 4 * i, word) && word == ViewerCameraWords[i];
+        }
+        if (same) s_viewerHook.InitializeForMitm(ViewerCameraAddress, (u32)ViewerCameraHook);
+        report += same ? Utils::Format("\nwidescreen: Pokemon viewer hook at %08lX -> %d", ViewerCameraAddress, (int)s_viewerHook.Enable())
+                       : std::string("\nwidescreen: Pokemon viewer signature MISMATCH; left alone");
         report += "\n" + StartBattleWidescreen((u32)PerspectiveHook);
         return result == HookResult::Success && cullResult == HookResult::Success;
     }
@@ -3408,6 +3446,7 @@ namespace OneScreen
     {
         std::string report = Utils::Format("widescreen: aspect %.7g; rewritten %lu of %lu since boot; culled %lu panes since boot; battle HUD roots %lu fits %lu last %.4f",
                              (double)s_aspect, s_rewritten, s_perspectiveCalls, s_culled, s_hudRoots, s_hudFits, (double)s_lastHudFit);
+        report += Utils::Format("; Pokemon viewer fits %lu", (unsigned long)s_viewerFits);
         for (const SkippedAspect &k : s_skipped)
             if (k.count != 0)
                 report += Utils::Format("\nwidescreen: left alone aspect %.5f fovy %.4f x%lu", (double)k.aspect, (double)k.fovy, (unsigned long)k.count);

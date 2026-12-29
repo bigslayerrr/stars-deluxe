@@ -784,7 +784,16 @@ namespace OneScreen
         bool isCard = false;
         const int tapped = TappedTarget(isCard);
         const u32 promptKey = s_promptKey;
-        const u32 keys = PressedKeys() | promptKey;
+        u32 keys = PressedKeys();
+        {
+            // The items ("Restore", "Give") and the game's questions: the A that opened them, pressed twice, used the first item.
+            static KeyGuard s_keyGuard;
+            const PartyPage page = s_menu.Page();
+            const u32 question = TapGuard::Of(page == PartyPage::Ask ? s_ask.title : std::string(), (u32)page);
+            const bool settled = s_keyGuard.Settled(question, ((keys | CaptureRealHeld()) & PartyKey::A) != 0, (u32)osGetTime());
+            if (!settled && (page == PartyPage::Items || page == PartyPage::Ask)) keys &= ~(u32)PartyKey::A;
+        }
+        keys |= promptKey;
         s_promptKey = 0;
         const PartyPage pageBefore = s_menu.Page();
         if (keys != 0 || tapped >= 0 || s_tapX >= 0) s_note.clear();
@@ -1253,6 +1262,12 @@ namespace OneScreen
             j.sinceProgress = 0;        // the player may take as long as they like there
             if (teach.valid && teach.newMove != 0)
                 j.teachMove = teach.newMove;
+        }
+        if (scene == SceneField && j.stable >= 10)      // an Escape Rope: out of the Party and the Bag for good
+        {
+            s_stage = Stage::Idle;
+            s_busy.clear();
+            return;
         }
         PartyFollowDo next = PartyFollow(game, j.stable, learnPage);
         // Ether, PP Up...: the game's "which move?" list may still be on its way.
@@ -1976,6 +1991,9 @@ namespace OneScreen
             s_takesTaps = false;
             CursorHideTouch(16, false);
             SetCapture(0);
+            // Hidden (L + R) while an action still ran: the job ends with it. Kept, the Party thought it owned the Bag for good.
+            if (s_stage != Stage::Idle && !ActionRunning())
+                s_stage = Stage::Idle;
             s_prevScene = scene;
             return;
         }

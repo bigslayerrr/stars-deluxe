@@ -241,8 +241,12 @@ namespace Screens
 
         case LearnPage::Done:
             // Another Pokémon may ask next (Exp. Share); the question went
-            // away in between, so m_answered is clear again.
-            if (asked && !m_answered && !snap.actionRunning && m_stable >= (snap.moveCount > 0 ? ShowFrames : ShowUnreadFrames))
+            // away in between, so m_answered is clear again. Its keys are held at once: an A went to the game's list
+            // behind this page. If the game is past its list already, the page goes and the game is sent back to it.
+            out.capture = asked && !m_answered;
+            if (snap.field && snap.stage == LearnStage::Confirm && !m_answered && !snap.actionRunning)
+                Go(LearnPage::Hidden);
+            else if (asked && !m_answered && !snap.actionRunning && m_stable >= (snap.moveCount > 0 ? ShowFrames : ShowUnreadFrames))
             {
                 m_cursor = 0;
                 m_note.clear();
@@ -257,6 +261,8 @@ namespace Screens
             m_from = cursorWas;
             m_cursorMs = m_now;
         }
+        // An A there forgot the move the game's cursor was on, unseen. MoveLearn.cpp sends the game back to its list (B).
+        out.holdA = snap.field && snap.stage == LearnStage::Confirm && m_page == LearnPage::Hidden && !snap.actionRunning;
         return out;
     }
 
@@ -401,7 +407,7 @@ namespace Screens
         Theme::TextStyle pp = Style(Theme::TextSize::Small, Theme::PpTextColor(move.pp, move.maxPp), Align::Right);
         pp.outline = c.lineDark;
         const s32 ppW = 50;
-        const std::string ppText = Number("PP %u/%u", move.pp, move.maxPp);
+        const std::string ppText = std::string(TR("move.pp", "PP", "PP label, as the game abbreviates it. Max 3")) + Number(" %u/%u", move.pp, move.maxPp);
         Theme::DrawText(canvas, ppText, Rect{ r.Right() - 4 - ppW, r.y, ppW, r.h }, Theme::Fitted(pp, ppText, ppW));
         s32 right = r.Right() - 4 - ppW - 4;
         if (move.type != 0xFF)

@@ -29,6 +29,7 @@
 #include "UI/Device.hpp"
 #include "UI/Layer.hpp"
 #include "UI/Record.hpp"
+#include "Panel.hpp"
 #include "UI/SplitLayer.hpp"
 #include "UI/Theme.hpp"
 #include "Widescreen.hpp"
@@ -75,6 +76,7 @@ namespace OneScreen
     static int s_captures = 0;      // InputCaptureBegin calls
     void InputCaptureBegin(u32, bool, bool, u32) { s_captures++; }
     void InputCaptureEnd(u32) {}
+    PanelMode GetPanelMode(void) { return PanelMode::Off; }
     u32 CaptureRealPressed(void) { return 0; }
     bool CaptureRealTouch(u32 &, u32 &) { return false; }
     void CursorHideTouch(u32, bool) {}

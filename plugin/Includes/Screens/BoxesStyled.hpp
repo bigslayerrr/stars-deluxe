@@ -75,6 +75,7 @@ namespace OneScreen
         int  natureUp = -1, natureDown = -1;
         bool national = false;          // dex is the National number: this one has none in Alola
         bool trade = false;             // a link trade's page: B leaves it
+        bool offer = false;             // ... over both offers: B is the game's Cancel there, it takes the offer back
     };
     bool BoxPageMoving(PartyLook look, float shown, bool still);
     void DrawBoxPage(UI::Canvas &canvas, const BoxPage &page, float shown, bool still);

@@ -13,12 +13,14 @@
 #include "Buttons.hpp"
 #include "Cursor.hpp"
 #include "Panel.hpp"
+#include "Lang.hpp"
 #include "PhotoMode.hpp"
 #include "RomfsText.hpp"
 #include "Scene.hpp"
 #include "Screens/MapCloseTap.hpp"
 #include "Screens/MapStyled.hpp"
 #include "Screens/MapView.hpp"
+#include "Screens/Notice.hpp"
 #include "Settings.hpp"
 #include "UI/Assets.hpp"
 #include "UI/Design.hpp"
@@ -453,13 +455,17 @@ namespace OneScreen
         }
     }
 
+    bool MapThere(void) { return !UI::Record::HostActive() || ReadWhere().mapView != 0; }
+
     static void Open(const char *how, std::vector<std::string> &log)
     {
         // With the host, the map is the game's own Rotom map shown large. Before the Rotom Dex
         // (the start of the game) there is none, and it showed as an empty black box (owner's
         // playtest, 28 Nov, a stray ZR on Route 1): nothing opens then.
-        if (UI::Record::HostActive() && ReadWhere().mapView == 0)
+        if (!MapThere())
         {
+            ShowNotice(TR("notice.map_later", "The map comes with the Rotom Dex",
+                          "Notice when the map is asked for before the player has the Rotom Dex. Max 40"), NoticeKind::Problem);
             log.push_back(std::string("map: not opened (") + how + "): no Rotom map yet");
             s_lastToggle = s_frames;
             return;

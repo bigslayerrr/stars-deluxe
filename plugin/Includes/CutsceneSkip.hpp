@@ -13,6 +13,8 @@ namespace OneScreen
     // it lets go at any choice (yes/no, list) so the player picks.
     // Every plugin frame; `field` is false outside the field scene (battles, menus' own scenes).
     void CutsceneSkipFrame(bool field, bool menuState);
+    // A line for the log since the last call (the skip let go of a scene that no longer moved), else empty.
+    std::string CutsceneSkipTakeLog(void);
     // 0..1 while Y is held before the skip engages (for the ring), 1 while engaged, 0 otherwise.
     float CutsceneSkipProgress(void);
     bool CutsceneSkipScriptRunning(void);

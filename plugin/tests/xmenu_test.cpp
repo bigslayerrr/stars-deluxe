@@ -657,6 +657,14 @@ int main(int argc, char **argv)
         pad.glyphs = GlyphFamily::ThreeDS;
         SetSettings(pad);
     }
+    // The field's menu state: ours after X and on the way back from a page, not for the Ride Pager opened with Y.
+    CHECK(!MenuFollows(5000, 0, 0));
+    CHECK(!MenuFollows(5000, 4000, 0));
+    CHECK(!MenuFollows(5000, 4000, 4900));
+    CHECK(MenuFollows(5000, 4999, 0));
+    CHECK(MenuFollows(5000, 4970, 0));
+    CHECK(!MenuFollows(5000, 4969, 0));
+    CHECK(MenuFollows(5000, 0, 5010));
     XMenuSetLayout(XMenuGameLayout());
     if (s_failures != 0)
     {

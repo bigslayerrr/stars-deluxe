@@ -19,6 +19,7 @@
 #include "Screens/OnlineTrade.hpp"
 #include "Screens/TeamSelect.hpp"
 #include "Screens/TreeStyled.hpp"
+#include "Screens/Dialogue.hpp"
 #include "Screens/OnlineFlow.hpp"
 #include "Screens/OnlinePlaza.hpp"
 #include "Settings.hpp"
@@ -612,7 +613,7 @@ namespace OneScreen
         // the way back from a link (black fade, hub not up yet) the panel flashed over the black.
         const bool sessionField = OnlineSessionActive() && (scene.empty() || scene == "FieldRo");
         AutoPanelSetNativeScreen(now.on || s_teamNow.on || s_pickNow.on || online || OnlineTradeShown() || OnlinePlazaShown()
-                                 || OnlineFlowShown() || sessionField);
+                                 || OnlineFlowShown() || (OnlineTradeBoxActive() && BoxDetailsShown()) || sessionField);
         Taps();
     }
 

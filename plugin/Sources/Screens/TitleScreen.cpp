@@ -52,6 +52,10 @@ namespace OneScreen
     // doesn't open in the stand-in font and change a moment later (a player, Windows).
     static volatile bool s_menuWaitFont = false;
     static u64 s_menuSince = 0;
+    // The menu's texts are the layout's own digits. For a moment while it opens; for good when the game asks whether the
+    // save is deleted: then nothing of ours is drawn, so the question is seen.
+    static volatile bool s_menuStandIn = false;
+    static constexpr u64 StandInMs = 300;
     static u64 s_nameAt = 0;                    // plugin thread: when the save's name was read
     static constexpr u64 NameTapMs = 400;       // no tap on the styled menu right after it: the entries may have moved
     static constexpr u64 FontWaitMs = 2500;
@@ -326,7 +330,10 @@ namespace OneScreen
             if (scene == "TitleMenu" && UI::Record::HostActive())
             {
                 TitleMenu now;
-                const bool have = TitleMenuText(now);
+                const bool read = TitleMenuText(now);
+                const bool standIn = read && Screens::TitleStandIn(now.rows[0]);
+                const bool have = read && !standIn;
+                s_menuStandIn = standIn;
                 // Rows by the cursor's height: Continue about 32, then the buttons below.
                 int cursor = s_menuCursor;
                 if (now.cursorFresh)
@@ -363,8 +370,11 @@ namespace OneScreen
                     s_menuOpens = now.player.empty() && NowMs() - s_menuSince < 1000;
                     s_lock.Unlock();
                 }
-                s_show = have;
-                s_showMenu = have;
+                const bool asks = standIn && NowMs() - s_menuSince >= StandInMs;
+                if (asks)
+                    s_backFromMenu = true;   // after its question the game goes back to its title, whatever was answered
+                s_show = have || (standIn && !asks);
+                s_showMenu = s_show;
                 s_showLeaving = false;
                 MenuTaps(have && !s_menuWaitFont, now, cursor);
                 s_tapsRan = true;
@@ -584,7 +594,7 @@ namespace OneScreen
         }
         s_layer.Present(fb);
         const bool styled = MenuStyled();
-        if (!s_showMenu || s_menuWaitFont || (styled && s_menuOpens))
+        if (!s_showMenu || s_menuWaitFont || s_menuStandIn || (styled && s_menuOpens))
             s_menuLayer.Hide();
         else if (!s_lock.TryLock())
         {

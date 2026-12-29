@@ -232,6 +232,8 @@ namespace OneScreen
     bool OnlineTradeTakesTaps(void);        // its button hints take taps (phones, Mac), only in the new looks
     // 08 (both offers) is up: its B / X / Y chips are taps on the game's touch-only buttons.
     bool OnlineTradeOfferShown(void);
+    void OnlineTradeFreeTouch(void);        // the next touch of ours is for the game's own buttons under it
+    u32 OnlineTradeOfferKey(void);          // the partner's Pokémon there: another one, another number
     // 07 waits on the player with the game's cursor in the party: its slot (0-5, the game's order), else -1 (also while the
     // game's window is up over the box). OnlineFlow.cpp moves it as 07 draws the party (TradePartyStep).
     int OnlineTradePartySlot(void);

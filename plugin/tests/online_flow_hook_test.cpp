@@ -13,6 +13,7 @@
 #include "InputCapture.hpp"
 #include "Lang.hpp"
 #include "LinkGuard.hpp"
+#include "Panel.hpp"
 #include "Screens/Dialogue.hpp"
 #include "Screens/FestivalPlaza.hpp"
 #include "Screens/GameMessageStyled.hpp"
@@ -44,6 +45,9 @@ static u32 s_hiddenBy = 0, s_captured = 0, s_pad = 0, s_held = 0;
 static std::vector<u32> s_pressed;
 // Link Trade's box (07): the game's cursor in its party (-1: elsewhere), one list 0-5; the keys pressed through the action layer.
 static int s_slot = -1;
+static bool s_details = false, s_plazaCard = false, s_window = false;     // the page about one Pokemon; a card of OnlinePlaza's; the game's own screen (L + R)
+static bool s_lIsA = false, s_offer = false;     // Link Trade's both offers (08), and which Pokémon the partner's is
+static u32 s_offerKey = 1;
 static bool s_gameDeaf = false;             // the game takes no press
 static std::vector<u32> s_actions;
 struct At { u32 x, y; };
@@ -56,14 +60,18 @@ namespace OneScreen
     bool OnlineSessionActive(void) { return s_session; }
     bool OnlineNativeRead(OnlineNativeText &out) { out = s_text; return true; }
     bool OnlineBattleShown(void) { return false; }
-    bool OnlineTradeShown(void) { return s_trade; }
-    bool OnlineTradeBoxActive(void) { return s_trade; }
-    bool OnlineTradeOfferShown(void) { return false; }
+    bool OnlineTradeShown(void) { return s_trade && !s_details; }
+    bool OnlineTradeBoxActive(void) { return s_trade || s_details; }
+    bool OnlineTradeOfferShown(void) { return s_offer && !s_details; }
+    void OnlineTradeFreeTouch(void) { s_hiddenBy &= ~(1u << 21); }
+    u32 OnlineTradeOfferKey(void) { return s_offerKey; }
+    bool GameLIsA(void) { return s_lIsA; }
     int OnlineTradePartySlot(void) { return s_slot; }
     void ButtonsActionSet(u32 keys) { if (keys != 0) s_actions.push_back(keys); }
     bool OnlineTeamPickShown(void) { return false; }
-    bool OnlinePlazaShown(void) { return false; }
-    bool BoxDetailsShown(void) { return false; }
+    bool OnlinePlazaShown(void) { return s_plazaCard; }
+    PanelMode GetPanelMode(void) { return s_window ? PanelMode::Panel : PanelMode::Off; }
+    bool BoxDetailsShown(void) { return s_details; }
     bool FestivalPlazaQuitShown(void) { return false; }
     std::string OnlinePartner(void) { return "Kai"; }
     const char *OnlineGuestState(GuestState) { return ""; }
@@ -80,14 +88,14 @@ namespace OneScreen
         for (size_t i = 0; i < view.choices.size(); i++) if (s_sink != nullptr) s_sink->push_back(UI::Rect{ 100, 50 + 20 * (UI::s32)i, 200, 18 });
     }
     void CursorMoveTo(u32 x, u32 y) { s_cursorAt = { x, y }; }
-    void CursorTap(u32) { s_taps.push_back(s_cursorAt); s_heldAtTap |= s_finger || (s_hiddenBy & (1u << 16)) != 0; }
+    void CursorTap(u32) { s_taps.push_back(s_cursorAt); s_heldAtTap |= s_finger || (s_hiddenBy & (1u << 16 | 1u << 21)) != 0; }
     void CursorHideTouch(u32 owner, bool hide) { s_hiddenBy = hide ? s_hiddenBy | owner : s_hiddenBy & ~owner; }
     bool CaptureRealTouch(u32 &, u32 &) { return s_finger; }
     void TouchToLayer(u32, u32, float &x, float &y) { x = s_fx; y = s_fy; }
     void ButtonsPress(u32 keys, u32) { s_pressed.push_back(keys); }
     void InputCaptureBegin(u32 keys, bool, bool, u32) { s_captured = keys; }
     void InputCaptureEnd(u32) { s_captured = 0; }
-    u32 CaptureRealPressed(void) { const u32 now = s_pad; s_pad = 0; return now; }
+    u32 CaptureRealPressed(void) { return s_pad; }
     u32 CaptureRealHeld(void) { return s_held; }
     void CaptureRealStick(s32 &x, s32 &y) { x = y = 0; }
     UI::Surface SurfaceFromScreen(const CTRPluginFramework::Screen &) { return UI::Surface{ s_pixels.data(), 3, 400 * 3, UI::PixelFormat::BGR8, 400, 240 }; }
@@ -112,6 +120,7 @@ static void Frame(u32 ms = 17)
 {
     s_stubMs += ms;
     OnlineFlowUpdate(s_scene);
+    s_pad = 0;
     OnlineFlowOnScreen(CTRPluginFramework::Screen());
     for (; s_followed < s_actions.size(); s_followed++)
     {
@@ -352,6 +361,27 @@ int main()
         move(KEY_DDOWN);
         CHECK(s_slot == 1 && s_actions == std::vector<u32>({ KEY_DDOWN }));
         s_gameDeaf = false;
+        // Down in the drawing is two places in the game's list: no A from the first press on until its cursor is there, then again.
+        for (bool l : { false, true })
+        {
+            s_lIsA = l;
+            const u32 aKeys = l ? KEY_A | KEY_L : KEY_A;
+            s_slot = 1;
+            Play(30);
+            CHECK(s_captured == dpad);
+            s_pad = KEY_DDOWN;
+            int kept = 0, open = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                Frame();
+                if (s_slot != 3) CHECK(s_captured == (dpad | aKeys));
+                (s_captured == dpad ? open : kept)++;
+            }
+            CHECK(s_slot == 3 && s_captured == dpad && kept > 0 && kept < 16 && open > 40);
+        }
+        s_lIsA = false;
+        s_slot = 1;
+        Play(4);
         // From the right column Right is the game's own: into the box, and the D-pad is the game's again.
         move(KEY_DRIGHT);
         CHECK(s_slot == -1 && s_actions == std::vector<u32>({ KEY_DRIGHT }) && s_captured == 0);
@@ -361,6 +391,177 @@ int main()
         s_trade = false;
         Play(4);
     }
+
+    // Both offers: A and L = A are the game's (its cursor starts on Trade), but not in the first 0.4 s, nor pressed on from before,
+    // and the same again when the partner changes their Pokémon. X, Y and B wait for nothing.
+    for (u32 key : { (u32)KEY_A, (u32)KEY_L })
+    {
+        const u32 own = KEY_B | KEY_X | KEY_Y | (key == KEY_L ? (u32)KEY_L : 0u), aKeys = key == KEY_L ? KEY_A | KEY_L : KEY_A;
+        s_lIsA = key == KEY_L;
+        s_scene = "Trade"; s_trade = true; s_text = OnlineNativeText();
+        const auto presses = [&](int gap, int times) {
+            int through = 0;
+            for (int t = 0; t < times; t++)
+            {
+                through += key == KEY_L ? s_pressed.size() : (s_captured & key) == 0;
+                s_pad = s_held = key; Play(3); s_held = 0; Play(gap);
+            }
+            return through;
+        };
+        for (int gap : { 1, 4, 10, 17 })
+        {
+            s_offer = false; Play(20);
+            s_offer = true; s_offerKey++;
+            Frame();
+            CHECK(s_captured == (own | aKeys));
+            CHECK(presses(gap, 30) == 0);
+            Play(30);
+            CHECK(s_captured == own);
+            // One calm press is the game's to its end.
+            s_pad = s_held = key;
+            for (int i = 0; i < 5; i++) { Frame(); CHECK(s_captured == own); }
+            s_held = 0; Play(40);
+            CHECK(s_captured == own);
+            // L is never the game's: let go, it is one A. With R it is the way to the game's own screen, and nothing else.
+            CHECK(key == KEY_L ? s_pressed == std::vector<u32>{ KEY_A } : s_pressed.empty());
+            if (key == KEY_L)
+            {
+                Clear();
+                s_pad = s_held = KEY_L | KEY_R; Play(5); s_held = 0; Play(40);
+                s_pad = s_held = KEY_L; Play(2); s_held = KEY_L | KEY_R; Play(5); s_held = KEY_L; Play(3); s_held = 0; Play(40);
+                CHECK(s_pressed.empty() && s_captured == own);
+            }
+            Clear();
+            s_offerKey++;               // another Pokémon
+            Frame();
+            CHECK(s_captured == (own | aKeys));
+            CHECK(presses(gap, 30) == 0);
+            Play(30);
+            CHECK(s_captured == own);
+        }
+        s_offer = false; Play(20);
+        s_offer = true; Frame();
+        Clear();
+        s_pad = KEY_B; Play(3);
+        CHECK(s_taps.size() == 1);
+        s_offer = s_trade = s_lIsA = false;
+
+        // The page about one Pokémon over 08, opened with X and with a finger or A on the game's own "Check": the game's question
+        // with Trade first is still there below. No card over the page, no key for the game, and B is Cancel, once.
+        for (const bool byKey : { true, false })
+        {
+            s_scene = "Box"; s_trade = s_offer = true; s_text = OnlineNativeText(); s_offerKey++;
+            Play(60);
+            Clear();
+            if (byKey) { s_hiddenBy |= 1u << 21; s_pad = KEY_X; Play(1); CHECK(!s_heldAtTap && s_taps.size() == 1 && s_taps[0].x == 295 && s_taps[0].y == 107); Play(4); CHECK((s_captured & KEY_A) != 0); }
+            Clear();
+            // The page: 08 is told apart from it a frame later than it comes up.
+            s_details = true; s_offer = s_trade = false;
+            s_text = Message("This Pokémon will be traded. Is that OK?");
+            s_text.commands = { { "Trade", 135.f, 41.f }, { "Check Yours", 135.f, 13.f } };
+            for (int i = 0; i < 90; i++)
+            {
+                Frame();
+                CHECK(!OnlineFlowShown());
+                CHECK((s_captured & (KEY_A | KEY_B | KEY_X | KEY_Y | KEY_DUP | KEY_DDOWN | KEY_DLEFT | KEY_DRIGHT)) == (KEY_A | KEY_B | KEY_X | KEY_Y | KEY_DUP | KEY_DDOWN | KEY_DLEFT | KEY_DRIGHT));
+            }
+            for (const u32 k : { (u32)KEY_A, (u32)KEY_X, (u32)KEY_Y, (u32)KEY_DUP, (u32)KEY_DDOWN, (u32)KEY_DLEFT, (u32)KEY_DRIGHT }) { s_pad = k; Play(3); }
+            CHECK(s_taps.empty() && s_pressed.empty() && !OnlineFlowShown());
+            s_pad = KEY_B; Play(3);
+            CHECK(s_taps.size() == 1 && s_taps[0].x == 295 && s_taps[0].y == 163 && s_pressed.empty());
+            // The partner leaves meanwhile: that message comes through, and its A is the game's.
+            s_text = Message("Your partner has ended the trade.");
+            Play(40);
+            CHECK(OnlineFlowShown() && Draws("ended the trade") && (s_captured & KEY_A) == 0);
+            s_text = OnlineNativeText(); s_details = false; Play(20);
+            CHECK(!OnlineFlowShown() && s_captured == 0);
+        }
+        s_scene = "FieldRo"; s_trade = s_offer = false; Play(10);
+        Play(30);
+        Clear();
+    }
+
+    // The page about one Pokemon over both offers: the game asks its own "Trade / Check Yours" again below it. No card of ours, and
+    // none of its keys nor a finger reaches it, also if its answers read as gone just before or the page itself for a moment.
+    {
+        const u32 all = KEY_A | KEY_B | KEY_X | KEY_Y | KEY_DUP | KEY_DDOWN | KEY_DLEFT | KEY_DRIGHT;
+        OnlineNativeText ask;
+        ask.line1a = "This Pokemon will be traded."; ask.line1b = "Is that OK?";
+        ask.commands = { { "Trade", 135.f, 41.f }, { "Check Yours", 135.f, 13.f } };
+        for (int own = 0; own < 2; own++)               // opened with X, or by the game's own cursor
+            for (int gap : { 0, 1, 2, 5, 20, 29 })
+            {
+                s_scene = "Box"; s_trade = true; s_details = false; s_offer = false; s_text = OnlineNativeText(); Play(60);
+                s_offer = true; s_offerKey++; Play(60);
+                if (own == 0) { s_pad = KEY_X; Play(1); }
+                s_offer = false; Play(gap);
+                s_offer = true; s_details = true; s_text = ask;
+                Clear();
+                for (int i = 0; i < 200; i++)
+                {
+                    if (i == 80 || i == 81) s_details = false, s_trade = false;       // not readable for two frames
+                    if (i == 82) s_details = true, s_trade = true;
+                    if (i == 80 || i == 81) { Frame(); CHECK((s_captured & KEY_A) != 0); continue; }
+                    Frame();
+                    CHECK((s_captured & all) == all && !OnlineFlowShown());
+                }
+                CHECK(s_taps.empty() && (s_hiddenBy & (1u << 16)) != 0);
+                s_fx = 368.f; s_fy = 79.f; Lift();      // on the model: "Trade" lies there
+                CHECK(s_taps.empty());
+                CHECK(OnlineFlowTakesTaps());                           // else a second screen's app keeps the finger
+                if (gap == 5) { s_fx = 40.f; s_fy = 216.f; Lift(); }    // the drawn Back
+                else { s_pad = KEY_B; Play(2); }
+                CHECK(s_taps.size() == 1 && s_taps[0].x == 295 && s_taps[0].y == 163 && !s_heldAtTap);
+                s_details = s_offer = false; s_text = OnlineNativeText(); Play(40);
+                CHECK(s_captured == 0);
+            }
+        // The partner leaves: that message is a card, and its A is the game's. So is it under "The connection was lost".
+        s_offer = true; Play(60); s_pad = KEY_X; Play(1); s_details = true; s_text = ask; Play(60);
+        s_text = OnlineNativeText(); s_text.block = "Kai has ended the trade."; Play(4);
+        CHECK(OnlineFlowShown() && (s_captured & KEY_A) == 0);
+        s_text = ask; Play(30);
+        CHECK(!OnlineFlowShown() && (s_captured & KEY_A) != 0);
+        s_plazaCard = true; Play(2);
+        CHECK((s_captured & KEY_A) == 0);
+        s_plazaCard = false; s_details = s_offer = false; s_text = OnlineNativeText(); Play(60);
+        // A Summary from the window over the box: the game's list lies below as well. Its keys stay the game's, no card, no finger.
+        s_details = true; s_text = ask; s_text.commands = { { "Offer for trade", 135.f, 41.f }, { "Summary", 135.f, 13.f } };
+        Play(60);
+        CHECK(!OnlineFlowShown() && s_captured == 0 && (s_hiddenBy & (1u << 16)) != 0);
+        Clear();
+        s_fx = 40.f; s_fy = 216.f; Lift();
+        CHECK(s_taps.empty() && s_pressed == std::vector<u32>{ KEY_B });
+        s_details = s_trade = false; s_text = OnlineNativeText(); Play(40);
+        Clear();
+    }
+
+    // A question of the game's: an A pressed on from before answers nothing, the first calm one does. L + R answers nothing, L does.
+    // Under the game's own screen (L + R) a finger is the game's.
+    for (int l = 0; l < 2; l++)
+    {
+        s_lIsA = l != 0;
+        const u32 key = l != 0 ? KEY_L : KEY_A;
+        s_scene = "NBR";
+        for (int gap : { 1, 4, 10, 17 })
+        {
+            s_text = OnlineNativeText(); Play(40);
+            s_text = Question(); Clear();
+            for (int t = 0; t < 20; t++) { s_pad = s_held = key; Play(3); s_held = 0; Play(gap); }
+            CHECK(s_taps.empty() && s_pressed.empty());
+            Play(30);
+            if (l != 0) { s_pad = s_held = KEY_L | KEY_R; Play(5); s_held = 0; Play(40); CHECK(s_taps.empty() && s_pressed.empty()); }
+            s_pad = s_held = key; Play(3); s_held = 0; Play(2);
+            CHECK(s_taps.size() == 1);
+        }
+        s_text = OnlineNativeText(); Play(40);
+    }
+    s_lIsA = false;
+    s_text = Question(); Play(40);
+    CHECK((s_hiddenBy & (1u << 16)) != 0);
+    s_window = true; Play(3);
+    CHECK((s_hiddenBy & (1u << 16)) == 0 && !OnlineFlowTakesTaps());
+    s_window = false; s_text = OnlineNativeText(); Play(40);
+    Clear();
 
     // The team pick's "Is it OK?" (Link Battle): the game takes A for Yes and B for No, not taps on its buttons (device, 23 Dec).
     // Our A goes to the game as its A once the player's A is up (before, the end of our capture still hides it). After No the game
@@ -383,7 +584,7 @@ int main()
     Play(1);
     CHECK(s_taps.empty() && s_pressed == std::vector<u32>{ KEY_A });
     // No: the cursor on it, then A.
-    Play(40);
+    Play(60);
     CHECK(OnlineFlowShown());
     Clear();
     s_pad = KEY_DDOWN; Play(1);
@@ -475,6 +676,7 @@ int main()
             Play(60);
             s_pad = KEY_DDOWN; Play(1);
         }
+        Play(30);
         s_pad = KEY_DDOWN; Play(1); s_pad = KEY_A; Play(2);
         CHECK(s_taps.size() == 1 && s_taps[0].x == 160 && s_taps[0].y == 78);
         Play(60);

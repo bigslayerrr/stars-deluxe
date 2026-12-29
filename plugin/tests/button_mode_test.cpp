@@ -2,6 +2,7 @@
 // has to be kept from it, and has to be A on our page. The real menus; MoveLearn.cpp's two lines are cut out (cut.py).
 #include "Screens/BattleMenu.hpp"
 #include "Screens/MoveLearnMenu.hpp"
+#include "Screens/PromptTaps.hpp"
 #include "UI/Record.hpp"
 
 #include <cstdio>
@@ -21,6 +22,9 @@ static void Check(bool ok, const std::string &what)
 
 static bool s_lIsA = false;
 [[maybe_unused]] static bool GameLIsA(void) { return s_lIsA; }
+static u32 s_ms = 100000;
+static u32 osGetTime(void) { return s_ms; }
+static u32 CaptureRealHeld(void) { return 0; }
 template <class S> static auto SetMode(S &s, int) -> decltype(s.lIsA = true, void()) { s.lIsA = s_lIsA; }
 template <class S> static void SetMode(S &, long) {}
 
@@ -33,6 +37,7 @@ struct Learn
     u32 kept = 0;
     void Frame(u32 pressed)
     {
+        s_ms += 17;
         const bool inBattle = true;
         const u32 tapKeys = 0;
         struct { u32 capture = 0; } frame;
@@ -65,7 +70,7 @@ static void LearnKeysTest(void)
             Check((g.s_menu.Page() == LearnPage::Confirm) == mode, what + (mode ? ": L asks to confirm, as A" : ": L does nothing"));
             if (!mode) { Check(g.s_menu.Page() == before, what + ": still there"); continue; }
             Check((g.kept & L) != 0, what + ": L is kept on the question too");
-            for (int i = 0; i < 20; i++) g.Frame(0);
+            for (int i = 0; i < 25; i++) g.Frame(0);        // a press counts after 0.4 s without one
             g.Frame(L);
             Check(g.action != nullptr && g.action == MoveLearnAction((u8)row), what + ": L again carries out that row");
         }

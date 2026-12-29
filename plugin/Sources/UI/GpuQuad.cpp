@@ -13,6 +13,8 @@
 #include "UI/QuadLayout.hpp"
 #include "UI/QuadAllocator.hpp"
 #include "UI/ColumnMapping.hpp"
+#include "UI/Record.hpp"
+#include "UI/ShadowGate.hpp"
 
 #include "UI/Raster.hpp"
 #include "Widescreen.hpp"
@@ -50,6 +52,12 @@ namespace UI
     static u32 s_opdesc[128];
     static bool s_opdescSeen[128];
     static u32 s_codeOffset = 0, s_opdescOffset = 0;
+
+    // Followed only while something is drawn with it (ShadowGate.hpp). `gpuquad gate off`: always.
+    static ShadowGate s_gate;                       // the render thread's (DisplayTransferHook)
+    static std::atomic<bool> s_follow{true}, s_gateOn{true};
+    static u8 s_fresh[RegCount];                    // bytes written since following started again
+    static u32 s_skippedLists = 0;
 
     static RecursiveLock s_lock;
     static volatile bool s_ownPush = false;
@@ -151,6 +159,7 @@ namespace UI
         const u32 m = ByteMask(mask);
         s.reg[id] = (s.reg[id] & ~m) | (value & m);
         s.seen[id] |= (u8)mask;
+        if (s.seen == s_seenShadow) s_fresh[id] |= (u8)mask;
         if (id == GPUREG_VSH_CODETRANSFER_CONFIG)
             *s.codeOffset = value & 0xFFF;
         else if (id >= GPUREG_VSH_CODETRANSFER_DATA && id < GPUREG_VSH_CODETRANSFER_DATA + 8)
@@ -245,7 +254,8 @@ namespace UI
     static void ProcessListHook(u32 list, u32 size, u32 flush, u32 flags)
     {
         RecursiveLock_Lock(&s_lock);
-        if (s_shadow && !s_ownPush && list != 0 && size != 0)
+        if (!s_follow.load()) s_skippedLists++;
+        else if (s_shadow && !s_ownPush && list != 0 && size != 0)
         {
             const u64 t0 = svcGetSystemTick();
             s_lists++;
@@ -1041,6 +1051,25 @@ namespace UI
     static DtSeen s_dtSeen[8];
     static u32 s_dtSeenCount = 0;
 
+    // Once a frame (the top screen's copy): is our draw wanted, and is the game's state known? Stops
+    // the walk of the game's lists while neither is. True: draw.
+    static bool ShadowReady(void)
+    {
+        if (!s_gateOn.load() && s_follow.load() && s_gate.warm) return true;
+        bool wanted = !s_gateOn.load() || !Record::HostActive() || GetScreenFilter() != ScreenFilter::Off
+                    || s_test.load() || !s_inTarget;
+        for (const Quad &q : s_active) wanted = wanted || q.visible;    // a layer the host had no room for
+        u32 missing = 0;
+        if (s_gate.following && !s_gate.warm)
+            for (u32 id = 0; id < RegCount; id++)
+                if (s_track[id] == 1 && !NoRestore(id) && (s_seen[id] & ~s_fresh[id]) != 0) missing++;
+        const bool was = s_gate.following;
+        const bool ready = s_gate.Frame(wanted, missing);
+        if (s_gate.following && !was) std::memset(s_fresh, 0, sizeof(s_fresh));
+        s_follow = s_gate.following;
+        return ready;
+    }
+
     static void DisplayTransferHook(u32 in, u32 inW, u32 inH, u32 out, u32 outW, u32 outH, u32 flags)
     {
         if (!s_ownPush)
@@ -1069,8 +1098,8 @@ namespace UI
             UpdateSqueeze();
             s_stepY = -3;
             RecursiveLock_Lock(&s_lock);
-            u32 restored;
-            const u32 words = BuildList(Pa(in), inW, inH, inFormat == GSP_BGR8_OES, restored);
+            u32 restored = 0;
+            const u32 words = ShadowReady() ? BuildList(Pa(in), inW, inH, inFormat == GSP_BGR8_OES, restored) : 0;
             if (words != 0)
             {
                 PushList(words);
@@ -1187,6 +1216,9 @@ namespace UI
         line += Utils::Format("\ngpuquad: hires %s, test %s, uploads %lu, snapshot busy %lu, quads %lu, linear %lu bytes",
             HiResReady() ? "ready" : "off/unavailable", s_test.load() ? "on" : "off", s_uploads,
             s_contentBusy, s_vertexQuads, ScratchSize);
+        line += Utils::Format("\ngpuquad: gate %s, following %s, lists not walked %lu, stopped %lu, started again %lu, started with registers missing %lu (last %lu)",
+            s_gateOn.load() ? "on" : "off", s_follow.load() ? "yes" : "no", s_skippedLists, s_gate.stops, s_gate.starts,
+            s_gate.late, s_gate.lateMissing);
         line += "\ngpuquad: " + s_why;
         if (!s_unseenList.empty())
             line += "\ngpuquad: touched but not fully seen:" + s_unseenList;
@@ -1249,11 +1281,14 @@ namespace UI
             if (args == "mode target" && !s_dtHooked)
                 return "gpuquad: no DisplayTransfer hook";
             s_inTarget = args == "mode target";
+            if (!s_inTarget) { s_gateOn = false; s_follow = true; }     // fb mode has no gate of its own
         }
         else if (args == "restore on" || args == "restore off")
             s_restore = args == "restore on";
         else if (args == "shadow on" || args == "shadow off")
             s_shadow = args == "shadow on";
+        else if (args == "gate on" || args == "gate off")
+            s_gateOn = args == "gate on";
         else if (args == "reset")
         {
             std::memset(s_stale, 0, sizeof(s_stale));

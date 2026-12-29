@@ -65,7 +65,7 @@ index e71a2e7..c7d7945 100644
  target_link_libraries(citra_qt PRIVATE ${PLATFORM_LIBRARIES} Threads::Threads)
  
 diff --git a/src/citra_qt/citra_qt.cpp b/src/citra_qt/citra_qt.cpp
-index a32667a..ed5ec53 100644
+index cc0bab5..8c79ba1 100644
 --- a/src/citra_qt/citra_qt.cpp
 +++ b/src/citra_qt/citra_qt.cpp
 @@ -47,6 +47,10 @@
@@ -200,7 +200,7 @@ index a32667a..ed5ec53 100644
      stars_overlay->Stop();
  
      if (ui->action_Fullscreen->isChecked()) {
-@@ -2923,7 +2990,27 @@ void GMainWindow::ToggleSecondaryFullscreen() {
+@@ -2926,7 +2993,27 @@ void GMainWindow::ToggleSecondaryFullscreen() {
      }
  }
  
@@ -242,7 +242,7 @@ index 437b775..38b7920 100644
      ui->toggle_compress_cia->setChecked(Settings::values.compress_cia_installs.GetValue());
      ui->async_fs_operations->setChecked(Settings::values.async_fs_operations.GetValue());
 diff --git a/src/citra_qt/stars_overlay.cpp b/src/citra_qt/stars_overlay.cpp
-index 38b033a..44d7619 100644
+index 58e7187..fe6eaa0 100644
 --- a/src/citra_qt/stars_overlay.cpp
 +++ b/src/citra_qt/stars_overlay.cpp
 @@ -38,6 +38,10 @@

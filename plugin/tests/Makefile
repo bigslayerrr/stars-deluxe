@@ -34,6 +34,12 @@ $(OUT)/fps60_pace_test: fps60_pace_test.cpp ../Includes/Fps60Pace.hpp
 
 
 TESTS += $(OUT)/perf_gate_test
+TESTS += $(OUT)/shadow_gate_test
+$(OUT)/shadow_gate_walk.inc: cut.py ../Sources/UI/GpuQuad.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/UI/GpuQuad.cpp "^    static constexpr u32 RegCount" "^    static void ProcessListHook" > $@
+$(OUT)/shadow_gate_test: shadow_gate_test.cpp $(OUT)/shadow_gate_walk.inc ../Includes/UI/ShadowGate.hpp
+	$(CXX) $(CXXFLAGS) shadow_gate_test.cpp -o $@
 
 $(OUT)/perf_gate_test: perf_gate_test.cpp ../Sources/PerfGate.cpp ../Includes/PerfGate.hpp $(SETTINGS_SRCS) $(SETTINGS_HDRS)
 	@mkdir -p $(OUT)
@@ -302,7 +308,7 @@ $(OUT)/learner_pick_test: learner_pick_test.cpp ../Sources/MoveData.cpp ../Sourc
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) learner_pick_test.cpp ../Sources/MoveData.cpp ../Sources/RomfsText.cpp ../Sources/PartyData.cpp -o $@
 
-$(OUT)/move_learn_test: move_learn_test.cpp $(LEARN_SRCS) $(LEARN_HDRS) $(UI_SRCS) $(UI_HDRS)
+$(OUT)/move_learn_test: $(OUT)/learn_rescue.inc move_learn_test.cpp $(LEARN_SRCS) $(LEARN_HDRS) $(UI_SRCS) $(UI_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) move_learn_test.cpp $(LEARN_SRCS) $(UI_SRCS) -o $@
 
@@ -751,7 +757,7 @@ $(OUT)/boxes_scene.inc: cut.py ../Sources/Screens/Boxes.cpp
 SECOND_INCS := $(addprefix $(OUT)/,keyboard_input.inc tree_team.inc tree_ring.inc tree_read.inc tree_pick.inc cable_ask.inc cable_frame.inc bag_input.inc bag_name.inc summary_open.inc asks_move.inc boxes_nav.inc boxes_scene.inc)
 # What ShopScreen.cpp draws with in Alola Edge and Honeycomb.
 SHOP_LOOK := ../Sources/Screens/ShopStyled.cpp ../Sources/Screens/ChoiceStyled.cpp $(addprefix ../Sources/UI/,PlateKit.cpp Design.cpp Slices.cpp StyleD.cpp)
-$(OUT)/second_hunt_test: second_hunt_test.cpp $(OUT)/capture_buttons.inc $(SECOND_INCS) stubs/3ds.h stubs/CTRPluginFramework.hpp ../Sources/Screens/ShopScreen.cpp ../Includes/Screens/ShopStyled.hpp $(SHOP_LOOK) ../Sources/Screens/PartyMenu.cpp ../Sources/Screens/TeamSelect.cpp ../Sources/ActionQueue.cpp $(THEME_SRCS) $(UI_SRCS) $(UI_HDRS)
+$(OUT)/second_hunt_test: second_hunt_test.cpp ../Includes/Screens/PromptTaps.hpp $(OUT)/capture_buttons.inc $(SECOND_INCS) stubs/3ds.h stubs/CTRPluginFramework.hpp ../Sources/Screens/ShopScreen.cpp ../Includes/Screens/ShopStyled.hpp $(SHOP_LOOK) ../Sources/Screens/PartyMenu.cpp ../Sources/Screens/TeamSelect.cpp ../Sources/ActionQueue.cpp $(THEME_SRCS) $(UI_SRCS) $(UI_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -I stubs second_hunt_test.cpp $(SHOP_LOOK) ../Sources/Screens/PartyMenu.cpp ../Sources/Screens/TeamSelect.cpp ../Sources/ActionQueue.cpp $(THEME_SRCS) $(UI_SRCS) -o $@
 
@@ -805,8 +811,8 @@ LEARNKEY_SRCS := $(sort $(LEARN_SRCS) $(BATTLE_SRCS) $(UI_SRCS))
 $(OUT)/learn_keys.inc: cut.py ../Sources/Screens/MoveLearn.cpp
 	@mkdir -p $(OUT)
 	$(PYTHON) -I cut.py ../Sources/Screens/MoveLearn.cpp "^        frame.capture = " "^$$" > $(OUT)/learn_capture.inc
-	$(PYTHON) -I cut.py ../Sources/Screens/MoveLearn.cpp "^        Screens::LearnOutput out = " "^        const std::string status" > $@.tmp && mv $@.tmp $@
-$(OUT)/button_mode_test: button_mode_test.cpp $(OUT)/learn_keys.inc $(LEARNKEY_SRCS) $(UI_HDRS)
+	$(PYTHON) -I cut.py ../Sources/Screens/MoveLearn.cpp "^        u32 learnKeys = " "^        const std::string status" > $@.tmp && mv $@.tmp $@
+$(OUT)/button_mode_test: button_mode_test.cpp $(OUT)/learn_keys.inc ../Includes/Screens/PromptTaps.hpp $(LEARNKEY_SRCS) $(UI_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) button_mode_test.cpp $(LEARNKEY_SRCS) -o $@
 
@@ -845,6 +851,9 @@ $(OUT)/bag_taps.inc: cut.py ../Sources/Screens/Bag.cpp
 $(OUT)/party_taps.inc: cut.py ../Sources/Screens/PartyScreen.cpp
 	@mkdir -p $(OUT)
 	$(PYTHON) -I cut.py ../Sources/Screens/PartyScreen.cpp "^    static u32 s_promptKey" "^        if .s_menu.Cursor.. != s_lastCursorLogged" > $@.tmp && mv $@.tmp $@
+$(OUT)/battle_bag_keys.inc: cut.py ../Sources/Screens/BattleScreen.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Screens/BattleScreen.cpp "^        // One A in the Bag's list uses" "^        const Screens::BattleMenuOutput out = s_menu.Update" > $@.tmp && mv $@.tmp $@
 DRAG_SRCS := $(sort $(BATTLE_SRCS) $(PSTY_SRCS) $(BSTY_SRCS) $(DSTY_SRCS) ../Sources/RomfsText.cpp ../Sources/PartyData.cpp $(UI_SRCS))
 $(OUT)/list_drag_test: list_drag_test.cpp $(DRAG_INCS) $(wildcard ../Includes/Screens/ListDrag.hpp) stubs/3ds.h stubs/CTRPluginFramework.hpp ../Sources/Screens/ShopScreen.cpp ../Sources/Screens/ShopStyled.cpp ../Sources/Screens/ChoiceStyled.cpp $(DRAG_SRCS) $(UI_HDRS)
 	@mkdir -p $(OUT)
@@ -855,7 +864,7 @@ TESTS += $(OUT)/items_double_tap_test
 run: items_double_tap_run
 items_double_tap_run: $(OUT)/items_double_tap_test
 	./$(OUT)/items_double_tap_test
-$(OUT)/items_double_tap_test: items_double_tap_test.cpp $(OUT)/bag_taps.inc $(OUT)/party_taps.inc $(OUT)/battle_taps55.inc stubs/3ds.h stubs/CTRPluginFramework.hpp $(DRAG_SRCS) $(UI_HDRS)
+$(OUT)/items_double_tap_test: items_double_tap_test.cpp $(OUT)/battle_bag_keys.inc $(OUT)/bag_taps.inc $(OUT)/party_taps.inc $(OUT)/battle_taps55.inc stubs/3ds.h stubs/CTRPluginFramework.hpp ../Includes/Screens/PromptTaps.hpp $(DRAG_SRCS) $(UI_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -I stubs items_double_tap_test.cpp $(DRAG_SRCS) -o $@
 
@@ -878,6 +887,9 @@ TESTS += $(OUT)/loss_double_tap_test
 run: loss_double_tap_run
 loss_double_tap_run: $(OUT)/loss_double_tap_test
 	./$(OUT)/loss_double_tap_test
+$(OUT)/learn_rescue.inc: cut.py ../Sources/Screens/MoveLearn.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Screens/MoveLearn.cpp "^            static u32 s_confirmFrames" "^        if .s_acting && !running" > $@.tmp && mv $@.tmp $@
 $(OUT)/learn_taps.inc: cut.py ../Sources/Screens/MoveLearn.cpp
 	@mkdir -p $(OUT)
 	$(PYTHON) -I cut.py ../Sources/Screens/MoveLearn.cpp "^        .. Taps .phones, Mac; host flag 8.: the list and the question" "^        Screens::LearnOutput out = s_menu.Update" > $@.tmp && mv $@.tmp $@
@@ -905,7 +917,10 @@ $(OUT)/boxes_nav_input.inc: cut.py ../Sources/Screens/Boxes.cpp
 	@mkdir -p $(OUT)
 	$(PYTHON) -I cut.py ../Sources/Screens/Boxes.cpp "^    static u32 NavKeys" "^    // Taps on the HD box" > $@.tmp
 	$(PYTHON) -I cut.py ../Sources/Screens/Boxes.cpp "^    // The keys a tap stands for" "^    // The game's list, question" >> $@.tmp && mv $@.tmp $@
-$(OUT)/boxes_nav_test: boxes_nav_test.cpp $(OUT)/boxes_nav_input.inc ../Sources/BoxData.cpp ../Includes/BoxData.hpp ../Sources/PartyData.cpp ../Includes/PartyData.hpp lang_stub.cpp
+$(OUT)/boxes_keys.inc: cut.py ../Sources/Screens/Boxes.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Screens/Boxes.cpp "^        // On the Details page the boxes" "^    void BoxesUpdate" > $@.tmp && mv $@.tmp $@
+$(OUT)/boxes_nav_test: boxes_nav_test.cpp $(OUT)/boxes_nav_input.inc $(OUT)/boxes_keys.inc ../Sources/BoxData.cpp ../Includes/BoxData.hpp ../Sources/PartyData.cpp ../Includes/PartyData.hpp lang_stub.cpp
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) boxes_nav_test.cpp ../Sources/BoxData.cpp ../Sources/PartyData.cpp lang_stub.cpp -o $@
 
@@ -988,11 +1003,14 @@ TESTS += $(OUT)/cable_question_test
 $(OUT)/cable_question.inc: cut.py ../Sources/LinkCable.cpp
 	@mkdir -p $(OUT)
 	$(PYTHON) -I cut.py ../Sources/LinkCable.cpp "^        UI::Layer s_layer;" "^    std::string LinkCableName" > $@.tmp && mv $@.tmp $@
+$(OUT)/cable_back.inc: cut.py ../Sources/LinkCable.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/LinkCable.cpp "^        void BackToBag" "^        u32 StepHook" > $@.tmp && mv $@.tmp $@
 $(OUT)/cable_question_draw.inc: cut.py ../Sources/LinkCable.cpp
 	@mkdir -p $(OUT)
 	$(PYTHON) -I cut.py ../Sources/LinkCable.cpp "^    bool LinkCableTakesTaps" "^    std::string LinkCableFrame" > $@.tmp
 	$(PYTHON) -I cut.py ../Sources/LinkCable.cpp "^    bool LinkCableOnScreen" "^    // Test only" >> $@.tmp && mv $@.tmp $@
-$(OUT)/cable_question_test: cable_question_test.cpp $(OUT)/cable_question.inc $(OUT)/cable_question_draw.inc $(CABLE_HOST) stubs/CTRPluginFramework.hpp ../Includes/Screens/LinkTimes.hpp ../Includes/Screens/CardKit.hpp ../Includes/Screens/PromptTaps.hpp $(CABLE_SRCS) $(DLOOK_HDRS) $(UI_HDRS)
+$(OUT)/cable_question_test: cable_question_test.cpp $(OUT)/cable_question.inc $(OUT)/cable_back.inc $(OUT)/cable_question_draw.inc $(CABLE_HOST) stubs/CTRPluginFramework.hpp ../Includes/Screens/LinkTimes.hpp ../Includes/Screens/CardKit.hpp ../Includes/Screens/PromptTaps.hpp $(CABLE_SRCS) $(DLOOK_HDRS) $(UI_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -I stubs cable_question_test.cpp $(CABLE_SRCS) -o $@
 
@@ -1049,6 +1067,7 @@ $(OUT)/side_panels_test: side_panels_test.cpp $(SIDE_PANEL_SRCS) ../Includes/Sid
 
 run: $(TESTS)
 	./$(OUT)/perf_gate_test
+	./$(OUT)/shadow_gate_test
 	./$(OUT)/fps60_pace_test
 	./$(OUT)/ride_pager_test $(RIDE_PAGER_PREVIEW)
 	./$(OUT)/ride_styled_test ../lang ../art/ui
@@ -1291,6 +1310,13 @@ $(OUT)/pc_card_taps.inc: cut.py ../Sources/Screens/Boxes.cpp
 $(OUT)/pc_card_taps_test: pc_card_taps_test.cpp taps_host.hpp $(OUT)/pc_card_taps.inc ../Sources/Screens/FieldChoice.cpp ../Sources/Screens/PcMarking.cpp ../Sources/BoxData.cpp stubs/3ds.h stubs/CTRPluginFramework.hpp $(TAPS_SRCS) $(UI_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -I stubs pc_card_taps_test.cpp ../Sources/Screens/PcMarking.cpp $(sort $(BOXES_SRCS) $(LISTTAP_SRCS) $(TAPS_SRCS)) -o $@
+TESTS += $(OUT)/pc_release_test
+run: pc_release_run
+pc_release_run: $(OUT)/pc_release_test
+	./$(OUT)/pc_release_test
+$(OUT)/pc_release_test: pc_release_test.cpp taps_host.hpp $(OUT)/pc_card_taps.inc ../Sources/InputCapture.cpp ../Sources/Screens/FieldChoice.cpp ../Sources/BoxData.cpp stubs/3ds.h stubs/CTRPluginFramework.hpp $(TAPS_SRCS) $(UI_HDRS)
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) -I stubs pc_release_test.cpp $(sort ../Sources/InputCapture.cpp ../Sources/Screens/PcMarking.cpp $(BOXES_SRCS) $(LISTTAP_SRCS) $(TAPS_SRCS)) -o $@
 TESTS += $(OUT)/dex_taps_test
 $(OUT)/dex_list_taps.inc: cut.py ../Sources/Screens/Pokedex.cpp
 	@mkdir -p $(OUT)

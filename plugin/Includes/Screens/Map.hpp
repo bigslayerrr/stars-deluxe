@@ -28,6 +28,8 @@ namespace OneScreen
     // log line ("map: open (X menu)").
     void MapRequestOpen(const char *how = "X menu");
     bool MapEnabled(void);
+    // Whether there is a map to open: with the host it is the Rotom Dex's own, which the start of the game doesn't have yet.
+    bool MapThere(void);
 
     // Whether the map is open, and closing it from another screen (the
     // Rotom prompt, Screens/RotomPrompt.hpp); `why` goes in the log line.
