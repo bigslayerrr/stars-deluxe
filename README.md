@@ -2,24 +2,48 @@
 
 [![Total downloads](https://img.shields.io/github/downloads/bigslayerrr/stars-deluxe/total?style=for-the-badge&label=downloads&color=8a63d2)](https://github.com/bigslayerrr/stars-deluxe/releases)
 
-A single-screen, 16:9, HD modernization of Pokémon Ultra Sun for Android phones and handhelds
-(built on the AYN Thor Pro; phones play with the on-screen buttons) and Apple-silicon Macs,
-with a Windows community build. Unofficial fan project.
+**Pokémon Ultra Sun, rebuilt for one big HD screen.** Stars Deluxe is a free, unofficial fan
+project for **Android, Windows, Mac, iPhone and iPad**. It keeps the story you know and gives it
+new menus, new battles, smoother walking and online play.
 
-**Windows (community build).** The Windows version is made by HXW (Waysel07 on GitHub), a
-member of our community who ported Stars Deluxe to Windows on their own and has kept improving
-it since. It isn't a port we planned or built ourselves, and it has had less testing than
-Android and Mac, so expect rough edges and tell us (and HXW) in #bug-reports with "Windows" in
-the title. Thank you, HXW: without you there would be no Windows version.
+## What's in it
 
-- [docs/PLAYING.md](docs/PLAYING.md): install, controls, settings and known limits (for players).
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): feasibility assessment, chosen route, roadmap, risks.
-- [docs/PROTOTYPE.md](docs/PROTOTYPE.md): what has actually been run and what it showed.
-- `tools/`: scripts that start the game and drive it without touching the screen.
+- **One HD screen:** everything from the two 3DS screens in one 16:9 picture.
+- **Two new looks:** Alola Edge and Hau'oli Honeycomb, for battles, Party, Boxes, Bag, Pokédex
+  and nearly every other screen. The old menus are still there as Classic.
+- **60 FPS** while you walk around, with a switch to turn it off.
+- **Online trades and battles** with other Stars Deluxe players.
+- **Following Pokémon** (experimental): the first Pokémon in your party walks behind you.
+- **More to catch:** Ultra Moon's exclusives, over 100 Extra Wild Pokémon if you turn them on,
+  and shiny odds you choose yourself.
+- **No trade needed to evolve:** the Link Cable does it.
+- **Cutscene Skip**, touch controls, and copies of your save made by the app itself.
+- **Six languages:** English, Spanish, Portuguese, French, German and Italian.
 
-**No game files are included.** You need your own decrypted Pokémon Ultra Sun (USA) and its
-v1.2 update: see "What you need" in [docs/PLAYING.md](docs/PLAYING.md). Never share game files
-or keys.
+## Get it
+
+| You play on | What to get |
+|---|---|
+| **Android** | the `.apk` from the [newest release](https://github.com/bigslayerrr/stars-deluxe/releases/latest) |
+| **Windows** | the `-windows.zip` from the [newest release](https://github.com/bigslayerrr/stars-deluxe/releases/latest) |
+| **Mac** (Apple silicon) | the `-macos-arm64.zip` from the [newest release](https://github.com/bigslayerrr/stars-deluxe/releases/latest) |
+| **iPhone / iPad** | Stars Emulator on [TestFlight](https://testflight.apple.com/join/pHxbyXPD) |
+
+**You need your own copy of Pokémon Ultra Sun** and its v1.2 update, copied from your own 3DS or
+2DS and decrypted. USA and European copies are known to work. No game files are included, and we
+can't share any.
+
+Install steps, controls and settings are in [docs/PLAYING.md](docs/PLAYING.md). Questions, bugs or
+just want to say hi? Join us on [Discord](https://discord.gg/puBtBNBNwX).
+
+## Who makes it
+
+Stars Deluxe is made by a small team of fans, with a lot of help from the community. **HXW**
+(Waysel07 on GitHub) brought it to Windows, **goldn** built the iPhone and iPad app, and
+**Dowflamingow** translated the menus into French. Windows and iPhone/iPad are community builds.
+
+For developers: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
+[docs/PROTOTYPE.md](docs/PROTOTYPE.md) explain how it works, and `tools/` has the test scripts.
 
 ## First start
 
