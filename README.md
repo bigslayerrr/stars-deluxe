@@ -1,5 +1,7 @@
 # Pokémon Stars Deluxe
 
+[![Total downloads](https://img.shields.io/github/downloads/bigslayerrr/stars-deluxe/total?style=for-the-badge&label=downloads&color=8a63d2)](https://github.com/bigslayerrr/stars-deluxe/releases)
+
 A single-screen, 16:9, HD modernization of Pokémon Ultra Sun for Android phones and handhelds
 (built on the AYN Thor Pro; phones play with the on-screen buttons) and Apple-silicon Macs,
 with a Windows community build. Unofficial fan project.
