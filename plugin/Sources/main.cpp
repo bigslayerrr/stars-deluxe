@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "Actions.hpp"
+#include "RefreshPace.hpp"
 #include "AutoPanel.hpp"
 #include "Battle.hpp"
 #include "Box.hpp"
@@ -2469,34 +2470,81 @@ namespace CTRPluginFramework
             static const u32 iconX[3] = { 31, 14, 300 }, iconY[3] = { 31, 222, 222 };
             static const char *const iconName[3] = { "bean case", "back", "switch" };
             const u32 held = OneScreen::ButtonsGameHeld();
-            const auto edge = [&](Key k) { return (held & (u32)k) && !(prev & (u32)k); };
-            const auto tapAt = [](u32 x, u32 y) { OneScreen::CursorMoveTo(x, y); OneScreen::CursorTap(4); };
-            const auto tapIcon = [&](int icon) {
-                tapAt(iconX[icon], iconY[icon]);
-                again = OneScreen::RefreshIconShown(icon) ? 0 : 24;
-                againIcon = icon;
-                WriteLog(Utils::Format("refresh: tap %s (tray %d, picker %d, shown %d)%s", iconName[icon],
-                                       (int)OneScreen::RefreshBeanTrayOpen(), (int)OneScreen::RefreshPickerUp(),
-                                       (int)OneScreen::RefreshIconShown(icon), again ? ", again once it shows" : ""), false);
-            };
-            const bool refresh = scene == "Kawaigari" || scene == "ParurePokeList";
-            if (refresh && !OneScreen::CursorDragging())
+            static unsigned previousPage = 0, ticket = 0;
+            static u32 queued = 0;
+            static bool wasTouch = false, retryDue = false, moveDue = false;
+            const unsigned page = scene == "Kawaigari" ? 1u : scene == "ParurePokeList" ? 2u : 0u;
+            if (page != previousPage)
             {
-                const bool tray = OneScreen::RefreshBeanTrayOpen();
-                const bool picker = OneScreen::RefreshPickerUp();
-                // Again only if the first tap did not do it: the tray still shut (Y), the
-                // picker not up (X), or still in Refresh (B).
-                if (again > 0 && --again < 16 && OneScreen::RefreshIconShown(againIcon)
+                previousPage = page; queued = ticket = 0; retryDue = moveDue = wasTouch = false;
+                again = toSlot = pick = slot = 0;
+            }
+            const u32 keys = held & ~prev;
+            const u32 relevant = (u32)Key::A | (u32)Key::B | (u32)Key::X | (u32)Key::Y |
+                                 (u32)Key::DPadLeft | (u32)Key::DPadRight;
+            const u32 soft = (u32)Key::A | (u32)Key::DPadLeft | (u32)Key::DPadRight;
+            const bool dragging = page && OneScreen::CursorDragging();
+            u32 x = 0, y = 0;
+            const bool touching = page && (OneScreen::CaptureRealTouch(x, y) || OneScreen::CursorGet(x, y));
+            if (page && (touching || touching != wasTouch || held != prev || dragging))
+                OneScreen::RefreshInputWake();
+            if (touching != wasTouch || dragging)
+            {
+                if (ticket) OneScreen::RefreshCancel(ticket);
+                ticket = queued = 0; moveDue = retryDue = false;
+            }
+            wasTouch = touching;
+            if (page && !dragging)
+            {
+                if (again > 0 && --again < 16) retryDue = again > 0;
+                if (toSlot > 0 && --toSlot == 0) moveDue = true;
+                if (keys & relevant)
+                {
+                    // A newer command supersedes a still-unanswered one. Never replay an old
+                    // button on the next page, or combine it with an automatic second tap.
+                    // A and the D-pad do nothing without the tray or the picker: they take back neither
+                    // a B, X or Y still waiting for its answer nor its second tap (the answer below decides).
+                    const u32 hard = keys & relevant & ~soft;
+                    if (hard || !(queued & ~soft))
+                    {
+                        queued = keys & relevant; ticket = 0;
+                        if (hard) { retryDue = moveDue = false; again = toSlot = 0; }
+                    }
+                }
+                if ((queued || retryDue || moveDue) && !ticket)
+                {
+                    ticket = OneScreen::RefreshRequest();
+                }
+            }
+            unsigned answer = 0;
+            const int result = page && !dragging && ticket ? OneScreen::RefreshAnswer(ticket, page, answer) : 0;
+            if (result < 0) { OneScreen::RefreshCancel(ticket); queued = ticket = 0; retryDue = moveDue = false; again = toSlot = 0; }
+            if (result > 0)
+            {
+                using namespace OneScreen::PerfGate;
+                const bool tray = (answer & Tray) != 0, picker = (answer & Picker) != 0;
+                const auto shown = [&](int icon) {
+                    return (answer & (icon == 1 ? Back : icon == 2 ? Change : (Case | Tray))) != 0;
+                };
+                const bool nothing = queued && !(queued & ~soft) && !tray && !picker;
+                if (queued && !nothing) { again = toSlot = 0; moveDue = false; }
+                const auto edge = [&](Key k) { return (queued & (u32)k) != 0; };
+                const auto tapAt = [](u32 x, u32 y) { OneScreen::CursorMoveTo(x, y); OneScreen::CursorTap(4); OneScreen::RefreshInputWake(); };
+                const auto tapIcon = [&](int icon) {
+                    tapAt(iconX[icon], iconY[icon]);
+                    again = shown(icon) ? 0 : 24; againIcon = icon;
+                    WriteLog(Utils::Format("refresh: tap %s (tray %d, picker %d, shown %d)%s",
+                                iconName[icon], (int)tray, (int)picker, (int)shown(icon), again ? ", again once it shows" : ""), false);
+                };
+                if ((!queued || nothing) && retryDue && again > 0 && shown(againIcon)
                     && (againIcon == 1 || (againIcon == 0 && !tray) || (againIcon == 2 && !picker)))
                 {
                     tapAt(iconX[againIcon], iconY[againIcon]);
                     WriteLog(std::string("refresh: tap ") + iconName[againIcon] + " again", false);
-                    if (againIcon == 0)
-                        toSlot = 20;
+                    if (againIcon == 0) toSlot = 20;
                     again = 0;
                 }
-                if (toSlot > 0 && --toSlot == 0 && tray)
-                    OneScreen::CursorMoveTo(beanX[slot], 32);
+                if (!queued && moveDue && tray) OneScreen::CursorMoveTo(beanX[slot], 32);
                 const bool left = edge(Key::DPadLeft), right = edge(Key::DPadRight);
                 if (picker)
                 {
@@ -2533,9 +2581,9 @@ namespace CTRPluginFramework
                 }
                 else if (edge(Key::B))
                     tapIcon(tray ? 0 : 1);
+                queued = ticket = 0; retryDue = false;
+                if (!nothing) moveDue = false;
             }
-            else if (!refresh)
-                slot = toSlot = again = pick = 0;
             prev = held;
         }
         for (const std::string &line : battleLog)

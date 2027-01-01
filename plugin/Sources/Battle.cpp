@@ -361,15 +361,19 @@ namespace OneScreen
         for (u32 slot = 0; slot < 6; slot++) state.party[slot] = state.clients[0][slot];
         state.valid = state.player.address != 0 && state.opponent.address != 0;
 
+        // The open menu on the scene stack.
+        BattleMenuTop open;
         for (u32 i = 0; i < ManagerSlots; i++)
         {
             const u32 object = Read32(manager + i * 4);
             if (object == 0)
                 break;
-            state.menuObject = object;
-            if (Read32(object) == module + VtBusy)
+            const u32 vt = Read32(object), bag = vt - VtBagFrame;
+            open.Add(object, (bag & 0xFFF) == 0 && CroModuleOf(vt) == bag && CroModuleName(bag) == "Bag");
+            if (vt == module + VtBusy)
                 state.wordSet = Read32(object + BusyWordSet);
         }
+        state.menuObject = open.object;
         const u32 top = state.menuObject;
         const u32 vtable = top ? Read32(top) : 0;
         const u32 vtModule = CroModuleOf(vtable);

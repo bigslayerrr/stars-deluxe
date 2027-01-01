@@ -3470,7 +3470,7 @@ namespace OneScreen
         const bool calm = s_gameMenuWaits && (PerfGate::Get() & PerfGate::BattleGate) != 0;
         static PerfGate::ReadPace s_blackPace;
         if (s_black.Due(gated, !gated || AnyBattleLayerWanted(), calm)
-            && (!gated || s_blackPace.Due(osGetTime(), s_black.StepAside() ? PerfGate::BlackGap : PerfGate::ReadGap)))
+            && (!gated || s_blackPace.Due(osGetTime(), s_black.Gap())))
         {
             PerfGate::CountFadeRead();
             s_black.Note(GameScreenBlack(SurfaceFromScreen(screen)));

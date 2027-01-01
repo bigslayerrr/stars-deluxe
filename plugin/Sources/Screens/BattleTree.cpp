@@ -623,6 +623,7 @@ namespace OneScreen
         const std::vector<std::string> *choices = s_pickNow.on ? &s_pickNow.choices : s_teamNow.on ? &s_teamNow.choices : &s_now.choices;
         u32 key = s_pickNow.on ? 3 : s_teamNow.on ? 2 : 1;
         if (s_pickNow.on) key = TapGuard::Of(s_pickNow.v.menuMessage, key);
+        key = TapGuard::Of(s_pickNow.on ? s_pickNow.ask1 : s_teamNow.ask1, key);        // its words come before its answers
         for (const std::string &c : *choices) key = TapGuard::Of(c, key);
         return key;
     }
@@ -634,7 +635,8 @@ namespace OneScreen
         s_lock.Lock();
         const std::vector<T::PromptHit> hits = BattleTreeShown() ? s_hits : std::vector<T::PromptHit>();
         s_lock.Unlock();
-        s_takesTaps = !hits.empty() && GetPanelMode() == PanelMode::Off && !OnlinePlazaShown() && UI::Record::HostTapsOnPicture();
+        // Nor under a link's own message or question (OnlineFlow), which covers our hints: "A" below it said Yes unseen.
+        s_takesTaps = !hits.empty() && GetPanelMode() == PanelMode::Off && !OnlinePlazaShown() && !OnlineFlowShown() && UI::Record::HostTapsOnPicture();
         CursorHideTouch(TouchOwner, s_takesTaps);
         u32 tx = 0, ty = 0;
         const bool touching = CaptureRealTouch(tx, ty);
@@ -642,6 +644,13 @@ namespace OneScreen
         if (touching) TouchToLayer(tx, ty, x, y);
         T::Button b;
         if (!s_taps.Step(s_takesTaps, touching, x, y, hits, QuestionNow(), (u32)osGetTime(), b)) return;
+        // A again before the game's question can be read would answer it: the guard only knows what is up already.
+        static u32 s_lastA = 0;
+        if (b == T::Button::A)
+        {
+            if ((u32)osGetTime() - s_lastA < TapGuard::FreshMs) return;
+            s_lastA = (u32)osGetTime();
+        }
         const u32 key = b == T::Button::A ? (u32)Key::A : b == T::Button::B ? (u32)Key::B : b == T::Button::Y ? (u32)Key::Y
                       : b == T::Button::L ? (u32)Key::L : b == T::Button::R ? (u32)Key::R : 0u;
         if (key != 0) ButtonsPress(key, 3);

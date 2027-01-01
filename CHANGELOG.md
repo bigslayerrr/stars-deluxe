@@ -6,6 +6,24 @@ All notable changes to Stars Deluxe, one section per release
 
 ## [Unreleased]
 
+## [0.2.5]
+
+Fixes for Android, Mac and Windows. Install over the old version: your saves and settings stay.
+
+### Fixed
+
+- Battle Bag: our page opens again. In 0.2.4 the game's own small Bag showed in a corner instead.
+- Slow phones: battles, Pokémon Refresh and the pages that show the game's lower screen (the map, for example) make the phone's
+  graphics chip wait far less often.
+- 60 FPS Field: if your device is too slow for it, or stays at 45 to 55, the mod goes back to 30 after a while and says so once. On some
+  phones everything outdoors ran at half speed before. To try 60 again, switch it off and on.
+- Windows, menus that stop opening: after a while with a controller connected, menus and questions could stay away, and then the app
+  couldn't be closed either. One tester had this, and it's gone for them with this fix. If it still happens to you, please send us the log.
+- Questions and lists: one press or tap answers one question. That covers text boxes, the amount in a shop, the Battle Tree's link
+  question, and Yes / No twice in a row.
+- Party: a press before the list is up no longer opens the game's own options behind our page.
+- Android: a button you still hold when the app comes back doesn't count as a new press.
+
 ## [0.2.4]
 
 Fixes for Android, Mac and Windows. Install over the old version: your saves and settings stay.

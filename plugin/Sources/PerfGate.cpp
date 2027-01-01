@@ -111,16 +111,20 @@ namespace OneScreen
         // Something may change on the bottom screen soon: the open probe reads every frame.
         static bool FieldUrgent(const ProbeInputs &in)
         {
-            return in.busy || !in.xmenuSettled || in.framesSinceXPress < XPressFrames
-                   || (in.framesInField < FieldEntryFrames && !in.noMenuBefore);
+            return in.busy || !in.xmenuSettled || in.framesSinceXPress < XPressFrames;
         }
 
         // !powerSettled: a sighting to confirm, also a settled read that disagreed with the last result.
         static bool BattleUrgent(const ProbeInputs &in)
         {
             // Without battle_gate the move list is not known to have come up: every frame, as before.
-            return !in.battleGate || in.busy || !in.powerSettled || in.framesSinceMovesCame < PowerSettleFrames
-                   || in.framesSincePowerInput < PowerSettleFrames;
+            return !in.battleGate || in.busy || !in.powerSettled;
+        }
+
+        // The button may come or change soon: not every frame, but not the settled gap either.
+        static bool BattleWatchful(const ProbeInputs &in)
+        {
+            return in.framesSinceMovesCame < PowerSettleFrames || in.framesSincePowerInput < PowerSettleFrames;
         }
 
         uint32_t ProbeWant(const ProbeInputs &in)
@@ -134,6 +138,8 @@ namespace OneScreen
                     return 0;
                 if (BattleUrgent(in))
                     return WantBattle;
+                if (BattleWatchful(in))
+                    return in.framesSincePowerRead < ThinEvery ? ThinBattle : WantBattle;
                 return SettledBattle
                        | (in.framesSincePowerRead < (in.battleGap < BattleGapMin ? BattleGapMin : in.battleGap) ? ThinBattle
                                                                                                          : WantBattle);

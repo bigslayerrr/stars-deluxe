@@ -1392,5 +1392,8 @@ $(OUT)/teach_read.inc: cut.py ../Sources/Party.cpp
 $(OUT)/save_report.inc: cut.py ../Sources/QuickSave.cpp
 	@mkdir -p $(OUT)
 	$(PYTHON) -I cut.py ../Sources/QuickSave.cpp "^    static int Report" "^    bool QuickSaveRunning" > $@.tmp && mv $@.tmp $@
-$(OUT)/scene_stack_test: scene_stack_test.cpp $(OUT)/keyboard_scan.inc $(OUT)/learn_read.inc $(OUT)/teach_read.inc $(OUT)/save_report.inc ../Includes/SceneStack.hpp ../Includes/KeyboardOpen.hpp
+$(OUT)/battle_top.inc: cut.py ../Sources/Battle.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Battle.cpp "^        // The open menu on the scene stack" "^        const u32 vtable = top" > $@.tmp && mv $@.tmp $@
+$(OUT)/scene_stack_test: scene_stack_test.cpp $(OUT)/battle_top.inc $(OUT)/keyboard_scan.inc $(OUT)/learn_read.inc $(OUT)/teach_read.inc $(OUT)/save_report.inc ../Includes/SceneStack.hpp ../Includes/KeyboardOpen.hpp
 	$(CXX) $(CXXFLAGS) scene_stack_test.cpp -o $@

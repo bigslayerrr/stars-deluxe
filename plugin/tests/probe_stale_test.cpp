@@ -347,13 +347,13 @@ static void TestRefreshStops(void)
     {
         g_scene = scene;
         Frame();
-        CHECK(s_refreshWatching && RefreshIconShown(1));
+        CHECK(s_refresh.page && RefreshIconShown(1));
         g_scene = "";           // between the two scenes
         Frame();
-        CHECK(!s_refreshWatching && !RefreshIconShown(1));
+        CHECK(!s_refresh.page && !RefreshIconShown(1));
         g_scene = SceneField;
         Frame();
-        CHECK(!s_refreshWatching && !RefreshIconShown(1));
+        CHECK(!s_refresh.page && !RefreshIconShown(1));
     }
 }
 
@@ -511,19 +511,20 @@ static void TestSameDelays(void)
 {
     PerfGate::Set(PerfGate::ProbeGate | PerfGate::BattleGate);
     ActionSetBurstAllowed(false);
-    // The move list comes up with its button (at once, or sliding in later): 3 frames from the button, as when
-    // every frame was read.
+    // The move list comes up with its button (at once, or sliding in later): one frame in ThinEvery until the first
+    // sighting, then every frame: 3 to 5 frames from the button (every frame read: 3).
+    const int soon = 3 + (int)PerfGate::ThinEvery - 1;
     const int at[] = { 0, 1, 5, 20, 45, (int)PerfGate::PowerSettleFrames - 3 };
     for (int paintAt : at)
     {
         const int n = FramesToButton(paintAt);
-        CHECK(n == 3);
+        CHECK(n >= 3 && n <= soon);
         std::printf("same: button painted %d frame(s) after the move list: Mega flag after %d\n", paintAt, n);
     }
-    // R (or a tap) and the button changes: 3 frames.
+    // R (or a tap) and the button changes: the same.
     ActionSetBurstAllowed(true);
     const int r = FramesToChange(PaintBurst, WorldBattleMega, true);
-    CHECK(r == 3 && ActionPowerIsBurst());
+    CHECK(r >= 3 && r <= soon && ActionPowerIsBurst());
     ActionSetBurstAllowed(false);
     // A sighting during thinning (none expected without R or a new list): confirmed 2 frames after the read that
     // first saw it, so within 2 + 3 frames, not 3 thinned reads (up to 9).
@@ -556,6 +557,7 @@ static void TestSameDelays(void)
 // --- SLOW / FORCE ------------------------------------------------------------------------------
 static const u32 ListA = 0x30001000, ListB = 0x30002000;   // the game's move list objects
 static bool SettledRead(void) { return Read(PerfGate::WantBattle) && (s_probeWant & PerfGate::SettledBattle); }
+static bool Watchful(void) { return (Read(PerfGate::WantBattle) || Thinned(PerfGate::ThinBattle)) && !(s_probeWant & PerfGate::SettledBattle); }
 static bool EveryFrameRead(void) { return Read(PerfGate::WantBattle) && !(s_probeWant & PerfGate::SettledBattle); }
 
 // The move list up with `paint`'s button, settled: confirmed and past PowerSettleFrames. Ends on a settled read.
@@ -580,26 +582,29 @@ static int ReadsOver(int frames, u32 list = ListA, u8 chooser = 0, int *thinned 
     }
     return reads;
 }
-// From the frame after a forced one: frames that still read every frame, until the first settled frame (up to 200).
-static int EveryFrameRun(u32 list = ListA, u8 chooser = 0)
+// From the frame after a forced one: frames read 1 in ThinEvery, until the first settled frame (up to 200); -1: a longer gap.
+static int WatchfulRun(u32 list = ListA, u8 chooser = 0)
 {
+    int gap = 0;
     for (int n = 0; n < 200; n++)
     {
         FrameSaid(1, list, chooser);
-        if (!EveryFrameRead()) return n;
+        if (!Watchful()) return n;
+        gap = Read(PerfGate::WantBattle) ? 0 : gap + 1;
+        if (gap >= (int)PerfGate::ThinEvery) return -1;
     }
     return 200;
 }
-// After the forcing pass: it read, PowerSettleFrames frames in all read every frame, then 1 in BattleGap again.
+// After the forcing pass: it read, PowerSettleFrames frames in all read 1 in ThinEvery, then 1 in BattleGap again.
 static bool ForcedWindow(const char *what, u32 list = ListA, u8 chooser = 0)
 {
     const bool first = EveryFrameRead();
-    const int run = EveryFrameRun(list, chooser);
+    const int run = WatchfulRun(list, chooser);
     const bool settled = (s_probeWant & PerfGate::SettledBattle) != 0;
-    // The frame that ended the run is thinned, 1 after the last read: the next 2 gaps' frames have 2 settled reads.
+    // The frame that ended the run is thinned, 1 to 3 after the last read: the next 2 gaps' frames have 2 settled reads.
     const int after = ReadsOver(2 * (int)PerfGate::BattleGap() - 1, list, chooser);
     const bool ok = first && run == (int)PerfGate::PowerSettleFrames - 1 && settled && after == 2;
-    std::printf("force: %s: read at once %s, every frame %d frames, then %d read(s) in the next %u\n", what,
+    std::printf("force: %s: read at once %s, watched %d frames, then %d read(s) in the next %u\n", what,
                 first ? "yes" : "NO", run + 1, after, 2 * PerfGate::BattleGap() - 1);
     return ok;
 }
@@ -736,7 +741,7 @@ static void TestForcing(void)
     FrameSaid(1, ListA, 0, true);
     CHECK(ForcedWindow("R right after a settled read"));
 
-    // An action (a step may tap the game's button): every frame while it runs and PowerSettleFrames after.
+    // An action (a step may tap the game's button): every frame while it runs, 1 in ThinEvery for PowerSettleFrames after.
     static ActionDef waitAction = { "wait", "", ActionCond(), {} };
     if (waitAction.steps.empty())
     {
@@ -756,7 +761,7 @@ static void TestForcing(void)
         during += EveryFrameRead() ? 1 : 0;
     }
     CHECK(!ActionRunning() && runFrames >= 10 && during == runFrames);
-    const int afterAction = EveryFrameRun();
+    const int afterAction = WatchfulRun();
     CHECK(afterAction >= (int)PerfGate::PowerSettleFrames - 2 && afterAction <= (int)PerfGate::PowerSettleFrames);
     std::printf("force: an action: every frame its %d frames and %d after\n", runFrames, afterAction);
 

@@ -3555,6 +3555,10 @@
     "text": "small panel",
     "note": "Stars menu value: bottom screen as a small corner panel. Max 12"
   },
+  "stars.fps60.heavy": {
+    "text": "60 FPS is too much for this device, so back to 30. To try again, switch 60 FPS Field off and on.",
+    "note": "Notice when 60 FPS Field turned itself off because the phone or computer is too slow; the setting's name as in Options. Max 115"
+  },
   "stars.fps60.light": {
     "text": "On this device 30 is the safer choice; 60 also needs the app's CPU clock at 200%.",
     "note": "Stars menu description, added on lighter phones. Max 100"

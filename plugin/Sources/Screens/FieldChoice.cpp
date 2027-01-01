@@ -37,6 +37,10 @@ namespace OneScreen
     static constexpr UI::Rect ListArea = { 112, 4, 280, 166 };
     // In the shop the right side is its list: the question goes under the money instead.
     static constexpr UI::Rect ShopListArea = { 8, 40, 154, 130 };
+    // Our A has gone to the list that is up. Once that list was gone, the one that comes is another question, also with the same rows.
+    static bool s_took = false;
+    // How much of the time since a list came no frame of ours ran in (a hitch): nobody has seen it then.
+    static u32 s_unseenMs = 0;
     static UI::Rect s_listAt = {}, s_moneyAt = {};
     static constexpr UI::Rect MoneyArea = { 260, 8, 132, 28 };
     // The rows as last drawn (400 x 240), for taps: first row, pitch, count.
@@ -124,7 +128,7 @@ namespace OneScreen
         {
             const AnswerTap::Press press = s_answer.Step(listUp && asked == s_asked, cursor, count);
             PressAnswer(press);
-            if (press == AnswerTap::Press::A) s_answered = 30;
+            if (press == AnswerTap::Press::A) { s_answered = 30; s_took = true; }
             return;
         }
         u32 tx = 0, ty = 0;
@@ -135,7 +139,7 @@ namespace OneScreen
         // so the second tap of a double tap on the amount answered "Yes" and bought. A touch
         // that begins in this time stays the player's until lifted (s_was), it never counts later.
         static constexpr u32 FreshMs = 400;
-        if (take && began && s_listMs != 0 && (u32)osGetTime() - s_listMs < FreshMs)
+        if (take && began && s_listMs != 0 && (u32)osGetTime() - s_listMs < FreshMs + s_unseenMs)
             return;
         if (!take || !began || cursor < 0 || s_rowCount <= 0 || s_rowPitch <= 0)
             return;
@@ -238,6 +242,16 @@ namespace OneScreen
             if (Styled()) now.money = money;    // the money is read on: a purchase, or the window gone
             grace = true;
         }
+        static u32 s_lastMs = 0;
+        const u32 nowMs = (u32)osGetTime();
+        const u32 gap = nowMs - s_lastMs;        // longer, or backwards after a save state: no hitch, and it must not lock the list
+        if (gap > 180 && gap < 3000) s_unseenMs += gap;
+        s_lastMs = nowMs;
+        if (s_took && s_held && !grace)
+        {
+            s_took = false;
+            if (!now.labels.empty()) { s_listMs = nowMs; s_unseenMs = 0; }
+        }
         s_held = grace;
         if (now.labels != s_now.labels || now.cursor != s_now.cursor || now.money != s_now.money || now.shop != s_now.shop
             || now.above != s_now.above || now.below != s_now.below)
@@ -249,7 +263,7 @@ namespace OneScreen
                 bool same = false;
                 for (const std::string &l : now.labels)
                     same = same || std::find(s_now.labels.begin(), s_now.labels.end(), l) != s_now.labels.end();
-                if (!same || now.labels.size() != s_now.labels.size()) s_listMs = (u32)osGetTime();
+                if (!same || now.labels.size() != s_now.labels.size()) { s_listMs = nowMs; s_unseenMs = 0; }
                 s_moveFrom = -1;
             }
             else if (now.cursor != s_now.cursor)

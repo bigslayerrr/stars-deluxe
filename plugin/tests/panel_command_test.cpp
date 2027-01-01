@@ -189,12 +189,12 @@ static void TestHostPanel()
     {
         testPerfGate = gated ? PerfGate::BlackGate : 0;
         paint(0xA0);
-        CHECK(swap(33) == 2);
+        CHECK(swap(100) == 2);
         paint(0);
         CHECK(swap(3) == 2);
         int until = 0;
-        while (swap(3) != 0 && until < 20) until++;
-        CHECK(gated ? until >= 5 && until <= 9 : until == 0);
+        while (swap(3) != 0 && until < 60) until++;
+        CHECK(gated ? until >= 28 && until <= 36 : until == 0);   // a lit window is looked at every 90 ms, a black one at once again
         swap(30);                        // read here
         paint(0xA0);
         CHECK(swap(3) == (gated ? 0 : 2));

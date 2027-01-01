@@ -15,6 +15,7 @@
 #include "Scene.hpp"
 #include "PartyListProbe.hpp"
 #include "PerfGate.hpp"
+#include "RefreshPace.hpp"
 #include "QuickSave.hpp"
 #include "Screens/MoveLearn.hpp"
 #include "Screens/Pelago.hpp"
@@ -260,16 +261,37 @@ namespace OneScreen
 
     // Pokémon Refresh's bean tray: four points of its strip between the beans must all show
     // its colours (measured: (161,209,50) at y 20, (189,250,53) at y 50); two frames in a row.
-    static volatile bool s_refreshTray = false, s_refreshCase = false, s_refreshBack = false;
-    static volatile bool s_refreshChange = false, s_refreshPicker = false;
+    static Mutex s_refreshLock;
+    static PerfGate::RefreshPace s_refresh;
     static u8 s_refreshSeen[2][3] = {};
-    static volatile bool s_refreshWatching = false;
+    void RefreshInputWake(void)
+    {
+        s_refreshLock.Lock(); s_refresh.Wake(osGetTime()); s_refreshLock.Unlock();
+    }
+    unsigned RefreshRequest(void)
+    {
+        s_refreshLock.Lock();
+        const unsigned ticket = s_refresh.Request(osGetTime());
+        s_refreshLock.Unlock(); return ticket;
+    }
+    void RefreshCancel(unsigned ticket)
+    {
+        s_refreshLock.Lock(); s_refresh.Cancel(ticket); s_refreshLock.Unlock();
+    }
+    int RefreshAnswer(unsigned ticket, unsigned page, unsigned &bits)
+    {
+        s_refreshLock.Lock();
+        const auto t = osGetTime();
+        const int ok = s_refresh.Expired(ticket,page,t) ? -1 : s_refresh.Take(ticket,page,t,bits) ? 1 : 0;
+        s_refreshLock.Unlock(); return ok;
+    }
     static void SampleRefresh(const Screen &screen)
     {
-        static PerfGate::ReadPace s_pace;   // its loading screens swap far more often than they show
-        if (screen.IsTop || !s_refreshWatching || !s_pace.Due(osGetTime(), PerfGate::ReadGap))
-            return;
-        static int s_frames = 0;
+        if (screen.IsTop || s_refreshLock.TryLock()) return;
+        unsigned picture = 0;
+        const unsigned ticket = s_refresh.Begin(osGetTime(), picture);
+        s_refreshLock.Unlock();
+        if (!ticket) return;
         const FbLayout fb = GetLayout(screen);
         struct P { u32 x, y; u8 r, g, b; };
         const auto match = [&fb](const P *points, int n) {
@@ -293,37 +315,37 @@ namespace OneScreen
         // The "Select the Pokémon you'd like to care for!" picker: its pink status panel.
         // (Measured in the framebuffer itself: screenshots of it come out ~25 greener.)
         static const P picker[] = { { 20, 60, 239, 101, 156 }, { 300, 60, 239, 105, 148 } };
-        s_frames = match(tray, 4) ? (s_frames < 2 ? s_frames + 1 : 2) : 0;
-        s_refreshTray = s_frames >= 2;
-        s_refreshCase = match(beanCase, 2);
+        unsigned bits = match(tray, 4) ? unsigned(PerfGate::Tray) : 0u;
+        if (match(beanCase, 2)) bits |= PerfGate::Case;
+        if (match(back, 2)) bits |= PerfGate::Back;
+        if (match(change, 2)) bits |= PerfGate::Change;
+        if (match(picker, 2)) bits |= PerfGate::Picker;
+        u8 seen[2][3] = {};
         for (int i = 0; i < 2; i++)
             DecodePixel(fb.origin + picker[i].x * fb.stepX + picker[i].y * fb.stepY, fb.format,
-                        s_refreshSeen[i][0], s_refreshSeen[i][1], s_refreshSeen[i][2]);
-        s_refreshBack = match(back, 2);
-        s_refreshChange = match(change, 2);
-        s_refreshPicker = match(picker, 2);
+                        seen[i][0], seen[i][1], seen[i][2]);
+        if (s_refreshLock.TryLock()) return; // never wait in the screen callback
+        if (s_refresh.Finish(ticket, picture, bits, osGetTime()))
+            for (int i=0; i<2; ++i) for (int c=0; c<3; ++c) s_refreshSeen[i][c]=seen[i][c];
+        s_refreshLock.Unlock();
     }
 
-    bool RefreshBeanTrayOpen(void)
+    static unsigned RefreshDisplayBits(void)
     {
-        return s_refreshTray;
+        s_refreshLock.Lock(); const unsigned bits = s_refresh.bits; s_refreshLock.Unlock(); return bits;
     }
-
-    std::string RefreshDebug(void)
-    {
-        return Utils::Format("picker px %u,%u,%u / %u,%u,%u", s_refreshSeen[0][0], s_refreshSeen[0][1], s_refreshSeen[0][2],
-                             s_refreshSeen[1][0], s_refreshSeen[1][1], s_refreshSeen[1][2]);
-    }
-
+    bool RefreshBeanTrayOpen(void) { return (RefreshDisplayBits() & PerfGate::Tray) != 0; }
+    bool RefreshPickerUp(void) { return (RefreshDisplayBits() & PerfGate::Picker) != 0; }
     bool RefreshIconShown(int icon)
     {
-        // With the tray open the case's ring is brighter (and the case always shows).
-        return icon == 1 ? s_refreshBack : icon == 2 ? s_refreshChange : (s_refreshCase || s_refreshTray);
+        return RefreshDisplayBits() & (icon == 1 ? PerfGate::Back : icon == 2 ? PerfGate::Change : (PerfGate::Case | PerfGate::Tray));
     }
-
-    bool RefreshPickerUp(void)
+    std::string RefreshDebug(void)
     {
-        return s_refreshPicker;
+        s_refreshLock.Lock();
+        const std::string s = Utils::Format("picker px %u,%u,%u / %u,%u,%u", s_refreshSeen[0][0], s_refreshSeen[0][1], s_refreshSeen[0][2],
+                                            s_refreshSeen[1][0], s_refreshSeen[1][1], s_refreshSeen[1][2]);
+        s_refreshLock.Unlock(); return s;
     }
 
     // --- Stars Deluxe: Ultra Warp Ride autopilot (test tool; "warp auto on|off|status") ---------
@@ -787,9 +809,9 @@ namespace OneScreen
     // after leaving, until the next action (Thor, no speed limit: the field at 320 instead of 540).
     static void WatchRefresh(const std::string &scene)
     {
-        s_refreshWatching = scene == "Kawaigari" || scene == "ParurePokeList";
-        if (!s_refreshWatching)
-            s_refreshTray = s_refreshCase = s_refreshBack = s_refreshChange = s_refreshPicker = false;
+        s_refreshLock.Lock();
+        s_refresh.Scene(scene == "Kawaigari" ? 1u : scene == "ParurePokeList" ? 2u : 0u, osGetTime());
+        s_refreshLock.Unlock();
     }
 
     void ActionsUpdate(u32 sceneManager, std::vector<std::string> &log)

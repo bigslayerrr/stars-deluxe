@@ -124,7 +124,9 @@ namespace UI
                                    // Without HostAspectFlag (Windows on a wide monitor): only Options offers it.
                                    HostWideFlag = 128,
                                    // Set by the host: it knows panel value 5 (Poké Pelago's window, above Mohn's speech bubble).
-                                   HostPelagoPlace = 256 };
+                                   HostPelagoPlace = 256,
+                                   // The app's last second ran below 92 % speed, and not because it built shaders (Fps60Pace.hpp).
+                                   HostRunsSlow = 1 << 29 };
 
         struct Slot
         {
@@ -180,6 +182,7 @@ namespace UI
         bool HostOffersShape(void);
         // The screen is wider than the game's 16:9 (flag 128): with it, the first-time setup asks for the shape.
         bool HostWide(void);
+        bool HostSlow(void);
         // The host draws OpSlice (flag 32): the battle D slices are used, else the kit look.
         bool HostDrawsSlices(void);
         // It knows panel value 4, the flying map's place.

@@ -130,10 +130,11 @@ namespace OneScreen
         // scene in the field, the move list waiting for a choice), it reads one frame in ThinEvery and its result
         // stands in between. 3: a menu that closes meanwhile is noticed within 3 frames, and the battle results'
         // 2-frame age limit (Actions.cpp) still holds between reads without a special case.
-        // Every frame again while something may change: after an X press, the field's first frames (as above), an
-        // action, a result that has not held ThinSettle reads in a row (the battle button's 3-read confirmation, the
-        // X menu coming or going), and PowerSettleFrames after the move list came up or R / a touch / an action in
-        // battle (the button slides in after the list, and the Z rows up to ZListNoticeFrames after a Z tap).
+        // Every frame again while something may change: after an X press, an action, a result that has not held
+        // ThinSettle reads in a row (the battle button's 3-read confirmation, the X menu coming or going).
+        // One frame in ThinEvery, whatever the settled gap, in the field's first frames (as above) and for
+        // PowerSettleFrames after the move list came up or R / a touch / an action in battle (the button slides in
+        // after the list, and the Z rows up to ZListNoticeFrames after a Z tap): the first sighting starts every frame.
         // The battle probe once settled (SettledBattle): one read in BattleGap frames, not ThinEvery. The game's
         // menu state, not the probe, tells it the list went (battle_gate); a settled read that disagrees with the
         // last result starts the 3-read confirmation over, and that is every frame again (BattleUrgent).
@@ -167,8 +168,16 @@ namespace OneScreen
         // screen the game swaps its pictures about 290 times a second, not 30, and a check in every one of them copied
         // that many pictures back from the GPU: over 5 s of black after Pokémon Refresh on a Mali-G720, 7 ms a copy.
         // ReadGap lets every picture of a 30 or 60 fps scene through; BlackGap, for a screen known to be black, those of
-        // a 30 fps scene.
-        const uint32_t ReadGap = 12, BlackGap = 30;   // milliseconds
+        // a 30 fps scene. FadeGap, for the battle HUD's fade check while the picture isn't black: read in every picture of
+        // the way into a battle (up to 50 a second), the copies took 430 to 650 ms of each second on a Mac (28 Dec).
+        const uint32_t ReadGap = 12, BlackGap = 30, FadeGap = 90;   // milliseconds
+        // The lower screen in its own window: is it black? It copied the whole picture back in every one of a page's 30 pictures a
+        // second (260 to 500 ms of each second on a Mali-G720, 29 Dec). A lit one is looked at now and then, the first black look is
+        // checked at the very next picture. `flying`: the map's fade has to be seen at once.
+        inline uint32_t PanelGap(int blackReads, bool flying)
+        {
+            return flying || blackReads == 1 ? ReadGap : blackReads >= 2 ? BlackGap : FadeGap;
+        }
         struct ReadPace
         {
             uint64_t last = 0;
@@ -203,6 +212,9 @@ namespace OneScreen
             // After Due() said yes: what the read found.
             void Note(bool isBlack);
             bool StepAside(void) const { return black >= 2; }
+            // Milliseconds from the last read to the next (ReadPace::Due): a layer's first read, and the one that says
+            // whether a black picture was a flash, in the next picture.
+            uint32_t Gap(void) const { return StepAside() ? BlackGap : watching && black == 0 ? FadeGap : ReadGap; }
         };
     }
 }

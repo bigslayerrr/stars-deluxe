@@ -771,7 +771,7 @@ namespace OneScreen
         if (!black)
             s_blackPace.Reset();
         const bool read = !black || !paced
-            || s_blackPace.Due(osGetTime(), s_blackBottom >= 2 && !s_flyingMap ? PerfGate::BlackGap : PerfGate::ReadGap);
+            || s_blackPace.Due(osGetTime(), PerfGate::PanelGap(s_blackBottom, s_flyingMap));
         if (black && read)
         {
             const u8 *fb = reinterpret_cast<const u8 *>(s_bottomFb);

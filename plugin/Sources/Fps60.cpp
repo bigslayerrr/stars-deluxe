@@ -9,6 +9,7 @@
 #include "Fps60Pace.hpp"
 #include "Panel.hpp"
 #include "Screens/Notice.hpp"
+#include "UI/Record.hpp"
 #include "Lang.hpp"
 #include "Where.hpp"
 
@@ -905,11 +906,13 @@ namespace OneScreen
             s_tooSlow = false;
             s_pace.Reset();
         }
-        if (want && s_on && s_pace.TooSlow(osGetTime(), PanelTopFrames()))
+        if (want && s_on && s_pace.TooSlow(osGetTime(), PanelTopFrames(), UI::Record::HostSlow()))
         {
             s_tooSlow = true;
             want = false;
-            ShowNotice(TR("stars.fps60.slow", "60 FPS runs too slow here, so back to 30. For 60: Settings > Debug > CPU Clock Speed at 200%.",
+            ShowNotice(s_pace.hostWasSlow ? TR("stars.fps60.heavy", "60 FPS is too much for this device, so back to 30. To try again, switch 60 FPS Field off and on.",
+                                               "Notice when 60 FPS Field turned itself off because the phone or computer is too slow; the setting's name as in Options. Max 115")
+                                          : TR("stars.fps60.slow", "60 FPS runs too slow here, so back to 30. For 60: Settings > Debug > CPU Clock Speed at 200%.",
                           "Notice when 60 FPS Field turned itself off; the app menu names as the app writes them. Max 115"), NoticeKind::Problem, 480);
         }
         const u32 gm = Manager();
@@ -943,7 +946,8 @@ namespace OneScreen
             s_on = false;
             if (s_tooSlow)
                 return (trace.empty() ? "" : trace + "\n")
-                       + Utils::Format("fps60: off, only %lu pictures a second (the CPU clock is too low)", (unsigned long)s_pace.lastRate);
+                       + Utils::Format("fps60: off, %lu pictures a second, %lu slow seconds (%s)", (unsigned long)s_pace.lastRate, (unsigned long)s_pace.late,
+                                       s_pace.hostWasSlow ? "the app is too slow for 60" : "the CPU clock is too low");
             return (trace.empty() ? "" : trace + "\n") + "fps60: off";
         }
         if (scene == SceneField)

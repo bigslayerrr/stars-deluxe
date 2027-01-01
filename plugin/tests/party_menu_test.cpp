@@ -1211,8 +1211,20 @@ static void TestItemColour(void)
     CHECK(none >= 128 && none < held);
 }
 
+// The game's list isn't there: our page keeps the keys, and after 90 frames steps aside until it is.
+static void TestWaits()
+{
+    PartyWaits w;
+    CHECK(!w.Keeps() && !w.Aside());
+    for (int i = 0; i < 89; i++) { w.Step(true); CHECK(w.Keeps() && !w.Aside()); }
+    for (int i = 0; i < 500; i++) { w.Step(true); CHECK(!w.Keeps() && w.Aside()); }
+    w.Step(false); CHECK(!w.Keeps() && !w.Aside());
+    w.Step(true); CHECK(w.Keeps() && !w.Aside());
+}
+
 int main(int argc, char **argv)
 {
+    TestWaits();
     TestMove();
     TestState();
     TestStatus();

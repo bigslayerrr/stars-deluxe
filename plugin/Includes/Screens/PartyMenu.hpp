@@ -154,6 +154,22 @@ namespace OneScreen
         bool egg = false;                               // the cursor's Pokémon is an egg
     };
 
+    // The game's Party is up, no action of ours runs, and its plain list isn't there: it still comes in, or a menu of the game's own
+    // is open. Every frame. Until the list is seen our page keeps the keys: an A the game got then opened its options unseen behind
+    // our page, and with them open the list never comes back, so our page took nothing any more. If it stays away our page steps
+    // aside, and the player sees what the game wants.
+    class PartyWaits
+    {
+    public:
+        static constexpr UI::u32 AsideFrames = 90;
+        void Step(bool waiting) { m_frames = !waiting ? 0 : m_frames < AsideFrames ? m_frames + 1 : m_frames; }
+        bool Keeps(void) const { return m_frames > 0 && !Aside(); }
+        bool Aside(void) const { return m_frames >= AsideFrames; }
+
+    private:
+        UI::u32 m_frames = 0;
+    };
+
     // The native screen's state: page and cursors. Press() takes the keys
     // pressed this frame (one direction at most).
     class PartyMenuState

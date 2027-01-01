@@ -281,7 +281,7 @@ static void TestFieldThinning(void)
     CHECK(ProbeWant(in) == 0);
 }
 
-// Every frame while something may change: an X press, the field's first frames (not after a battle), an action,
+// Every frame while something may change: an X press, an action,
 // a result that has not held ThinSettle reads; and with the gate off.
 static void TestFieldEveryFrame(void)
 {
@@ -298,8 +298,15 @@ static void TestFieldEveryFrame(void)
     in.framesSinceXPress = XPressFrames;
     CHECK(ProbeWant(in) == ThinXMenu);
     in = base;
-    in.framesInField = FieldEntryFrames - 1;
-    CHECK(ProbeWant(in) == WantXMenu);                // back from a screen the menu opened
+    in.fieldState = 0;
+    in.framesInField = FieldEntryFrames - 1;          // back from a screen the menu opened: thinned too, once settled
+    CHECK(ProbeWant(in) == ThinXMenu);
+    in.framesSinceXMenuRead = ThinEvery;
+    CHECK(ProbeWant(in) == WantXMenu);
+    in.framesSinceXMenuRead = base.framesSinceXMenuRead;
+    in.xmenuSettled = false;                          // the menu seen there: every frame until it is sure
+    CHECK(ProbeWant(in) == WantXMenu);
+    in.xmenuSettled = true;
     in.noMenuBefore = true;
     CHECK(ProbeWant(in) == ThinXMenu);                // after a battle: no entry window
     in = base;
@@ -327,8 +334,8 @@ static ProbeInputs MovesUp(void)
 }
 
 // Battle, the move list waiting for a choice, settled: 1 in battleGap (BattleSettledGap, or "perfgate gap N"); every
-// frame for PowerSettleFrames after the list came up, after R / a touch / an action, while the 3-read confirmation
-// is going (also after a settled read that disagreed), and without battle_gate.
+// frame during an action, while the 3-read confirmation is going (also after a settled read that disagreed), and
+// without battle_gate; 1 in ThinEvery for PowerSettleFrames after the list came up and after R / a touch / an action.
 static void TestBattleThinning(void)
 {
     CHECK(MovesUp().battleGap == BattleSettledGap && BattleSettledGap == 15);
@@ -362,9 +369,16 @@ static void TestBattleThinning(void)
     {
         ProbeInputs a = in;
         a.framesSinceMovesCame = f;                   // the list just came up: its button slides in
+        CHECK(ProbeWant(a) == ThinBattle);            // one frame in ThinEvery, not the settled gap
+        a.framesSincePowerRead = ThinEvery;
         CHECK(ProbeWant(a) == WantBattle);
         a = in;
         a.framesSincePowerInput = f;                  // R or a touch on the button
+        CHECK(ProbeWant(a) == ThinBattle);
+        a.framesSincePowerRead = ThinEvery;
+        CHECK(ProbeWant(a) == WantBattle);
+        a.framesSincePowerRead = 1;
+        a.powerSettled = false;                       // the first sighting: every frame
         CHECK(ProbeWant(a) == WantBattle);
     }
     ProbeInputs a = in;
@@ -459,6 +473,33 @@ static void TestBlackWatch(void)
     CHECK(!old.StepAside());
     old.Note(true);
     CHECK(old.StepAside());
+
+    // How long to the next read: a picture that isn't black, FadeGap; everything else sooner.
+    BlackWatch g;
+    CHECK(g.Gap() == ReadGap);                       // a layer's first read
+    g.Note(false);
+    CHECK(g.Gap() == FadeGap);
+    g.Note(true);
+    CHECK(!g.StepAside() && g.Gap() == ReadGap);     // a flash or a fade: the next picture says
+    g.Note(true);
+    CHECK(g.StepAside() && g.Gap() == BlackGap);
+    g.Note(false);
+    CHECK(g.Gap() == FadeGap);
+    CHECK(!g.Due(true, false) && g.Gap() == ReadGap); // the layers went: the next one reads at once
+    // A fade in a battle's way in (50 pictures a second): 11 reads a second, and the HUD aside within 120 ms.
+    BlackWatch f;
+    ReadPace pace;
+    int n = 0;
+    uint64_t aside = 0;
+    for (uint64_t ms = 0; ms < 2000 && aside == 0; ms += 20)
+        if (f.Due(true, true) && pace.Due(ms, f.Gap()))
+        {
+            n++;
+            f.Note(ms >= 1010);
+            if (f.StepAside()) aside = ms;
+        }
+    CHECK(n >= 10 && n <= 14);
+    CHECK(aside >= 1010 && aside <= 1130);
 }
 
 static void TestCommand(void)
@@ -573,6 +614,14 @@ int main()
     TestFieldEveryFrame();
     TestBattleThinning();
     TestReadPace();
+    {
+        // The lower screen's window over a lit 30 fps page: a dozen looks a second at most, black for good after two in a row.
+        ReadPace p; uint32_t reads = 0;
+        for (uint64_t ms = 1000; ms < 2000; ms += 33) reads += p.Due(ms, PanelGap(0, false));
+        CHECK(reads >= 9 && reads <= 12);
+        CHECK(p.Due(2100, PanelGap(0, false)) && p.Due(2133, PanelGap(1, false)));   // black once: the next picture tells
+        CHECK(PanelGap(2, false) == BlackGap && PanelGap(0, true) == ReadGap && PanelGap(5, true) == ReadGap);
+    }
     TestBlackWatch();
     TestCommand();
     TestLogLine();

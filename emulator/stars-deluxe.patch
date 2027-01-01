@@ -45372,7 +45372,7 @@ index b72ed24..862347f 100644
              var fileName: String? = null
              context.contentResolver.query(
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/activities/EmulationActivity.kt b/src/android/app/src/main/java/org/citra/citra_emu/activities/EmulationActivity.kt
-index 108fd3c..1bcf27e 100644
+index 108fd3c..59b97d6 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/activities/EmulationActivity.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/activities/EmulationActivity.kt
 @@ -57,6 +57,7 @@ import org.citra.citra_emu.utils.Log
@@ -45485,7 +45485,7 @@ index 108fd3c..1bcf27e 100644
      }
  
      fun displayMultiplayerDialog() {
-@@ -341,14 +379,68 @@ class EmulationActivity : AppCompatActivity() {
+@@ -341,14 +379,74 @@ class EmulationActivity : AppCompatActivity() {
      }
  
      private fun applyOrientationSettings() {
@@ -45516,6 +45516,12 @@ index 108fd3c..1bcf27e 100644
 +    }
 +
 +    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
++        // A repeat is no press. A button still down when the app came back was one, and answered what stood there.
++        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0 && NativeLibrary.isRunning() &&
++            !emulationFragment.isDrawerOpen() && starsButtons(event).let { it.isNotEmpty() && it != "?" }
++        ) {
++            return true
++        }
 +        val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
 +        val logIt = first && starsKeysLogged < org.citra.citra_emu.utils.StarsKeyLog.MAX_KEYS
 +        val center = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER
@@ -54252,7 +54258,7 @@ index 365cdfc..bd510da 100644
 +    int shown_since_start = 0;
  };
 diff --git a/src/android/app/src/main/jni/native.cpp b/src/android/app/src/main/jni/native.cpp
-index fd52ce0..e055387 100644
+index fd52ce0..de85d07 100644
 --- a/src/android/app/src/main/jni/native.cpp
 +++ b/src/android/app/src/main/jni/native.cpp
 @@ -3,8 +3,14 @@
@@ -54270,11 +54276,12 @@ index fd52ce0..e055387 100644
  #include <dlfcn.h>
  
  #include <android/api-level.h>
-@@ -34,10 +40,17 @@
+@@ -34,10 +40,20 @@
  #include "common/scm_rev.h"
  #include "common/scope_exit.h"
  #include "common/settings.h"
 +#include "common/stars_exits.h"
++#include "common/stars_stalls.h"
  #include "common/string_util.h"
 +#include "core/memory.h"
 +#include "core/hle/kernel/process.h"
@@ -54282,13 +54289,15 @@ index fd52ce0..e055387 100644
 +#include <cstring>
 +#include <vector>
  #include "core/core.h"
++#include "core/core_timing.h"
++#include "core/stars_field_speed.h"
  #include "core/frontend/applets/default_applets.h"
  #include "core/frontend/camera/factory.h"
 +#include "core/frontend/framebuffer_layout.h"
  #include "core/hle/service/am/am.h"
  #include "core/hle/service/fs/archive.h"
  #include "core/hle/service/nfc/nfc.h"
-@@ -69,9 +82,18 @@
+@@ -69,9 +85,18 @@
  #include "jni/input_manager.h"
  #include "jni/ndk_motion.h"
  #include "multiplayer.h"
@@ -54307,7 +54316,7 @@ index fd52ce0..e055387 100644
  
  namespace {
  
-@@ -97,6 +119,10 @@ std::unique_ptr<PlayTime::PlayTimeManager> play_time_manager;
+@@ -97,6 +122,10 @@ std::unique_ptr<PlayTime::PlayTimeManager> play_time_manager;
  jlong ptm_current_title_id = std::numeric_limits<jlong>::max(); // Arbitrary default value
  
  std::atomic<bool> stop_run{true};
@@ -54318,7 +54327,7 @@ index fd52ce0..e055387 100644
  std::atomic<bool> pause_emulation{false};
  
  std::mutex paused_mutex;
-@@ -111,7 +137,7 @@ std::condition_variable running_cv;
+@@ -111,7 +140,7 @@ std::condition_variable running_cv;
  // release/replace the ANativeWindow while it is concurrently being used to create the
  // initial Vulkan/EGL surface, resulting in a use-after-free. A recursive mutex is needed
  // due to the locking pattern used in RunCitra().
@@ -54327,7 +54336,7 @@ index fd52ce0..e055387 100644
  
  // Signalled by surfaceChanged() whenever s_surface goes from null to non-null. Used by the
  // System::Init() callback to block the renderer (re)creation (initial boot or a
-@@ -119,6 +145,17 @@ std::recursive_mutex surface_mutex;
+@@ -119,6 +148,17 @@ std::recursive_mutex surface_mutex;
  // VideoCore a null ANativeWindow.
  std::condition_variable_any surface_cv;
  
@@ -54345,7 +54354,7 @@ index fd52ce0..e055387 100644
  std::string inserted_cartridge;
  
  // Android Multiplayer which can be initialized with parameters
-@@ -165,7 +202,13 @@ static void LoadDiskCacheProgress(VideoCore::LoadCallbackStage stage, int progre
+@@ -165,7 +205,13 @@ static void LoadDiskCacheProgress(VideoCore::LoadCallbackStage stage, int progre
  
  static Camera::NDK::Factory* g_ndk_factory{};
  
@@ -54359,7 +54368,7 @@ index fd52ce0..e055387 100644
      std::scoped_lock surface_lock(surface_mutex);
  
      if (!window) {
-@@ -196,10 +239,17 @@ static bool CheckMicPermission() {
+@@ -196,10 +242,17 @@ static bool CheckMicPermission() {
                                                                 IDCache::GetRequestMicPermission());
  }
  
@@ -54378,7 +54387,7 @@ index fd52ce0..e055387 100644
      LOG_INFO(Frontend, "Azahar starting...");
  
      MicroProfileOnThreadCreate("EmuThread");
-@@ -219,7 +269,16 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
+@@ -219,7 +272,16 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
      // system.Load() has finished setting up the renderer), so that a concurrent
      // surfaceChanged/surfaceDestroyed callback from the UI thread cannot release or replace
      // s_surface/s_secondary_surface while they're still being used.
@@ -54396,7 +54405,7 @@ index fd52ce0..e055387 100644
  
      // We also need to lock the surface mutex when System::Init() is called.
      // This is because save state saving and loading may call System::Init
-@@ -237,12 +296,13 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
+@@ -237,12 +299,13 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
              // cannot run concurrently here, this same thread still holds surface_lock above
              // for the whole boot sequence.
              if (!s_surface) {
@@ -54411,7 +54420,7 @@ index fd52ce0..e055387 100644
          }
      });
  
-@@ -328,6 +388,7 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
+@@ -328,6 +391,7 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
  
      // At this point, the surface has already been used, so the mutex can be unlocked.
      surface_lock.unlock();
@@ -54419,7 +54428,7 @@ index fd52ce0..e055387 100644
  
      if (load_result != Core::System::ResultStatus::Success) {
          return load_result;
-@@ -335,6 +396,15 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
+@@ -335,6 +399,15 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
  
      stop_run = false;
      pause_emulation = false;
@@ -54435,7 +54444,7 @@ index fd52ce0..e055387 100644
  
      LoadDiskCacheProgress(VideoCore::LoadCallbackStage::Prepare, 0, 0, "");
  
-@@ -419,52 +489,514 @@ void InitializeGpuDriver(const std::string& hook_lib_dir, const std::string& cus
+@@ -419,52 +492,523 @@ void InitializeGpuDriver(const std::string& hook_lib_dir, const std::string& cus
  #endif
  }
  
@@ -54848,7 +54857,16 @@ index fd52ce0..e055387 100644
 +                      static_cast<float>(window->GetFramebufferLayout().width) /
 +                              static_cast<float>(window->GetFramebufferLayout().height) >
 +                          16.0f / 9.0f + 0.02f;
-+    const u32 want_flags = ((host_flags | 1u | 4u | 16u | 32u | 64u | 256u) & ~(2u | 8u | 128u)) |
++    // 1 << 29: the last second ran below 92 % speed (60 FPS Field goes back to 30 after a while).
++    static StarsFieldSpeed field_speed;
++    const bool runs_slow = field_speed.Slow(
++        static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(
++                             std::chrono::steady_clock::now().time_since_epoch())
++                             .count()),
++        static_cast<u64>(system.CoreTiming().GetGlobalTimeUs().count()),
++        StarsStalls::Timer::PipelinesEver(), Settings::GetFrameLimit());
++    const u32 want_flags = ((host_flags | 1u | 4u | 16u | 32u | 64u | 256u) & ~(2u | 8u | 128u | 1u << 29)) |
++                           (runs_slow ? 1u << 29 : 0u) |
 +                           (command_waiting.load() ? 2u : 0u) |
 +                           (g_stars_second_screen.load() ? 0u : 8u) | (wide ? 128u : 0u);
 +    if (want_flags != host_flags) {
@@ -54978,7 +54996,7 @@ index fd52ce0..e055387 100644
          return;
      }
  
-@@ -482,36 +1014,92 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged(JNIEnv* env
+@@ -482,36 +1026,92 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged(JNIEnv* env
                      "Second Window does not exist in native.cpp but surface changed. Ignoring.");
      }
  
@@ -55087,7 +55105,7 @@ index fd52ce0..e055387 100644
  }
  
  void Java_org_citra_citra_1emu_NativeLibrary_doFrame([[maybe_unused]] JNIEnv* env,
-@@ -522,7 +1110,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_doFrame([[maybe_unused]] JNIEnv* en
+@@ -522,7 +1122,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_doFrame([[maybe_unused]] JNIEnv* en
      if (window) {
          window->TryPresenting();
      }
@@ -55096,7 +55114,7 @@ index fd52ce0..e055387 100644
          secondary_window->TryPresenting();
      }
  }
-@@ -851,6 +1439,10 @@ void Java_org_citra_citra_1emu_NativeLibrary_unPauseEmulation([[maybe_unused]] J
+@@ -851,6 +1451,10 @@ void Java_org_citra_citra_1emu_NativeLibrary_unPauseEmulation([[maybe_unused]] J
  void Java_org_citra_citra_1emu_NativeLibrary_pauseEmulation([[maybe_unused]] JNIEnv* env,
                                                              [[maybe_unused]] jobject obj) {
      pause_emulation = true;
@@ -55107,7 +55125,7 @@ index fd52ce0..e055387 100644
      auto* handler = InputManager::NDKMotionHandler();
      if (handler) {
          handler->DisableSensors();
-@@ -859,6 +1451,8 @@ void Java_org_citra_citra_1emu_NativeLibrary_pauseEmulation([[maybe_unused]] JNI
+@@ -859,6 +1463,8 @@ void Java_org_citra_citra_1emu_NativeLibrary_pauseEmulation([[maybe_unused]] JNI
  
  void Java_org_citra_citra_1emu_NativeLibrary_stopEmulation([[maybe_unused]] JNIEnv* env,
                                                             [[maybe_unused]] jobject obj) {
@@ -55116,7 +55134,7 @@ index fd52ce0..e055387 100644
      if (stop_run.exchange(true)) {
          // stop_run was already true
          return;
-@@ -873,6 +1467,11 @@ void Java_org_citra_citra_1emu_NativeLibrary_stopEmulation([[maybe_unused]] JNIE
+@@ -873,6 +1479,11 @@ void Java_org_citra_citra_1emu_NativeLibrary_stopEmulation([[maybe_unused]] JNIE
      running_cv.notify_all();
  }
  
@@ -55128,7 +55146,7 @@ index fd52ce0..e055387 100644
  jboolean Java_org_citra_citra_1emu_NativeLibrary_isRunning([[maybe_unused]] JNIEnv* env,
                                                             [[maybe_unused]] jobject obj) {
      return static_cast<jboolean>(!stop_run);
-@@ -929,6 +1528,10 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_onTouchEvent([[maybe_unused]] J
+@@ -929,6 +1540,10 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_onTouchEvent([[maybe_unused]] J
                                                                [[maybe_unused]] jobject obj,
                                                                jfloat x, jfloat y,
                                                                jboolean pressed) {
@@ -55139,7 +55157,7 @@ index fd52ce0..e055387 100644
      return static_cast<jboolean>(
          window->OnTouchEvent(static_cast<int>(x + 0.5), static_cast<int>(y + 0.5), pressed));
  }
-@@ -1022,6 +1625,8 @@ void Java_org_citra_citra_1emu_NativeLibrary_reloadSettings([[maybe_unused]] JNI
+@@ -1022,6 +1637,8 @@ void Java_org_citra_citra_1emu_NativeLibrary_reloadSettings([[maybe_unused]] JNI
      }
  
      system.ApplySettings();
@@ -55148,7 +55166,7 @@ index fd52ce0..e055387 100644
  }
  
  jdoubleArray Java_org_citra_citra_1emu_NativeLibrary_getPerfStats(JNIEnv* env,
-@@ -1045,9 +1650,8 @@ jdoubleArray Java_org_citra_citra_1emu_NativeLibrary_getPerfStats(JNIEnv* env,
+@@ -1045,9 +1662,8 @@ jdoubleArray Java_org_citra_citra_1emu_NativeLibrary_getPerfStats(JNIEnv* env,
      return j_stats;
  }
  
@@ -55160,7 +55178,7 @@ index fd52ce0..e055387 100644
      const std::string path = GetJString(env, j_path);
  
      if (!stop_run) {
-@@ -1055,7 +1659,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_run__Ljava_lang_String_2(JNIEnv* en
+@@ -1055,7 +1671,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_run__Ljava_lang_String_2(JNIEnv* en
          running_cv.notify_all();
      }
  
@@ -55169,7 +55187,7 @@ index fd52ce0..e055387 100644
      if (result != Core::System::ResultStatus::Success) {
          env->CallStaticVoidMethod(IDCache::GetNativeLibraryClass(),
                                    IDCache::GetExitEmulationActivity(), static_cast<int>(result));
-@@ -1187,8 +1791,10 @@ JNIEXPORT jobject JNICALL Java_org_citra_citra_1emu_utils_CiaInstallWorker_insta
+@@ -1187,8 +1803,10 @@ JNIEXPORT jobject JNICALL Java_org_citra_citra_1emu_utils_CiaInstallWorker_insta
      std::string path = GetJString(env, jpath);
      Service::AM::InstallStatus res = Service::AM::InstallCIA(
          path, [env, jobj](std::size_t total_bytes_read, std::size_t file_size) {
@@ -55181,7 +55199,7 @@ index fd52ce0..e055387 100644
          });
  
      return IDCache::GetJavaCiaInstallStatus(res);
-@@ -1238,6 +1844,42 @@ void Java_org_citra_citra_1emu_NativeLibrary_loadState([[maybe_unused]] JNIEnv*
+@@ -1238,6 +1856,42 @@ void Java_org_citra_citra_1emu_NativeLibrary_loadState([[maybe_unused]] JNIEnv*
      Core::System::GetInstance().SendSignal(Core::System::Signal::Load, slot);
  }
  
@@ -69791,10 +69809,10 @@ index ccdec49..2f9e22d 100644
  Q_DECLARE_METATYPE(Common::WebResult);
 diff --git a/src/citra_qt/stars_overlay.cpp b/src/citra_qt/stars_overlay.cpp
 new file mode 100644
-index 0000000..58e7187
+index 0000000..038a03d
 --- /dev/null
 +++ b/src/citra_qt/stars_overlay.cpp
-@@ -0,0 +1,4230 @@
+@@ -0,0 +1,4242 @@
 +// Copyright Citra Emulator Project / Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -69838,11 +69856,14 @@ index 0000000..58e7187
 +#include "common/file_util.h"
 +#include "common/logging/log.h"
 +#include "common/settings.h"
++#include "common/stars_stalls.h"
 +#include "core/core.h"
++#include "core/core_timing.h"
 +#include "core/frontend/framebuffer_layout.h"
 +#include "core/hle/kernel/process.h"
 +#include "core/loader/loader.h"
 +#include "core/memory.h"
++#include "core/stars_field_speed.h"
 +#include "video_core/custom_textures/custom_tex_manager.h"
 +#include "citra_qt/stars_title.h"
 +#include "citra_qt/stars_title_music.h"
@@ -70864,7 +70885,16 @@ index 0000000..58e7187
 +    // layers itself.
 +    // 32 (as the Android app): this host draws OP_SLICE from Resources/stars-ui (battle D / E).
 +    // 256: it knows panel 5, Poke Pelago's place.
-+    const u32 want_flags = ((host_flags | 1u | 4u | 8u | 32u | 64u | 256u) & ~2u) | (command_waiting.load() ? 2u : 0u);
++    // 1 << 29: the last second ran below 92 % speed (60 FPS Field goes back to 30 after a while).
++    static StarsFieldSpeed field_speed;
++    const bool runs_slow = field_speed.Slow(
++        static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(
++                             std::chrono::steady_clock::now().time_since_epoch())
++                             .count()),
++        static_cast<u64>(system.CoreTiming().GetGlobalTimeUs().count()),
++        StarsStalls::Timer::PipelinesEver(), Settings::GetFrameLimit());
++    const u32 want_flags = ((host_flags | 1u | 4u | 8u | 32u | 64u | 256u) & ~(2u | 1u << 29)) | (command_waiting.load() ? 2u : 0u) |
++                           (runs_slow ? 1u << 29 : 0u);
 +    if (want_flags != host_flags)
 +        memory.Write32(*process, found + 12, want_flags);
 +    // The plugin's bottom-screen fallback: the renderer shows the real bottom screen as a corner
@@ -76163,10 +76193,10 @@ index 0000000..e567fa3
 +} // namespace StarsExits
 diff --git a/src/common/stars_stalls.h b/src/common/stars_stalls.h
 new file mode 100644
-index 0000000..9bf3bde
+index 0000000..6b24e58
 --- /dev/null
 +++ b/src/common/stars_stalls.h
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,225 @@
 +// Copyright Stars Deluxe contributors
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -76252,6 +76282,11 @@ index 0000000..9bf3bde
 +    static void Pipeline(u64 us) {
 +        s_pipeline_us.fetch_add(us, std::memory_order_relaxed);
 +        s_pipelines.fetch_add(1, std::memory_order_relaxed);
++        s_pipelines_ever.fetch_add(1, std::memory_order_relaxed);
++    }
++
++    static u64 PipelinesEver() {
++        return s_pipelines_ever.load(std::memory_order_relaxed);
 +    }
 +
 +    static void Add(Kind kind, const Copy& copy, u64 us, s64 now) {
@@ -76370,6 +76405,7 @@ index 0000000..9bf3bde
 +    inline static std::atomic<u64> s_single{0};
 +    inline static std::atomic<u64> s_pipeline_us{0};
 +    inline static std::atomic<u32> s_pipelines{0};
++    inline static std::atomic<u64> s_pipelines_ever{0};
 +    inline static std::atomic<s64> s_since{0};
 +    inline static std::atomic<u32> s_lines{0};
 +    inline static std::atomic<u64> s_said_ms{0};
@@ -76387,13 +76423,14 @@ index 0000000..9bf3bde
 +
 +} // namespace StarsStalls
 diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
-index 37eee4f..69af4a3 100644
+index 37eee4f..6faa92c 100644
 --- a/src/core/CMakeLists.txt
 +++ b/src/core/CMakeLists.txt
-@@ -491,6 +491,9 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
+@@ -491,6 +491,10 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
      precompiled_headers.h
      savestate.cpp
      savestate.h
++    stars_field_speed.h
 +    stars_save_copies.cpp
 +    stars_save_copies.h
 +    stars_save_copy_rules.h
@@ -76858,6 +76895,46 @@ index 842453f..778013e 100644
          }
      }
  
+diff --git a/src/core/stars_field_speed.h b/src/core/stars_field_speed.h
+new file mode 100644
+index 0000000..f703264
+--- /dev/null
++++ b/src/core/stars_field_speed.h
+@@ -0,0 +1,34 @@
++// Copyright 2026 Stars Deluxe contributors
++// Licensed under GPLv2 or any later version
++
++#pragma once
++
++#include <cstdint>
++
++/// Stars Deluxe: whether the last second ran too slow for the game, for the plugin's 60 FPS Field. Inside the game
++/// nothing shows it: when the app can't keep up, the console's clock runs slower with it. Host flag 1 << 29.
++class StarsFieldSpeed {
++public:
++    /// Every picture. real_ms: a steady clock. game_us: the console's time. built: pipelines ever built (a second
++    /// with new ones doesn't count). limit: the speed limit in percent, 0 without one.
++    bool Slow(std::uint64_t real_ms, std::uint64_t game_us, std::uint64_t built, double limit) {
++        const std::uint64_t real = real_ms - from_real;
++        if (from_real == 0 || real_ms < from_real || game_us < from_game || real > 3000) {
++            slow = false; // the first look, another game, or the app was away
++        } else if (real < 1000) {
++            return slow;
++        } else {
++            const double speed = static_cast<double>(game_us - from_game) / 10.0 / static_cast<double>(real);
++            // Nearly standing: paused, or loading in the app. Limited by the player: not the phone's fault.
++            slow = speed < 92.0 && speed > 5.0 && built == from_built && (limit <= 0.0 || limit >= 100.0);
++        }
++        from_real = real_ms;
++        from_game = game_us;
++        from_built = built;
++        return slow;
++    }
++
++private:
++    std::uint64_t from_real = 0, from_game = 0, from_built = 0;
++    bool slow = false;
++};
 diff --git a/src/core/stars_save_copies.cpp b/src/core/stars_save_copies.cpp
 new file mode 100644
 index 0000000..f2942d7

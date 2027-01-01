@@ -535,10 +535,15 @@ namespace OneScreen
     static bool Styled(void) { return GetSettings().uiStyle != UiStyle::Current && UI::Record::HostDrawsSlices(); }
     static bool s_takesTaps = false;
     bool DialogueTakesTaps(void) { return s_takesTaps; }
-    static void DialogueTaps(bool boxUp)
+    // `text`: what the box says. One tap turns a page once: the A of a second one, before the game had taken the first, answered the
+    // question that came after it.
+    static void DialogueTaps(bool boxUp, const std::string &text = std::string())
     {
         static bool s_was = false;
-        static u32 s_after = 0;
+        static u32 s_after = 0, s_wait = 0;
+        static std::string s_sent;
+        static constexpr u32 AnswerFrames = 24;
+        if (s_wait > 0) s_wait = text == s_sent ? s_wait - 1 : 0;
         const bool take = boxUp && UI::Record::HostTapsOnPicture();
         if (take) s_after = 12;
         else if (s_after > 0) s_after--;
@@ -548,13 +553,17 @@ namespace OneScreen
         const bool touching = CaptureRealTouch(tx, ty);
         const bool began = touching && !s_was;
         s_was = touching;
-        if (!take || !began)
+        if (!take || !began || s_wait > 0)
             return;
         float x, y;
         TouchToLayer(tx, ty, x, y);
         const UI::Rect box = Styled() ? Screens::TalkPlate() : Area;
         if (x >= box.x && x < box.Right() && y >= box.y && y < box.Bottom())
+        {
             ButtonsPress(Key::A, 3);
+            s_sent = text;
+            s_wait = AnswerFrames;
+        }
     }
 
     void DialogueUpdate(u32 sceneManager, const std::string &scene)
@@ -626,7 +635,8 @@ namespace OneScreen
         // in an evolution and in the intro: the same HD box, where a tap did nothing and a
         // touch-only player was stuck (Thor, 7 Dec).
         DialogueTaps((scene == SceneField || BattleScreenCatchQuestion() || evolution || intro)
-                     && !now.line1.empty() && !now.choosing && !CutsceneSkipCoverWanted());     // under its cover: only "Stop skipping"
+                     && !now.line1.empty() && !now.choosing && !CutsceneSkipCoverWanted(),      // under its cover: only "Stop skipping"
+                     now.line1 + "\n" + now.line2);
         // The PC's question under its slot menu drops out for a few frames while the menu's
         // cursor moves: hold it (it faded out and back in on every move).
         static u32 s_frame = 0, s_seenAt = 0;

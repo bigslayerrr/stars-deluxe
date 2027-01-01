@@ -1395,6 +1395,13 @@ namespace OneScreen
         }
         if (!tapped) return;
         if (b == T::Button::Start) { s_confirm = true; return; }
+        // A again before the game's question can be read would answer it: the guard only knows what is up already.
+        static u32 s_lastA = 0;
+        if (b == T::Button::A)
+        {
+            if ((u32)osGetTime() - s_lastA < TapGuard::FreshMs) return;
+            s_lastA = (u32)osGetTime();
+        }
         const u32 key = b == T::Button::A ? (u32)Key::A : b == T::Button::B ? (u32)Key::B : b == T::Button::Y ? (u32)Key::Y : 0u;
         if (key != 0) ButtonsPress(key, 3);
     }

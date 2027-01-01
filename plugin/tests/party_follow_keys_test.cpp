@@ -28,6 +28,7 @@ enum class PartyPage { List, Ask };
 static Stage s_stage = Stage::Idle;
 static struct { PartyPage Page(void) const { return PartyPage::List; } u32 Keys(void) const { return Key::A; } } s_menu;
 static std::string s_note;
+static struct { bool Keeps(void) const { return false; } bool Aside(void) const { return false; } } s_waits;       // PartyWaits: party_menu_test has it
 static bool s_takesTaps = false, s_tappedB = false;
 static u32 s_captureKeys = 0, s_ourRequest = 0;
 static void HandleInput(u32, int &) {}

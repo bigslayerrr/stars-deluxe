@@ -34,6 +34,82 @@ index 0000000..9f250bf
 +    </security>
 +  </trustInfo>
 +</assembly>
+diff --git a/dist/stars-languages/stars_de.ts b/dist/stars-languages/stars_de.ts
+index 834d0aa..626f6d6 100644
+--- a/dist/stars-languages/stars_de.ts
++++ b/dist/stars-languages/stars_de.ts
+@@ -3,6 +3,14 @@
+ <TS version="2.1" language="de">
+ <context>
+     <name>GMainWindow</name>
++    <message>
++        <source>Windows can't open this. Save in the game, then restart Stars Deluxe</source>
++        <translation>Windows kann das nicht öffnen. Im Spiel speichern, dann Stars Deluxe neu starten</translation>
++    </message>
++    <message>
++        <source>Close once more to exit</source>
++        <translation>Zum Beenden noch einmal schließen</translation>
++    </message>
+     <message>
+         <source>Install Game Update...</source>
+         <translation>Spiel-Update installieren...</translation>
+diff --git a/dist/stars-languages/stars_es.ts b/dist/stars-languages/stars_es.ts
+index dd568b6..f1b0de2 100644
+--- a/dist/stars-languages/stars_es.ts
++++ b/dist/stars-languages/stars_es.ts
+@@ -3,6 +3,14 @@
+ <TS version="2.1" language="es">
+ <context>
+     <name>GMainWindow</name>
++    <message>
++        <source>Windows can't open this. Save in the game, then restart Stars Deluxe</source>
++        <translation>Windows no puede abrir esto. Guarda en el juego y reinicia Stars Deluxe</translation>
++    </message>
++    <message>
++        <source>Close once more to exit</source>
++        <translation>Cierra otra vez para salir</translation>
++    </message>
+     <message>
+         <source>Install Game Update...</source>
+         <translation>Instalar actualización del juego...</translation>
+diff --git a/dist/stars-languages/stars_it.ts b/dist/stars-languages/stars_it.ts
+index 0851f3b..91473c6 100644
+--- a/dist/stars-languages/stars_it.ts
++++ b/dist/stars-languages/stars_it.ts
+@@ -3,6 +3,14 @@
+ <TS version="2.1" language="it">
+ <context>
+     <name>GMainWindow</name>
++    <message>
++        <source>Windows can't open this. Save in the game, then restart Stars Deluxe</source>
++        <translation>Windows non riesce ad aprirlo. Salva nel gioco, poi riavvia Stars Deluxe</translation>
++    </message>
++    <message>
++        <source>Close once more to exit</source>
++        <translation>Chiudi ancora una volta per uscire</translation>
++    </message>
+     <message>
+         <source>Install Game Update...</source>
+         <translation>Installa aggiornamento del gioco...</translation>
+diff --git a/dist/stars-languages/stars_pt_BR.ts b/dist/stars-languages/stars_pt_BR.ts
+index e4687e1..4bc5662 100644
+--- a/dist/stars-languages/stars_pt_BR.ts
++++ b/dist/stars-languages/stars_pt_BR.ts
+@@ -3,6 +3,14 @@
+ <TS version="2.1" language="pt_BR">
+ <context>
+     <name>GMainWindow</name>
++    <message>
++        <source>Windows can't open this. Save in the game, then restart Stars Deluxe</source>
++        <translation>O Windows não consegue abrir isto. Salve no jogo e reinicie o Stars Deluxe</translation>
++    </message>
++    <message>
++        <source>Close once more to exit</source>
++        <translation>Feche mais uma vez para sair</translation>
++    </message>
+     <message>
+         <source>Install Game Update...</source>
+         <translation>Instalar atualização do jogo...</translation>
 diff --git a/src/citra_meta/citra.rc b/src/citra_meta/citra.rc
 index 04be4ca..b4540e1 100644
 --- a/src/citra_meta/citra.rc
@@ -45,10 +121,18 @@ index 04be4ca..b4540e1 100644
 -0                       RT_MANIFEST             "../../dist/azahar.manifest"
 +1                       RT_MANIFEST             "../../dist/stars-deluxe.manifest"
 diff --git a/src/citra_qt/CMakeLists.txt b/src/citra_qt/CMakeLists.txt
-index e71a2e7..c7d7945 100644
+index e71a2e7..b7c9802 100644
 --- a/src/citra_qt/CMakeLists.txt
 +++ b/src/citra_qt/CMakeLists.txt
-@@ -330,6 +330,15 @@ endif()
+@@ -17,6 +17,7 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
+     applets/swkbd.h
+     bootmanager.cpp
+     bootmanager.h
++    stars_unseen.h
+     stars_overlay.cpp
+     stars_overlay.h
+     stars_title.cpp
+@@ -330,6 +331,15 @@ endif()
  create_target_directory_groups(citra_qt)
  
  target_link_libraries(citra_qt PRIVATE audio_core citra_common citra_core input_common network video_core)
@@ -64,14 +148,28 @@ index e71a2e7..c7d7945 100644
  target_link_libraries(citra_qt PRIVATE Boost::boost nihstro-headers Qt6::Widgets Qt6::Multimedia Qt6::Concurrent)
  target_link_libraries(citra_qt PRIVATE ${PLATFORM_LIBRARIES} Threads::Threads)
  
+diff --git a/src/citra_qt/applets/swkbd.h b/src/citra_qt/applets/swkbd.h
+index 95ed958..6521a05 100644
+--- a/src/citra_qt/applets/swkbd.h
++++ b/src/citra_qt/applets/swkbd.h
+@@ -38,7 +38,7 @@ private:
+     QVBoxLayout* layout;
+     QtKeyboard* keyboard;
+     QString text;
+-    u8 button;
++    u8 button{}; // the X or Esc sets none
+ 
+     friend class QtKeyboard;
+ };
 diff --git a/src/citra_qt/citra_qt.cpp b/src/citra_qt/citra_qt.cpp
-index cc0bab5..8c79ba1 100644
+index cc0bab5..e766570 100644
 --- a/src/citra_qt/citra_qt.cpp
 +++ b/src/citra_qt/citra_qt.cpp
-@@ -47,6 +47,10 @@
+@@ -47,6 +47,11 @@
  #include "citra_qt/applets/swkbd.h"
  #include "citra_qt/bootmanager.h"
  #include "citra_qt/stars_overlay.h"
++#include "citra_qt/stars_unseen.h"
 +#ifdef _WIN32
 +#include <QWindow>
 +#include <QtGui/qpa/qplatformwindow_p.h>
@@ -79,7 +177,7 @@ index cc0bab5..8c79ba1 100644
  #include "citra_qt/camera/qt_multimedia_camera.h"
  #include "citra_qt/camera/still_image_camera.h"
  #include "citra_qt/citra_qt.h"
-@@ -262,6 +266,17 @@ static int GetMajorVersion(const std::string& version) {
+@@ -262,6 +267,17 @@ static int GetMajorVersion(const std::string& version) {
  }
  #endif
  
@@ -97,7 +195,7 @@ index cc0bab5..8c79ba1 100644
  GMainWindow::GMainWindow(Core::System& system_)
      : ui{std::make_unique<Ui::MainWindow>()}, system{system_}, movie{system.Movie()},
        user_data_migrator{this}, config{std::make_unique<QtConfig>()}, emu_thread{nullptr} {
-@@ -545,11 +560,14 @@ GMainWindow::GMainWindow(Core::System& system_)
+@@ -545,11 +561,14 @@ GMainWindow::GMainWindow(Core::System& system_)
      physical_devices = GetVulkanPhysicalDevices();
  #endif
  #if defined(_WIN32) && defined(ENABLE_VULKAN) && defined(ENABLE_OPENGL)
@@ -116,7 +214,7 @@ index cc0bab5..8c79ba1 100644
      }
  #endif
  
-@@ -1063,6 +1081,16 @@ void GMainWindow::RestoreUIState() {
+@@ -1063,6 +1082,16 @@ void GMainWindow::RestoreUIState() {
  
      game_list->LoadInterfaceLayout();
  
@@ -133,7 +231,27 @@ index cc0bab5..8c79ba1 100644
      ui->action_Single_Window_Mode->setChecked(UISettings::values.single_window_mode.GetValue());
      ToggleWindowMode();
  
-@@ -1688,6 +1716,25 @@ void GMainWindow::BootGame(const QString& filename) {
+@@ -1112,6 +1141,9 @@ void GMainWindow::OnAppFocusStateChanged(Qt::ApplicationState state) {
+ }
+ 
+ bool GApplicationEventFilter::eventFilter(QObject* object, QEvent* event) {
++    if (event->type() == QEvent::Show && object->isWidgetType()) {
++        StarsUnseen::Shown(static_cast<QWidget*>(object));
++    }
+     if (event->type() == QEvent::FileOpen) {
+         emit FileOpen(static_cast<QFileOpenEvent*>(event));
+         return true;
+@@ -1124,6 +1156,9 @@ void GMainWindow::ConnectAppEvents() {
+     QGuiApplication::instance()->installEventFilter(filter);
+ 
+     connect(filter, &GApplicationEventFilter::FileOpen, this, &GMainWindow::OnFileOpen);
++    StarsUnseen::on_closed = [this] {
++        ShowInTitle(tr("Windows can't open this. Save in the game, then restart Stars Deluxe"));
++    };
+ }
+ 
+ void GMainWindow::ConnectWidgetEvents() {
+@@ -1688,6 +1723,25 @@ void GMainWindow::BootGame(const QString& filename) {
              title_id == 0 ? name : fmt::format("{:016X}", title_id);
          LOG_INFO(Frontend, "Loading per application config file for title {}", config_file_name);
          QtConfig per_game_config(config_file_name, QtConfig::ConfigType::PerGameConfig);
@@ -159,7 +277,7 @@ index cc0bab5..8c79ba1 100644
      }
  
      // Artic Server cannot accept a client multiple times, so multiple loaders are not
-@@ -1712,7 +1759,16 @@ void GMainWindow::BootGame(const QString& filename) {
+@@ -1712,7 +1766,16 @@ void GMainWindow::BootGame(const QString& filename) {
      game_list->SaveInterfaceLayout();
      config->Save();
  
@@ -176,7 +294,7 @@ index cc0bab5..8c79ba1 100644
          render_window->ReleaseRenderTarget();
          secondary_window->ReleaseRenderTarget();
          return;
-@@ -1795,12 +1851,23 @@ void GMainWindow::BootGame(const QString& filename) {
+@@ -1795,12 +1858,23 @@ void GMainWindow::BootGame(const QString& filename) {
      }
  
      OnResumeGame(true);
@@ -200,7 +318,7 @@ index cc0bab5..8c79ba1 100644
      stars_overlay->Stop();
  
      if (ui->action_Fullscreen->isChecked()) {
-@@ -2926,7 +2993,27 @@ void GMainWindow::ToggleSecondaryFullscreen() {
+@@ -2926,7 +3000,27 @@ void GMainWindow::ToggleSecondaryFullscreen() {
      }
  }
  
@@ -228,6 +346,70 @@ index cc0bab5..8c79ba1 100644
      if (ui->action_Single_Window_Mode->isChecked()) {
          UISettings::values.geometry = saveGeometry();
          ui->menubar->hide();
+@@ -4254,13 +4348,20 @@ void GMainWindow::OnMenuAboutCitra() {
+ }
+ 
+ bool GMainWindow::ConfirmClose() {
+-    if (!emu_thread || !UISettings::values.confirm_before_closing) {
++    if (!emu_thread || !UISettings::values.confirm_before_closing || close_without_question) {
+         return true;
+     }
+ 
++    StarsUnseen::TakeClosed();
+     QMessageBox::StandardButton answer =
+         QMessageBox::question(this, QStringLiteral("Stars Deluxe"), tr("Would you like to exit now?"),
+                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
++    if (StarsUnseen::TakeClosed()) {
++        // Nobody could see the question. The title asks instead, and closing once more is the Yes.
++        ShowInTitle(tr("Close once more to exit"));
++        close_without_question = true;
++        return false;
++    }
+     return answer != QMessageBox::No;
+ }
+ 
+@@ -4576,6 +4677,19 @@ void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std:
+     }
+ }
+ 
++void GMainWindow::ShowInTitle(const QString& text) {
++    setWindowTitle(text);
++    close_without_question = false; // only while the title says so
++    const int shown = ++title_texts;
++    QTimer::singleShot(10000, this, [this, shown] {
++        if (shown != title_texts) {
++            return; // a newer text has its own time
++        }
++        close_without_question = false;
++        UpdateWindowTitle();
++    });
++}
++
+ void GMainWindow::UpdateWindowTitle() {
+     const QString full_name = QString::fromUtf8(Common::g_build_fullname);
+ 
+diff --git a/src/citra_qt/citra_qt.h b/src/citra_qt/citra_qt.h
+index 3cb5a48..6a8feee 100644
+--- a/src/citra_qt/citra_qt.h
++++ b/src/citra_qt/citra_qt.h
+@@ -328,6 +328,8 @@ private:
+     void UpdateBootHomeMenuState();
+     void LoadTranslation();
+     void UpdateWindowTitle();
++    /// Stars Deluxe: for 10 seconds, when Windows gives the app no window to say something in.
++    void ShowInTitle(const QString& text);
+     void UpdateUISettings();
+     void RetranslateStatusBar();
+     void RemovePlayTimeData(u64 program_id);
+@@ -396,6 +398,8 @@ private:
+     // The title id of the game currently running
+     u64 game_title_id;
+ 
++    int title_texts = 0;
++    bool close_without_question = false; // the exit question couldn't be seen, the title asks instead
+     bool auto_paused = false;
+     bool auto_muted = false;
+     QTimer mouse_hide_timer;
 diff --git a/src/citra_qt/configuration/configure_storage.cpp b/src/citra_qt/configuration/configure_storage.cpp
 index 437b775..38b7920 100644
 --- a/src/citra_qt/configuration/configure_storage.cpp
@@ -242,7 +424,7 @@ index 437b775..38b7920 100644
      ui->toggle_compress_cia->setChecked(Settings::values.compress_cia_installs.GetValue());
      ui->async_fs_operations->setChecked(Settings::values.async_fs_operations.GetValue());
 diff --git a/src/citra_qt/stars_overlay.cpp b/src/citra_qt/stars_overlay.cpp
-index 58e7187..fe6eaa0 100644
+index 038a03d..87fd031 100644
 --- a/src/citra_qt/stars_overlay.cpp
 +++ b/src/citra_qt/stars_overlay.cpp
 @@ -38,6 +38,10 @@
@@ -256,7 +438,7 @@ index 58e7187..fe6eaa0 100644
  #include "common/file_util.h"
  #include "common/logging/log.h"
  #include "common/settings.h"
-@@ -863,6 +867,181 @@ static void InstallBundledPlugin() {
+@@ -866,6 +870,181 @@ static void InstallBundledPlugin() {
  }
  
  // --- The window ----------------------------------------------------------------------------------
@@ -438,7 +620,7 @@ index 58e7187..fe6eaa0 100644
  StarsOverlay::StarsOverlay(QWidget* main_window, GRenderWindow* render_window_, Core::System& system_)
      : QWidget(main_window, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowTransparentForInput |
                                 Qt::WindowDoesNotAcceptFocus | Qt::NoDropShadowWindowHint),
-@@ -875,6 +1054,8 @@ StarsOverlay::StarsOverlay(QWidget* main_window, GRenderWindow* render_window_,
+@@ -878,6 +1057,8 @@ StarsOverlay::StarsOverlay(QWidget* main_window, GRenderWindow* render_window_,
  #ifdef __APPLE__
      // Which build a player runs, near the top of every log (Azahar's own line names the commit).
      LOG_INFO(Frontend, "Stars Deluxe {}", StarsMac::AppVersion());
@@ -447,7 +629,7 @@ index 58e7187..fe6eaa0 100644
  #endif
      InstallBundledPlugin();
      if (render_window) {
-@@ -886,6 +1067,8 @@ StarsOverlay::StarsOverlay(QWidget* main_window, GRenderWindow* render_window_,
+@@ -889,6 +1070,8 @@ StarsOverlay::StarsOverlay(QWidget* main_window, GRenderWindow* render_window_,
      title = std::make_unique<StarsTitle>();
  #ifdef __APPLE__
      title->version = QString::fromStdString(StarsMac::AppVersion());
@@ -456,7 +638,7 @@ index 58e7187..fe6eaa0 100644
  #endif
      music = std::make_unique<StarsTitleMusic>(this);
      clock.start();
-@@ -958,6 +1141,10 @@ void StarsOverlay::Stop() {
+@@ -961,6 +1144,10 @@ void StarsOverlay::Stop() {
      if (mac_layer)
          StarsMac::HideLayerView(mac_layer);
  #endif
@@ -467,7 +649,7 @@ index 58e7187..fe6eaa0 100644
  }
  
  std::vector<u8> StarsOverlay::ReadMemory(u32 address, u32 size) {
-@@ -1152,9 +1339,16 @@ void StarsOverlay::AttachToMainWindow() {
+@@ -1164,9 +1351,16 @@ void StarsOverlay::AttachToMainWindow() {
  }
  
  void StarsOverlay::PlaceOverTopScreen() {
@@ -485,7 +667,7 @@ index 58e7187..fe6eaa0 100644
      if (geometry() != global)
          setGeometry(global);
      const auto& layout = render_window->GetFramebufferLayout();
-@@ -1794,6 +1988,12 @@ QImage StarsOverlay::Decode(u32 address, int width, int height, int stride, int
+@@ -1806,6 +2000,12 @@ QImage StarsOverlay::Decode(u32 address, int width, int height, int stride, int
  
  // --- Drawing -------------------------------------------------------------------------------------
  void StarsOverlay::paintEvent(QPaintEvent*) {
@@ -517,6 +699,78 @@ index b42dfd0..1cdcdbf 100644
  
  private:
      struct Tween {
+diff --git a/src/citra_qt/stars_unseen.h b/src/citra_qt/stars_unseen.h
+new file mode 100644
+index 0000000..2f0a61f
+--- /dev/null
++++ b/src/citra_qt/stars_unseen.h
+@@ -0,0 +1,66 @@
++// Stars Deluxe, SPDX-License-Identifier: GPL-2.0-or-later
++//
++// A way out when Windows gives the app no new window. Qt goes on as if a new menu or question were there: it blocks the
++// app and waits for an answer to something nobody can see, for good. So a moment after one was opened this looks whether
++// Windows really has a window for it. If not, it is closed the way its own X would close it: a question gets the answer
++// that changes nothing (No, Cancel, Back), a menu goes away, and the app stays usable.
++// A progress window is left alone: it ends by itself, and closing it would cancel the work.
++#pragma once
++
++#include <functional>
++#include <QDialog>
++#include <QPointer>
++#include <QProgressDialog>
++#include <QTimer>
++#include <QWidget>
++#include "common/logging/log.h"
++
++namespace StarsUnseen {
++
++inline constexpr int After = 300; ///< ms after opening; Windows makes the window before Qt says "shown"
++
++/// Whether Windows has a window for it. Elsewhere nothing like this is known.
++inline std::function<bool(const QWidget*)> HasWindow = [](const QWidget* widget) {
++#ifdef _WIN32
++    return widget->internalWinId() != 0;
++#else
++    (void)widget;
++    return true;
++#endif
++};
++
++inline bool question_closed = false;    ///< a question was closed unseen, until somebody asks
++inline std::function<void()> on_closed; ///< tells the player
++
++/// Whether a question has been closed unseen since the last time this was asked.
++inline bool TakeClosed() {
++    const bool closed = question_closed;
++    question_closed = false;
++    return closed;
++}
++
++/// Called for every widget that is shown.
++inline void Shown(QWidget* widget) {
++    const bool popup = widget->windowType() == Qt::Popup;
++    if (!widget->isWindow() || (!popup && !widget->isModal()) || widget->testAttribute(Qt::WA_DontShowOnScreen) ||
++        qobject_cast<QProgressDialog*>(widget))
++        return;
++    QTimer::singleShot(After, widget, [popup, open = QPointer<QWidget>(widget)] {
++        if (!open || !open->isVisible() || HasWindow(open))
++            return;
++        LOG_ERROR(Frontend, "Stars Deluxe window: Windows has no window for this {}, closing it so the app goes on",
++                  open->metaObject()->className());
++        question_closed = question_closed || !popup;
++        // close(), not reject(): only then does a question say that its own No or Cancel was chosen. After reject() it
++        // says "nothing", and code that only asks "was it No?" would go ahead.
++        open->close();
++        if (open && open->isVisible()) {
++            if (auto* dialog = qobject_cast<QDialog*>(open.data()))
++                dialog->reject();
++        }
++        if (on_closed)
++            on_closed();
++    });
++}
++
++} // namespace StarsUnseen
 diff --git a/src/citra_qt/util/graphics_device_info.cpp b/src/citra_qt/util/graphics_device_info.cpp
 index da2ba7c..c250390 100644
 --- a/src/citra_qt/util/graphics_device_info.cpp
@@ -608,10 +862,42 @@ index d7f24c6..9a34fdb 100644
  
  class NullState : public State {
 diff --git a/src/input_common/sdl/sdl_impl.cpp b/src/input_common/sdl/sdl_impl.cpp
-index 4388fbe..c8e9f0d 100644
+index 4388fbe..81ac7df 100644
 --- a/src/input_common/sdl/sdl_impl.cpp
 +++ b/src/input_common/sdl/sdl_impl.cpp
-@@ -782,10 +782,42 @@ SDLState::SDLState() {
+@@ -23,6 +23,31 @@
+ #include "core/frontend/input.h"
+ #include "input_common/sdl/sdl_impl.h"
+ 
++#ifdef _WIN32
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++#endif
++
++namespace {
++/// Stars Deluxe (Windows): SDL makes windows of its own, which nobody sees, on the thread that starts it. Windows sends
++/// them every report of every gamepad, also in the background, some hundred a second for a DualSense or DualShock 4, and
++/// keeps each one as a window object of the app until that thread takes it. SDL_PumpEvents only does that for an app that
++/// shows its windows with SDL. With 10,000 kept, Windows makes no new window any more: menus and questions stay away.
++/// Returns how many it took. Not more than 1,000 at once, so SDL gets its turn whatever comes.
++int TakeWindowsMessages() {
++    int taken = 0;
++#ifdef _WIN32
++    for (MSG message; taken < 1000 && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE); ++taken) {
++        TranslateMessage(&message);
++        DispatchMessageW(&message);
++    }
++#endif
++    return taken;
++}
++} // namespace
++
+ // These structures are not actually defined in the headers, so we need to define them here to use
+ // them.
+ typedef struct {
+@@ -782,10 +807,47 @@ SDLState::SDLState() {
      RegisterFactory<TouchDevice>("sdl", std::make_shared<SDLTouchFactory>(*this));
      // If the frontend is going to manage the event loop, then we dont start one here
      start_thread = !SDL_WasInit(SDL_INIT_GAMECONTROLLER);
@@ -638,7 +924,12 @@ index 4388fbe..c8e9f0d 100644
 +        }
 +        StartControllers();
 +        controllers_started = true;
++        int messages = 0, rounds = 0;
 +        while (initialized) {
++            messages += TakeWindowsMessages();
++            if (++rounds == 1000) {
++                LOG_INFO(Input, "Windows sent the controllers' windows {} messages in about 10 seconds", messages);
++            }
 +            SDL_PumpEvents();
 +            std::this_thread::sleep_for(10ms);
 +        }
@@ -656,7 +947,7 @@ index 4388fbe..c8e9f0d 100644
      if (SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1") == SDL_FALSE) {
          LOG_ERROR(Input, "Failed to set Hint for background events: {}", SDL_GetError());
      }
-@@ -813,15 +845,6 @@ SDLState::SDLState() {
+@@ -813,15 +875,6 @@ SDLState::SDLState() {
      SDL_AddEventWatch(&SDLEventWatcher, this);
  
      initialized = true;
@@ -672,7 +963,7 @@ index 4388fbe..c8e9f0d 100644
      // Because the events for joystick connection happens before we have our event watcher
      // added, we can just open all the joysticks right here
      for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-@@ -835,12 +858,14 @@ SDLState::~SDLState() {
+@@ -835,12 +888,14 @@ SDLState::~SDLState() {
      UnregisterFactory<AnalogDevice>("sdl");
      UnregisterFactory<MotionDevice>("sdl");
      UnregisterFactory<TouchDevice>("sdl");

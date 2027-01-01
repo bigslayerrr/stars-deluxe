@@ -1948,7 +1948,15 @@ namespace OneScreen
         // On the summary's game page the game's bottom screen is the content (its move list and
         // the move order): not held off, and shown large by AutoPanel (PartySummaryGamePage).
         const bool gamePage = inStatus && s_summaryHidden;
-        HoldPanel(s_enabled && !s_yield && !gamePage && (here || expecting), scene != s_prevScene, log);
+        static PartyWaits s_waits;
+        s_waits.Step(inParty && s_enabled && !s_yield && s_stage == Stage::Idle && !ActionRunning() && !(ActionProbeFlags() & WorldPartyList));
+        static bool s_wasAside = false;
+        if (s_waits.Aside() != s_wasAside)
+        {
+            s_wasAside = s_waits.Aside();
+            log.push_back(s_wasAside ? "party-ui: the game's own menu is open, our page steps aside" : "party-ui: the game's list is back, and so is our page");
+        }
+        HoldPanel(s_enabled && !s_yield && !gamePage && !s_waits.Aside() && (here || expecting), scene != s_prevScene, log);
 
         // Opened from the X menu: the HD Party is up as a cover from the game's loading gap on, so
         // the game's own Party screen (green waves) never shows before it (alpha.2 clip, 29 Nov).
@@ -2097,7 +2105,7 @@ namespace OneScreen
                                     || s_stage == Stage::Asking);
             // Every page: a player without buttons was stuck in the item list and in the game's questions.
             s_takesTaps = owning && UI::Record::HostTapsOnPicture();
-            CursorHideTouch(16, (inParty || s_stage == Stage::Asking) && UI::Record::HostTapsOnPicture());
+            CursorHideTouch(16, ((inParty && !s_waits.Aside()) || s_stage == Stage::Asking) && UI::Record::HostTapsOnPicture());
             {
                 // A result ("Moved Pikachu") stands where the button hints are: it goes after four seconds or
                 // with the next press, or nobody without buttons could close the list.
@@ -2116,6 +2124,8 @@ namespace OneScreen
                 s_tappedB = false;
                 SetCapture(s_menu.Keys() | (u32)Key::CPad);
             }
+            else if (s_waits.Keeps())
+                SetCapture(s_menu.Keys() | (u32)Key::CPad);
             else if (!ActionRunning() && (s_stage == Stage::Idle || elsewhere))
                 SetCapture(0);
             // Following the game in its Bag: the move-learning page (BattleScreen.cpp) took the capture and let it go, and an
@@ -2123,7 +2133,7 @@ namespace OneScreen
             else if (!ActionRunning() && inBag)
                 SetCapture(s_menu.Keys() | (u32)Key::CPad);
             PublishParty();
-            s_showLayer = !elsewhere;
+            s_showLayer = !elsewhere && !s_waits.Aside();
         }
         s_prevScene = scene;
     }

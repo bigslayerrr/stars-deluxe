@@ -49,6 +49,10 @@ namespace OneScreen
 
     // Stars Deluxe: Pokémon Refresh's Poké Bean tray is open (its yellow-green strip along the
     // top of the bottom screen, sampled every frame while the scene is Kawaigari).
+    void RefreshInputWake(void);
+    unsigned RefreshRequest(void);
+    void RefreshCancel(unsigned ticket);
+    int RefreshAnswer(unsigned ticket, unsigned page, unsigned &bits);
     bool RefreshBeanTrayOpen(void);
     // Its icon is showing: 0 the bean case (top left), 1 back (bottom left), 2 the switch-
     // Pokémon button (bottom right).

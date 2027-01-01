@@ -104,6 +104,7 @@ namespace OneScreen
         static bool s_pressA = false, s_pressed = false;
         static std::vector<std::string> s_before;
         static u32 s_wait = 0, s_after = 0;
+        static u32 s_taken = 0;         // frames left in which the amount's A is still on its way: a second one bought, for it answered the question after it
         const bool take = s.on && !question && UI::Record::HostTapsOnPicture();
         if (take) s_after = 12;
         else if (s_after > 0) s_after--;
@@ -149,6 +150,8 @@ namespace OneScreen
             s_left--;
             return;
         }
+        if (s_taken > 0) s_taken = s.amount.empty() ? 0 : s_taken - 1;
+        if (s_taken > 0) { s_tap = ListDrag::Touch(); return; }
         if (s_wait > 0) { s_wait--; return; }
         if (s_moves != 0 && take)
         {
@@ -162,6 +165,7 @@ namespace OneScreen
             ButtonsPress(Key::A, 3);
             s_pressA = false;
             s_wait = 6;
+            if (!s.amount.empty()) s_taken = 30;
             return;
         }
         s_moves = 0;

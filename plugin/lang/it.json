@@ -1836,6 +1836,10 @@
     "text": "60 FPS esplorazione: {value}",
     "note": "Stars menu entry; {value} is on/off. Max 30"
   },
+  "stars.fps60.heavy": {
+    "text": "60 FPS è troppo per questo dispositivo: si torna a 30. Per riprovare, spegni e riaccendi 60 FPS esplorazione.",
+    "note": "Notice when 60 FPS Field turned itself off because the phone or computer is too slow; the setting's name as in Options. Max 115"
+  },
   "stars.fps60.slow": {
     "text": "60 FPS è troppo lento qui: si torna a 30. Per 60: Impostazioni > Debug > Velocità di clock della CPU al 200%.",
     "note": "Notice when 60 FPS Field turned itself off; the app menu names as the app writes them. Max 115"

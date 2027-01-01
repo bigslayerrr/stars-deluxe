@@ -30,6 +30,7 @@ namespace Record
     bool HostTapsOnPicture(void) { return (s_block.hostFlags & HostTouchSpansPicture) != 0; }
     bool HostFollowsAspect(void) { return (s_block.hostFlags & HostAspectFlag) != 0; }
     bool HostOffersShape(void) { return (s_block.hostFlags & (HostAspectFlag | HostWideFlag)) != 0; }
+    bool HostSlow(void) { return (s_block.hostFlags & HostRunsSlow) != 0; }
     bool HostWide(void) { return (s_block.hostFlags & HostWideFlag) != 0; }
     bool HostDrawsSlices(void) { return (s_block.hostFlags & HostDraws) != 0 && (s_block.hostFlags & HostSlices) != 0; }
     bool HostPlacesFlyingMap(void) { return HostDrawsSlices() && (s_block.hostFlags & HostFlyingMap) != 0; }

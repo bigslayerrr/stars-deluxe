@@ -69,6 +69,23 @@ namespace Save
     static const char *s_problem = nullptr;
 #include "build/save_report.inc"
 }
+namespace Top
+{
+    // Battle.cro and Bag.cro where the game had them when the stacks below were read.
+    static const u32 Battle = 0x6DF000, Bag = 0x82A000, Busy = 0x10B43C, VtBusy = Busy, VtBagFrame = 0x16E24, BusyWordSet = 0x94,
+                     ManagerSlots = SceneStackSlots;
+    static u32 CroModuleOf(u32 a) { return a >= Bag && a < Bag + 0x20000 ? Bag : a >= Battle && a < Battle + 0x120000 ? Battle : 0; }
+    static std::string CroModuleName(u32 m) { return m == Bag ? "Bag" : m == Battle ? "Battle" : ""; }
+    struct State { u32 menuObject = 0, wordSet = 0; };
+    static State Read(u32 manager)
+    {
+        State state;
+        const u32 module = Battle;
+#include "build/battle_top.inc"
+        CHECK(top == state.menuObject);
+        return state;
+    }
+}
 
 // A stack of `depth` plain scenes; `object` on place `at`.
 static void Stack(u32 depth, u32 at, u32 object, u32 bottomVt = 0x640000)
@@ -104,8 +121,38 @@ static void Keyboard(u32 depth, u32 at)
     CHECK(!Keyb::Scan(Global, path, game) && !path.valid && Keyb::PathFrame(Global, path) == 0);
 }
 
+// The battle's menus: the scene stacks as the game had them (vtables, oldest first) and the place of the menu that is open.
+static void BattleMenus()
+{
+    const u32 Scene = 0x7EA278, View = 0x648E38, Under = 0x7EA314, Busy = 0x7EA43C, Command = 0x7EA598;
+    const u32 BagView = 0x6488C8, BagChild = 0x840EF8, BagFrame = 0x840E24, Touch = 0x6487C0, Column = 0x840D98, ItemPage = 0x7EA63C;
+    const struct { std::vector<u32> vts; u32 open; } menus[] = {
+        { { Scene, View, Under, Busy }, 3 },
+        { { Scene, View, Under, Busy, Command }, 4 },
+        { { Scene, View, Under, Busy, Command, 0x7EA724 }, 5 },                                              // moves
+        { { Scene, View, Under, Busy, Command, 0x648394 }, 5 },                                              // Pokemon
+        { { Scene, View, Under, Busy, Command, BagView, BagChild, BagFrame, Touch, Column }, 7 },
+        { { Scene, View, Under, Busy, Command, BagView, BagChild, BagFrame, Touch, Column, ItemPage }, 7 },
+        // More under the menu than was ever seen: still the Bag, and still the top one without it.
+        { { Scene, View, Under, Busy, View, View, View, View, View, View, Command, BagView, BagChild, BagFrame, Touch, Column }, 13 },
+        { { Scene, View, Under, Busy, View, View, View, View, View, 0x648394 }, 9 },
+    };
+    for (const auto &m : menus)
+    {
+        s_mem.clear();
+        for (u32 i = 0; i < m.vts.size(); i++) { Put(Table + 4 * i, 0x31000000 + i * 0x1000); Put(0x31000000 + i * 0x1000, m.vts[i]); }
+        Put(0x31003000 + Top::BusyWordSet, 0x1234);
+        const Top::State s = Top::Read(Table);
+        CHECK(s.menuObject == 0x31000000 + m.open * 0x1000);
+        CHECK(s.wordSet == 0x1234);
+    }
+    s_mem.clear();
+    CHECK(Top::Read(Table).menuObject == 0);
+}
+
 int main()
 {
+    BattleMenus();
     for (u32 depth : { 5u, 10u, 32u })
         for (u32 at = 0; at < depth; at++)
         {
