@@ -87,9 +87,9 @@ goldn: the iPhone / iPad app, a community build.
 
 The plugin and the tools are under the GNU GPL v3 (`LICENSE`; the plugin builds on USUM One
 Screen by tylergraydev, see `plugin/THIRD-PARTY.md` for CTRPluginFramework, libctru and other
-parts). The emulator changes in `emulator/stars-deluxe.patch` apply to Azahar, which is GPL v2
-or later; files added by the patch carry that licence. Nunito is under the SIL Open Font
-Licence.
+parts). The emulator changes in `emulator/stars-deluxe.patch` apply to Azahar. Most of its
+files are GPL v2 or later and some GPL v3 or later, so the app as a whole is under the GPL v3;
+files added by the patch are GPL v2 or later. Nunito is under the SIL Open Font Licence.
 
 ## Privacy
 
