@@ -15,6 +15,10 @@
     "text": "Wird gesichert...",
     "note": "Notice while a quick save runs. Max 20"
   },
+  "notice.settings_unsaved": {
+    "text": "Einstellungen nicht gespeichert. Speicher voll?",
+    "note": "Notice when a changed setting couldn't be written to the settings file. Max 52"
+  },
   "online.again.series_lost": {
     "text": "{score} verloren",
     "note": "14 again: after the sub line, when this player is behind over the link's battles; {score} like 2–3, this player's wins first. Max 16"
@@ -456,7 +460,7 @@
     "note": "Stars menu entry. Max 34"
   },
   "stars.photo.note": {
-    "text": "Hält das Spiel an und blendet Plugin-Anzeigen aus, wenn dieses Menü schließt. Beenden mit photo_key, oder B ohne eingestellte Kombi. photo on|off|status geht auch.",
+    "text": "Hält das Spiel an und blendet Plugin-Anzeigen aus, wenn dieses Menü schließt. Beenden mit photo_key, oder {b} ohne eingestellte Kombi. photo on|off|status geht auch.",
     "note": "Stars menu description. Max 200"
   },
   "stars.quick_reset.name": {
@@ -480,7 +484,7 @@
     "note": "Stars menu entry: soft reset now. Max 30"
   },
   "stars.reset_now.note": {
-    "text": "Startet neu und geht direkt zu deinem Spielstand (Intro, Titel und Weiter werden für dich gedrückt). Halte B, um am Titel zu bleiben.",
+    "text": "Startet neu und geht direkt zu deinem Spielstand (Intro, Titel und Weiter werden für dich gedrückt). Halte {b}, um am Titel zu bleiben.",
     "note": "Stars menu description. Max 200"
   },
   "stars.save.name": {
@@ -752,15 +756,15 @@
     "note": "Item name, plural (\"2 Link Cables\"). Max 16"
   },
   "options.desc.cutscene_skip.hold": {
-    "text": "Y in einer Szene kurz halten überspringt sie.\nEntscheidungen und Kämpfe bleiben bei dir.",
+    "text": "{y} in einer Szene kurz halten überspringt sie.\nEntscheidungen und Kämpfe bleiben bei dir.",
     "note": "Options description box, two lines split by \\n. Max 46 per line. Y is the button"
   },
   "options.desc.cutscene_skip.off": {
-    "text": "Szenen laufen ganz ab;\nY bewirkt dabei nichts.",
+    "text": "Szenen laufen ganz ab;\n{y} bewirkt dabei nichts.",
     "note": "Options description box, two lines split by \\n. Max 46 per line. Y is the button"
   },
   "options.desc.cutscene_skip.press": {
-    "text": "Einmal Y drücken überspringt eine Szene.\nEntscheidungen und Kämpfe bleiben bei dir.",
+    "text": "Einmal {y} drücken überspringt eine Szene.\nEntscheidungen und Kämpfe bleiben bei dir.",
     "note": "Options description box, two lines split by \\n. Max 46 per line. Y is the button"
   },
   "options.desc.following.off": {
@@ -1731,7 +1735,7 @@
     "note": "Notice after talking to Rotom when it says nothing: the talk counts towards the next Roto Loto. Max 40"
   },
   "rotom.loto_waiting": {
-    "text": "Rotomat: Drück A, um weiterzumachen.",
+    "text": "Rotomat: Drück {a}, um weiterzumachen.",
     "note": "Rotom's box when the Roto Loto waits for a tap the plugin doesn't know. Max 60"
   },
   "rotom.wants_to_talk": {
@@ -1896,7 +1900,7 @@
     "note": "Team select: the card for a rental team from a QR Code (the game's own words). Max 20"
   },
   "team.tsel.qrbody": {
-    "text": "Leih-Team: Drücke A, um seinen QR-Code zu scannen.",
+    "text": "Leih-Team: Drücke {a}, um seinen QR-Code zu scannen.",
     "note": "Team select: card text on the QR Code card, up to 2 lines"
   },
   "team.tsel.register": {
@@ -2020,7 +2024,7 @@
     "note": "Settings help card (the game's own option). Max 120"
   },
   "settings.help.cutscene_skip": {
-    "text": "Szenen überspringen: Y halten, Y einmal drücken oder nie.",
+    "text": "Szenen überspringen: {y} halten, {y} einmal drücken oder nie.",
     "note": "Settings help card. Y is the button. Max 120"
   },
   "settings.help.edge_blur": {
@@ -2159,6 +2163,10 @@
     "text": "Einstellungen neu gelesen",
     "note": "Notice after reading the settings file again. Max 30"
   },
+  "settings.quick.file.failed": {
+    "text": "Einstellungen nicht lesbar",
+    "note": "Notice when the settings file couldn't be read again. Max 34"
+  },
   "settings.quick.file.help": {
     "text": "Liest die Einstellungsdatei neu, nachdem du sie auf der SD-Karte oder in der App geändert hast.",
     "note": "Help card. Max 140"
@@ -2184,7 +2192,7 @@
     "note": "Quick tile title. Max 18"
   },
   "settings.quick.photo.help": {
-    "text": "Hält das Spiel an und blendet alle Anzeigen aus, wenn dieses Menü schließt. B beendet den Modus.",
+    "text": "Hält das Spiel an und blendet alle Anzeigen aus, wenn dieses Menü schließt. {b} beendet den Modus.",
     "note": "Help card. Max 140"
   },
   "settings.quick.photo.sub": {
@@ -2196,7 +2204,7 @@
     "note": "Quick tile title. Max 18"
   },
   "settings.quick.reset_now.help": {
-    "text": "Zurück zum Spielstand. Alles danach geht verloren: Drücke A oder tippe zweimal, mit kurzer Pause. Halte B, um am Titel zu bleiben.",
+    "text": "Zurück zum Spielstand. Alles danach geht verloren: Drücke {a} oder tippe zweimal, mit kurzer Pause. Halte {b}, um am Titel zu bleiben.",
     "note": "Help card. Max 140"
   },
   "settings.quick.reset_now.sub": {

@@ -6,6 +6,8 @@
 #include "Buttons.hpp"
 #include "Screens/AnswerTap.hpp"
 #include "InputCapture.hpp"
+#include "Lang.hpp"
+#include "PartyData.hpp"
 #include "Screens/PartyMenu.hpp"
 #include "Screens/PromptTaps.hpp"
 #include "Screens/TeamSelect.hpp"
@@ -136,6 +138,7 @@ namespace Teams
             return true;
         }
     };
+    using OneScreen::Utf16ToUtf8;
 #include "build/tree_team.inc"
 #include "build/tree_ring.inc"
     struct View { bool qr = false, unset = false; std::string team; int need = 0, index = 0; int count = 0; };

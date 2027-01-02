@@ -167,7 +167,8 @@ namespace Screens
                 if (sel < 1.f) row.H3(own.c_str(), 0.f, 0.f, RowW, cap, cap);
                 if (sel > 0.f) row.H3((own + (ask ? "_gold" : "_gold_sel")).c_str(), 0.f, 0.f, RowW, cap, cap, sel);
                 (v.dressing ? FittingRow : ShopRow)(row, k, v.rows[first + i], sel >= 0.5f);
-                if (!ask && (i == place) == (gilt == 1)) row.Row(first + i, 0.f, 0.f, RowW, pitch - 8.f);
+                // Not behind a question, one whose words can't be read (not drawn) either: a tap there would answer it.
+                if (v.choices.empty() && (i == place) == (gilt == 1)) row.Row(first + i, 0.f, 0.f, RowW, pitch - 8.f);
             }
         if (v.above || first > 0) pen.Slice(Own(k, "bl_talk_prev").c_str(), 1517.f, 34.f);
         if (v.below || first + count < (int)v.rows.size()) pen.Slice(Own(k, "bl_talk_next").c_str(), 1517.f, v.dressing ? 764.f : 872.f);

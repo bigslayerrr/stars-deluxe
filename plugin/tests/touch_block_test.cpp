@@ -70,11 +70,11 @@ namespace OneScreen
 #include "build/touch_stays.inc"
 
 // One read of the game's (the touch hook): what it sees of the finger.
-static bool GameSees(bool finger)
+static bool GameSees(bool finger, bool ours = false)     // `ours`: a tap of the plugin's own (CursorTap) in this read
 {
     using namespace OneScreen;
     TouchSample out[1] = {};
-    out[0].touching = finger ? 1 : 0;
+    out[0].touching = finger || ours ? 1 : 0;
     s_realTouching = out[0].touching;     // the hook's, before the masks
     const s32 n = 1;
 #include "build/touch_hide_read.inc"
@@ -146,6 +146,14 @@ int main()
         CHECK(GameSees(true)); GameSees(false);
         OneScreen::CursorHideTouch(owner, true);
         CHECK(!GameSees(true)); GameSees(false);
+        // A tap of ours comes through, alone and with a finger down; the finger before and after it doesn't.
+        CHECK(GameSees(false, true) && GameSees(false, true) && !GameSees(false));
+        CHECK(!GameSees(true) && GameSees(true, true) && !GameSees(true)); GameSees(false);
+        // The hiding ends in the middle of it, the finger still down: hidden until it is lifted.
+        CHECK(!GameSees(true) && GameSees(true, true));
+        OneScreen::CursorHideTouch(owner, false);
+        CHECK(GameSees(true, true) && !GameSees(true) && !GameSees(false) && GameSees(true)); GameSees(false);
+        OneScreen::CursorHideTouch(owner, true);
         SceneRead();                                    // the same scene: nothing lets go
         CHECK(!GameSees(true)); GameSees(false);
         NewScene();

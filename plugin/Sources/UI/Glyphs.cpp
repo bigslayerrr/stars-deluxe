@@ -30,6 +30,19 @@ namespace Theme
         return out;
     }
 
+    std::string KeyText(std::string text)
+    {
+        static const struct { const char *place; Button button; } keys[] = { { "{a}", Button::A }, { "{b}", Button::B }, { "{x}", Button::X }, { "{y}", Button::Y } };
+        for (const auto &key : keys)
+            for (size_t at = 0; (at = text.find(key.place, at)) != std::string::npos;)
+            {
+                const std::string name = ButtonName(key.button, GetSettings().glyphs);
+                text.replace(at, 3, name);
+                at += name.size();
+            }
+        return text;
+    }
+
     std::string FormatPromptText(const std::string &text)
     {
         if (GetSettings().glyphs == GlyphFamily::ThreeDS) return text;

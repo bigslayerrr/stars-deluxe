@@ -65,6 +65,29 @@ namespace Screens
         bool iconReady = false;
     };
 
+    // Identity of the choice shown to the player, not the transient row number.
+    struct LearnSelectionStamp
+    {
+        std::string mon;
+        u8 count = 0, level = 0;
+        bool field = false;
+        u16 next = 0, rows[4] = {};
+        static LearnSelectionStamp Of(const LearnSnapshot &snap)
+        {
+            LearnSelectionStamp r;
+            r.mon = snap.monName; r.count = snap.moveCount; r.level = snap.level;
+            r.field = snap.field; r.next = snap.newMove.move;
+            for (u8 i=0; i<snap.moveCount && i<4; ++i) r.rows[i] = snap.moves[i].move;
+            return r;
+        }
+        bool Same(const LearnSelectionStamp &o) const
+        {
+            if (mon!=o.mon || count!=o.count || level!=o.level || field!=o.field || next!=o.next) return false;
+            for (u8 i=0; i<4; ++i) if (rows[i]!=o.rows[i]) return false;
+            return true;
+        }
+    };
+
     enum class LearnPage : u8
     {
         Hidden,     // not asked, or not settled yet
@@ -162,6 +185,8 @@ namespace Screens
 
         LearnPage m_page = LearnPage::Hidden;
         bool m_unread = false;      // the page is up without the moves
+        LearnSelectionStamp m_identity;
+        bool m_identityShown = false;
         u8 m_cursor = 0;
         bool m_field = false;
         u32 m_stable = 0;       // frames the game's question / list has been up

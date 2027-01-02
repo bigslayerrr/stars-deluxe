@@ -346,6 +346,19 @@ int main(int argc, char **argv)
         CHECK(Taps(hits, 1570, 207, B::X) && Taps(hits, 1570, 379, B::Y));
         CHECK(Taps(hits, 100, 1009, B::L) && Taps(hits, 300, 1009, B::Select));
 
+        // Behind an invite of the game's: the same page with nothing on it that names a key or takes a tap; its options pale.
+        PlazaView held = plaza; held.held = true;
+        const List h = Recorded([&](UI::Canvas &c) { DrawPlaza(c, held); });
+        Dump(dir, "online-01-plaza-held.list", h);
+        CHECK(Hits([&](UI::Canvas &c) { DrawPlaza(c, held); }).empty());
+        CHECK(Count(l, OpAsset, "button_") == 4 && Count(h, OpAsset, "button_") == 0 && Count(h, OpAsset, "option_battle_604x150_sel") == 0);
+        CHECK(Count(h, OpText2, "Party") == 0 && Count(h, OpText2, "Leave the Plaza") == 0);
+        CHECK(SliceAt(h, "option_battle_604x150", 1268, 132, 140) && SliceAt(h, "option_trade_604x150", 1268, 304, 140));
+        for (const Item &it : h.items) if (it.op == OpAsset) CHECK(((it.colour >> 24) < 160) == (it.name.compare(0, 7, "option_") == 0));
+        CHECK(TextAt(h, "Festival Plaza", 94, 84 + 0.329f * 34, 34, false, 22, 20) && Count(h, OpText2, "Online") == 1);
+        CHECK(TextAt(h, "Kai", 1348, 542 + 35 + 0.329f * 28, 28, false, 22, 20) && Count(h, OpAsset, "avatar_") == Count(l, OpAsset, "avatar_"));
+        CHECK(PlazaKey(held) != PlazaKey(plaza));
+
         PlazaView bare; bare.on = true;
         const List e = Recorded([&](UI::Canvas &c) { DrawPlaza(c, bare); });
         Dump(dir, "online-01-plaza-empty.list", e);

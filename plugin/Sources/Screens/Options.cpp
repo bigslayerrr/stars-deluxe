@@ -180,9 +180,9 @@ namespace OneScreen
         if (extra == SkipRow)
             switch (v)
             {
-            case 0: return TR("options.desc.cutscene_skip.hold", "Hold Y for a moment in a cut-scene to skip it.\nChoices and battles stay yours.", "Options description box, two lines split by \\n. Max 46 per line. Y is the button");
-            case 1: return TR("options.desc.cutscene_skip.press", "One press of Y skips a cut-scene. Choices\nand battles stay yours.", "Options description box, two lines split by \\n. Max 46 per line. Y is the button");
-            default: return TR("options.desc.cutscene_skip.off", "Cut-scenes play in full; Y does nothing in\nthem.", "Options description box, two lines split by \\n. Max 46 per line. Y is the button");
+            case 0: return TR("options.desc.cutscene_skip.hold", "Hold {y} for a moment in a cut-scene to skip it.\nChoices and battles stay yours.", "Options description box, two lines split by \\n; {y} is the button Y. Max 46 per line");
+            case 1: return TR("options.desc.cutscene_skip.press", "One press of {y} skips a cut-scene. Choices\nand battles stay yours.", "Options description box, two lines split by \\n; {y} is the button Y. Max 46 per line");
+            default: return TR("options.desc.cutscene_skip.off", "Cut-scenes play in full; {y} does nothing in\nthem.", "Options description box, two lines split by \\n; {y} is the button Y. Max 46 per line");
             }
         if (extra == MotionRow)
             return v == 0 ? TR("options.desc.menu_motion.full", "Screens open from their X menu button with a\nzoom, in the button's colour.", "Options description box, two lines split by \\n. Max 46 per line")
@@ -1039,7 +1039,7 @@ namespace OneScreen
         std::string desc1 = m_desc1, desc2 = m_desc2;
         if (m_extra)
         {
-            const std::string d = ExtraDescription(m_extra, sizeNow);
+            const std::string d = KeyText(ExtraDescription(m_extra, sizeNow));
             const size_t cut = d.find('\n');
             desc1 = d.substr(0, cut);
             desc2 = cut == std::string::npos ? std::string() : d.substr(cut + 1);

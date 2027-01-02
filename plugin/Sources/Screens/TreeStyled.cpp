@@ -17,7 +17,7 @@ namespace Screens
     static const char *SayBack(void) { return TR("prompt.back", "Back", "Button hint beside B: go back. Max 10"); }
     static const char *SayQr(void) { return TR("team.tsel.qr", "Scan a QR Code", "Team select: the card for a rental team from a QR Code (the game's own words). Max 20"); }
     static const char *SayNoTeam(void) { return TR("team.tsel.none", "No team", "Team select: the card's title for an unset team. Max 20"); }
-    static const char *SayQrBody(void) { return TR("team.tsel.qrbody", "Use a Rental Team: press A to scan its QR Code.", "Team select: card text on the QR Code card, up to 2 lines"); }
+    static std::string SayQrBody(void) { return UI::Theme::KeyText(TR("team.tsel.qrbody", "Use a Rental Team: press {a} to scan its QR Code.", "Team select: card text on the QR Code card, up to 2 lines; {a} is the button A")); }
     static const char *SayRegister(void) { return TR("team.tsel.register", "Register a team in the PC's Battle Box.", "Team select: card text for an unset team, up to 2 lines"); }
     static const char *SayEmpty(void) { return TR("team.tsel.empty", "This team is empty.", "Team select: card text for a team with no Pok\xC3\xA9mon, up to 2 lines"); }
     static const char *SaySelect(void) { return TR("team.tsel.title", "Please select a Battle Team.", "Team select: the line under the title (the game's own text replaces it when read)."); }
@@ -262,6 +262,7 @@ namespace Screens
         if (n > 0) return;
         const std::string text = t.qr ? SayQrBody()
                                : t.unset ? SayRegister()
+                               : !t.ring.empty() && t.index < 0 ? ""        // which team isn't known: only its name
                                          : SayEmpty();
         if (t.qr) pen.Slice("t_qr_240", 840.f, 372.f);
         else Flower(pen, k, "spray", 740.f, 526.f);

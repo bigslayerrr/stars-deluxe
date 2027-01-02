@@ -464,7 +464,9 @@ namespace Record
 
     // The game's own codes as signs every font knows. It writes its money sign as "$" and its font draws
     // that one as the Pokemon Dollar; the new looks' font has a real "$" there ("I can pay $100"). In
-    // typed names the male and female signs and the ellipsis are private codes, E08E, E08F and E08D.
+    // typed names the male and female signs and the ellipsis are private codes, E08E, E08F and E08D. Its French
+    // writes the small "er" and "e" of "1er", "2e" as E08A and E0A6; Italian, Spanish and French use E092, a heart,
+    // and E09A, a note.
     static std::string Shown(const std::string &text)
     {
         std::string out;
@@ -474,7 +476,8 @@ namespace Record
             if (text.compare(i, 2, "\xEE\x82") == 0 && i + 2 < text.size())
             {
                 const unsigned char c = (unsigned char)text[i + 2];
-                const char *sign = c == 0x8E ? "\xE2\x99\x82" : c == 0x8F ? "\xE2\x99\x80" : c == 0x8D ? "\xE2\x80\xA6" : nullptr;
+                const char *sign = c == 0x8E ? "\xE2\x99\x82" : c == 0x8F ? "\xE2\x99\x80" : c == 0x8D ? "\xE2\x80\xA6"
+                                   : c == 0x8A ? "er" : c == 0xA6 ? "e" : c == 0x92 ? "\xE2\x99\xA5" : c == 0x9A ? "\xE2\x99\xAA" : nullptr;
                 if (sign != nullptr) { out += sign; i += 2; continue; }
             }
             // The narrow space French sets before "!" and "?" (the game's own code E07F, or U+202F): not in the new

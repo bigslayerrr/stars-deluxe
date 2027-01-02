@@ -41,7 +41,7 @@ namespace OneScreen
                           { { "count", std::to_string(have) }, { "need", std::to_string(need) } });
     }
 
-    int TeamRingStep(const std::vector<TeamSlot> &ring, int prev, const std::string &name, bool unset, int dir)
+    int TeamRingStep(const std::vector<TeamSlot> &ring, int prev, const std::string &name, bool unset, int dir, bool partyWord)
     {
         const int n = (int)ring.size();
         if (n == 0) return -1;
@@ -49,7 +49,10 @@ namespace OneScreen
         for (int i = 0; i < n; i++)
             if (unset ? ring[i].name.empty() : ring[i].name == name) match.push_back(i);
         if (match.size() == 1) return match[0];
-        if (match.empty() && !unset)
+        if (match.empty() && !unset && partyWord && name.find_first_not_of("0123456789") != std::string::npos)
+            for (int i = 0; i < n; i++)
+                if (ring[i].box == PartyTeam) return i;
+        if (match.empty() && !unset && name.find_first_not_of("0123456789") == std::string::npos)
             for (int i = 0; i < n; i++)
                 if (ring[i].qr) return i;
         if (match.empty() || prev < 0 || prev >= n) return match.empty() ? -1 : match[0];
@@ -91,7 +94,7 @@ namespace OneScreen
     static const char *SaySelect(void) { return TR("team.tsel.title", "Please select a Battle Team.", "Team select: the line under the title (the game's own text replaces it when read)."); }
     static const char *SayQr(void) { return TR("team.tsel.qr", "Scan a QR Code", "Team select: the card for a rental team from a QR Code (the game's own words). Max 20"); }
     static const char *SayNoTeam(void) { return TR("team.tsel.none", "No team", "Team select: the card's title for an unset team. Max 20"); }
-    static const char *SayQrBody(void) { return TR("team.tsel.qrbody", "Use a Rental Team: press A to scan its QR Code.", "Team select: card text on the QR Code card, up to 2 lines"); }
+    static std::string SayQrBody(void) { return UI::Theme::KeyText(TR("team.tsel.qrbody", "Use a Rental Team: press {a} to scan its QR Code.", "Team select: card text on the QR Code card, up to 2 lines; {a} is the button A")); }
     static const char *SayRegister(void) { return TR("team.tsel.register", "Register a team in the PC's Battle Box.", "Team select: card text for an unset team, up to 2 lines"); }
     static const char *SayEmpty(void) { return TR("team.tsel.empty", "This team is empty.", "Team select: card text for a team with no Pok\xC3\xA9mon, up to 2 lines"); }
     static const char *SayLevel(void) { return TR("mon.level", "Lv. {level}", "Level on plates and cards; {level} a number. Max 8"); }
@@ -229,7 +232,7 @@ namespace OneScreen
                 ? SayQrBody()
                 : t.unset
                 ? SayRegister()
-                : SayEmpty();
+                : n > 0 && !placed ? std::string() : std::string(SayEmpty());      // which team isn't known: only its name
             const std::vector<std::string> body = T::WrapText(text, card.w - 24, T::TextSize::Small, 2);
             const s32 y0 = card.y + 30 + (card.h - 30 - (s32)body.size() * 16) / 2;
             for (size_t i = 0; i < body.size(); i++)

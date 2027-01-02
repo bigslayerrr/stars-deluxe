@@ -1,4 +1,5 @@
 #include "Screens/Boxes.hpp"
+#include "MenuInputPolicy.hpp"
 #include "Lang.hpp"
 
 #include <cstring>
@@ -814,6 +815,16 @@ namespace OneScreen
 
     static void PickerInput(u32 held, u32 pressed, std::vector<std::string> &log)
     {
+        // Commit or cancel the row that was already visible; never move and choose in the same sample.
+        if (pressed & Key::B) { ClosePicker(log, "back"); return; }
+        if (pressed & Key::A)
+        {
+            s_view.jumpTo = s_view.pickCursor;
+            s_jumpFrom = -1;
+            log.push_back(Utils::Format("boxes: go to box %d", s_view.jumpTo + 1));
+            ClosePicker(log, "chosen");
+            return;
+        }
         const int n = (int)std::min<u32>(std::max<u32>(s_view.unlocked, 1), 32);
         static const u32 up = Key::DPadUp | Key::CPadUp, down = Key::DPadDown | Key::CPadDown,
                          left = Key::DPadLeft | Key::CPadLeft, right = Key::DPadRight | Key::CPadRight;
@@ -831,15 +842,6 @@ namespace OneScreen
         if (dir == up) c = c - columns >= 0 ? c - columns : c;
         else if (dir == down) c = c + columns < n ? c + columns : c;
         if (c != s_view.pickCursor) { s_view.pickCursor = c; PickerLooks(); s_dirty = true; }
-        if (pressed & Key::A)
-        {
-            s_view.jumpTo = s_view.pickCursor;
-            s_jumpFrom = -1;
-            log.push_back(Utils::Format("boxes: go to box %d", s_view.jumpTo + 1));
-            ClosePicker(log, "chosen");
-        }
-        else if (pressed & Key::B)
-            ClosePicker(log, "back");
     }
 
     static u32 NavKeys(u32 dirs)
@@ -858,16 +860,25 @@ namespace OneScreen
     }
 
     // The directions held now, D-pad and circle pad together (the pad as its stronger axis).
-    static u32 NavHeldDirs(u32 held)
+    static MenuStickGate s_boxStick;
+    static u32 NavHeldDirs(u32 held, bool entering = false)
     {
         s32 x = 0, y = 0;
         CaptureRealStick(x, y);
-        u32 dirs = BoxNavStickDir(x, y);
-        if (held & Key::DPadUp)    dirs |= BoxNavUp;
-        if (held & Key::DPadDown)  dirs |= BoxNavDown;
-        if (held & Key::DPadLeft)  dirs |= BoxNavLeft;
-        if (held & Key::DPadRight) dirs |= BoxNavRight;
-        return dirs;
+        if (entering) s_boxStick.Begin(x, y);
+        const u32 dpad = held & (Key::DPadUp | Key::DPadDown | Key::DPadLeft | Key::DPadRight);
+        const int stick = s_boxStick.Step(x, y, dpad != 0);
+        if (dpad)
+        {
+            // Opposing pairs cancel; use the same axis priority as BoxNavPick.
+            if (bool(dpad & Key::DPadUp) != bool(dpad & Key::DPadDown))
+                return dpad & Key::DPadUp ? BoxNavUp : BoxNavDown;
+            if (bool(dpad & Key::DPadLeft) != bool(dpad & Key::DPadRight))
+                return dpad & Key::DPadLeft ? BoxNavLeft : BoxNavRight;
+            return 0;
+        }
+        return stick == 1 ? (u32)BoxNavUp : stick == 2 ? (u32)BoxNavDown
+             : stick == 3 ? (u32)BoxNavLeft : stick == 4 ? (u32)BoxNavRight : 0u;
     }
 
     // A press the game didn't take: its cursor is still where it was put for it, beside the one shown. Back to the shown one, or
@@ -1313,13 +1324,13 @@ namespace OneScreen
             s_navHeldPrev = NavHeldDirs(held);  // a key held from here on isn't a new press later
         if (s_view.picker)
         {
-            if (hit.kind == BoxesHit::PickTile)
+            if (pressed == 0 && hit.kind == BoxesHit::PickTile)
             {
                 s_view.pickCursor = hit.index;
                 pressed |= Key::A;
                 PickerLooks();
             }
-            else if (hit.kind == BoxesHit::Key)
+            else if (pressed == 0 && hit.kind == BoxesHit::Key)
                 pressed |= (u32)hit.index;
             PickerInput(held, pressed, log);
             return;
@@ -1651,7 +1662,7 @@ namespace OneScreen
                 s_jumpKeys = false;
                 s_navTarget = ~0u;
                 s_navQueued = 0;
-                s_navHeldPrev = NavHeldDirs(CaptureRealHeld());
+                s_navHeldPrev = NavHeldDirs(CaptureRealHeld(), true);
             }
             HandleInput(sceneManager, log);
             NavCapture();

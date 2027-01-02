@@ -40,6 +40,23 @@ backend only (Android and Apple-silicon Macs); other backends clear as before. I
 `stars-deluxe.patch`, `SVC::InvalidateEntireInstructionCache` calls the new
 `InvalidateChangedCode` for the running process.
 
+A second part (arm64 only): a compiled block that went is taken off the lists that say which block jumps where, and one
+that can't come back is forgotten altogether. Those lists only grew, with every module the game loads over another one
+(each menu does), and with them the time to link and unlink a block: in a long session the menus opened slower and
+slower. The compiled code itself stays where it is.
+
+In `stars-deluxe.patch`, a save state is written whole or not at all (`savestate_atomic.h`): into a file of its own
+beside the old one, flushed to the disk, its size checked, and only then put in the old one's place. Where Android gives
+the folder by a picker, a file can't be replaced in one step, so the old one steps aside first; the list and the next
+load find it there if the app was closed in between. What a closed app leaves behind goes with the slot's next save or load.
+
+In the same patch, a texture pack whose `pack.json` is broken, or leaves an option out, no longer closes the app at
+the start: the option is then what it is without a `pack.json`, and a line in the log says so.
+
+In the same patch, Android writes its default settings only where there is no `config.ini`, or an empty one. A file that
+is there but can't be read stays as it is, and the app goes on with the defaults in memory; saving one setting never
+writes a file back that only came back empty.
+
 In `stars-deluxe.patch`, the generated vertex shaders declare `gl_Position` invariant on Android
 as well as Apple (upstream does it on Apple only). Without it, Mali phones (seen on a Dimensity 8400,
 Dec 2026) drew black dithered patches on lit character and Pokémon models in cutscenes and battles:

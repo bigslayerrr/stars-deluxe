@@ -140,6 +140,7 @@ namespace OneScreen
         m_usable = m_registered = m_stable = 0;
         m_candidate = ~0u;
         m_opened = m_calling = false;
+        m_tapTarget = -1;
         m_from = -1;
         ++m_version;
         // The learner keeps what it learned across openings; a new game session
@@ -153,6 +154,9 @@ namespace OneScreen
         bool structure = s.count != m_state.count || s.dialog != m_state.dialog;
         for (unsigned r = 0; r < RidePagerRows; ++r)
             structure = structure || s.ids[r] != m_state.ids[r];
+        // Even while the old picture is kept for a transient reread, a queued
+        // selection must not keep walking or confirm a different list.
+        if (structure || !RidePagerValid(s)) m_tapTarget = -1;
         // While the game redraws its list after a cursor move, a few frames read as a different
         // or invalid list; resetting on them made the HD pager vanish for a second on every
         // move. A change has to last ~half a second before it counts (closing is caught by
@@ -542,6 +546,11 @@ namespace OneScreen
     u32 RidePagerScreen::PendingKey(void)
     {
         if (m_tapTarget < 0 || !Ready() || m_busy || m_stable < 3) return 0;
+        if ((unsigned)m_tapTarget >= m_state.count || (unsigned)m_tapTarget >= RidePagerRows)
+        {
+            m_tapTarget = -1;
+            return 0;
+        }
         if ((int)m_state.cursor < m_tapTarget) return ScreenKey::Down;
         if ((int)m_state.cursor > m_tapTarget) return ScreenKey::Up;
         m_tapTarget = -1;
@@ -554,7 +563,10 @@ namespace OneScreen
         // usable): dropping m_ready hid the HD pager for about a second after every move.
         m_busy = false;
         if (!m_moving)
+        {
             m_ready = false;    // a ride or Back: the pager closes now (it lingered 5 s after a ride)
+            m_tapTarget = -1;
+        }
         m_moving = m_calling = false;
         m_stable = 0;
         m_candidate = ~0u;

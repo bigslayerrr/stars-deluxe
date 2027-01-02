@@ -22,7 +22,8 @@ namespace OneScreen
     // Test controls (from the command file).
     void CursorMoveTo(u32 x, u32 y);
     void CursorSetTouching(bool touching);
-    void CursorTap(u32 frames);
+    void CursorTap(u32 frames);             // the plugin's own press on a button of the game's: also while a screen hides the touch
+    void CursorTapAsFinger(u32 frames);     // like a player's finger there ("tap N")
     // A finger drag on the touch screen from (x0,y0) to (x1,y1): pressed, held briefly, moved
     // over `frames` game frames, held, released. The cursor follows it.
     void CursorDrag(u32 x0, u32 y0, u32 x1, u32 y1, u32 frames);

@@ -155,10 +155,12 @@ namespace Screens
         if (m_frames < 0xFFFF)
             m_frames++;
         const bool asked = snap.stage == LearnStage::Ask || snap.stage == LearnStage::List;
+        const LearnSelectionStamp identity = LearnSelectionStamp::Of(snap);
         if (snap.stage == LearnStage::None)
         {
             m_stable = 0;
             m_answered = false;
+            m_identityShown = false;
         }
         else if (m_stable < 0xFFFF)
             m_stable++;
@@ -171,7 +173,8 @@ namespace Screens
             out.capture = asked && !m_answered;
             if (asked && !m_answered && !snap.actionRunning && m_stable >= (snap.moveCount > 0 ? ShowFrames : ShowUnreadFrames))
             {
-                m_cursor = 0;
+                m_cursor = snap.moveCount > 0 ? 0 : LearnSkipRow;
+                m_identity = identity; m_identityShown = true;
                 m_note.clear();
                 Go(LearnPage::Choose);
                 out.capture = true;
@@ -189,6 +192,16 @@ namespace Screens
             out.capture = true;
             if (snap.actionRunning)
                 break;
+            // A delayed read or replacement can give the same row another move.
+            // Never confirm a different move or convert a vanished row to Don't learn.
+            if (snap.moveCount > LearnSkipRow || !m_identityShown || !m_identity.Same(identity))
+            {
+                m_identity = identity; m_identityShown = true;
+                m_cursor = LearnSkipRow;
+                m_unread = snap.moveCount == 0;
+                Go(LearnPage::Choose);
+                break; // this press belonged to what was shown before the replacement
+            }
             // The moves came in only now: the check asked "Don't learn?" about no move at all.
             if (m_page == LearnPage::Confirm && m_unread && snap.moveCount > 0)
             {
@@ -248,7 +261,8 @@ namespace Screens
                 Go(LearnPage::Hidden);
             else if (asked && !m_answered && !snap.actionRunning && m_stable >= (snap.moveCount > 0 ? ShowFrames : ShowUnreadFrames))
             {
-                m_cursor = 0;
+                m_cursor = snap.moveCount > 0 ? 0 : LearnSkipRow;
+                m_identity = identity; m_identityShown = true;
                 m_note.clear();
                 Go(LearnPage::Choose);
             }

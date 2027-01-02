@@ -1351,6 +1351,10 @@
     "text": "Saving...",
     "note": "Notice while a quick save runs. Max 20"
   },
+  "notice.settings_unsaved": {
+    "text": "Couldn't save your settings. Is the storage full?",
+    "note": "Notice when a changed setting couldn't be written to the settings file. Max 52"
+  },
   "online.again.cant": {
     "text": "Can’t participate",
     "note": "15 again-cant: tag on the greyed option. Max 20"
@@ -1952,16 +1956,16 @@
     "note": "Options description box, two lines split by \\n. Max 46 per line"
   },
   "options.desc.cutscene_skip.hold": {
-    "text": "Hold Y for a moment in a cut-scene to skip it.\nChoices and battles stay yours.",
-    "note": "Options description box, two lines split by \\n. Max 46 per line. Y is the button"
+    "text": "Hold {y} for a moment in a cut-scene to skip it.\nChoices and battles stay yours.",
+    "note": "Options description box, two lines split by \\n; {y} is the button Y. Max 46 per line"
   },
   "options.desc.cutscene_skip.off": {
-    "text": "Cut-scenes play in full; Y does nothing in\nthem.",
-    "note": "Options description box, two lines split by \\n. Max 46 per line. Y is the button"
+    "text": "Cut-scenes play in full; {y} does nothing in\nthem.",
+    "note": "Options description box, two lines split by \\n; {y} is the button Y. Max 46 per line"
   },
   "options.desc.cutscene_skip.press": {
-    "text": "One press of Y skips a cut-scene. Choices\nand battles stay yours.",
-    "note": "Options description box, two lines split by \\n. Max 46 per line. Y is the button"
+    "text": "One press of {y} skips a cut-scene. Choices\nand battles stay yours.",
+    "note": "Options description box, two lines split by \\n; {y} is the button Y. Max 46 per line"
   },
   "options.desc.following.off": {
     "text": "No Pokémon follows you. Uses less memory;\ntry it on a slow phone.",
@@ -2764,8 +2768,8 @@
     "note": "On Rotom's plate, before an up arrow: the 3DS's + Control Pad (a bare arrow read as \"walk up\"). Max 14"
   },
   "rotom.loto_waiting": {
-    "text": "Roto Loto: press A to go on.",
-    "note": "Rotom's box when the Roto Loto waits for a tap the plugin doesn't know. Max 60"
+    "text": "Roto Loto: press {a} to go on.",
+    "note": "Rotom's box when the Roto Loto waits for a tap the plugin doesn't know; {a} is the button A. Max 60"
   },
   "rotom.name": {
     "text": "Rotom",
@@ -2904,8 +2908,8 @@
     "note": "Settings help card (the game's own option). Max 120"
   },
   "settings.help.cutscene_skip": {
-    "text": "Hold Y to skip a scene, press Y once, or never.",
-    "note": "Settings help card. Y is the button. Max 120"
+    "text": "Hold {y} to skip a scene, press {y} once, or never.",
+    "note": "Settings help card; {y} is the button Y. Max 120"
   },
   "settings.help.edge_blur": {
     "text": "Turn off the game’s blur at the edges of the screen.",
@@ -3059,6 +3063,10 @@
     "text": "Settings read again",
     "note": "Notice after reading the settings file again. Max 30"
   },
+  "settings.quick.file.failed": {
+    "text": "Couldn't read the settings",
+    "note": "Notice when the settings file couldn't be read again. Max 34"
+  },
   "settings.quick.file.help": {
     "text": "Reads the settings file again, after you change it on the SD card or in the app.",
     "note": "Help card. Max 140"
@@ -3084,8 +3092,8 @@
     "note": "Quick tile title. Max 18"
   },
   "settings.quick.photo.help": {
-    "text": "Freezes the game and hides the overlays when this menu closes. Press B to leave.",
-    "note": "Help card. Max 140"
+    "text": "Freezes the game and hides the overlays when this menu closes. Press {b} to leave.",
+    "note": "Help card; {b} is the button B. Max 140"
   },
   "settings.quick.photo.sub": {
     "text": "Freeze the game for photos",
@@ -3096,8 +3104,8 @@
     "note": "Quick tile title. Max 18"
   },
   "settings.quick.reset_now.help": {
-    "text": "Back to your save. Anything since then is lost, so press A or tap twice, with a short pause. Hold B to stop at the title.",
-    "note": "Help card. Max 140"
+    "text": "Back to your save. Anything since then is lost, so press {a} or tap twice, with a short pause. Hold {b} to stop at the title.",
+    "note": "Help card; {a} and {b} are the buttons A and B. Max 140"
   },
   "settings.quick.reset_now.sub": {
     "text": "Back to your save",
@@ -3632,8 +3640,8 @@
     "note": "Stars menu entry. Max 34"
   },
   "stars.photo.note": {
-    "text": "Freeze the game and hide plugin overlays after closing this menu. Exit with photo_key, or B when no combo is configured. photo on|off|status also works.",
-    "note": "Stars menu description. Max 200"
+    "text": "Freeze the game and hide plugin overlays after closing this menu. Exit with photo_key, or {b} when no combo is configured. photo on|off|status also works.",
+    "note": "Stars menu description; {b} is the button B. Max 200"
   },
   "stars.quick_reset.name": {
     "text": "Quick reset: {value}",
@@ -3656,8 +3664,8 @@
     "note": "Stars menu entry: soft reset now. Max 30"
   },
   "stars.reset_now.note": {
-    "text": "Soft reset straight back to your save (the opening, title and Continue are pressed for you). Hold B to stop at the title.",
-    "note": "Stars menu description. Max 200"
+    "text": "Soft reset straight back to your save (the opening, title and Continue are pressed for you). Hold {b} to stop at the title.",
+    "note": "Stars menu description; {b} is the button B. Max 200"
   },
   "stars.save.name": {
     "text": "Quick save",
@@ -3824,8 +3832,8 @@
     "note": "Team select: the card for a rental team from a QR Code (the game's own words). Max 20"
   },
   "team.tsel.qrbody": {
-    "text": "Use a Rental Team: press A to scan its QR Code.",
-    "note": "Team select: card text on the QR Code card, up to 2 lines"
+    "text": "Use a Rental Team: press {a} to scan its QR Code.",
+    "note": "Team select: card text on the QR Code card, up to 2 lines; {a} is the button A"
   },
   "team.tsel.register": {
     "text": "Register a team in the PC's Battle Box.",

@@ -17,7 +17,8 @@ namespace OneScreen
     static volatile s32 s_y = ScreenHeight / 2;
     static volatile bool s_zlTouch = false;     // ZL held
     static volatile bool s_cmdTouch = false;    // "touch on" from the command file
-    static volatile u32 s_tapFrames = 0;        // "tap N" countdown
+    static volatile u32 s_tapFrames = 0;        // CursorTap's countdown
+    static volatile bool s_tapFinger = false;   // ... and it stands for a finger
     // A drag (CursorDrag): touch at the start, hold, move in a straight line over `move`
     // touch reads (one per game frame), hold, release. Step 0 = none.
     static volatile u32 s_dragStep = 0, s_dragMove = 0;
@@ -86,6 +87,7 @@ namespace OneScreen
 
         s_reads++;
         DragAdvance();
+        bool ours = false;      // this read is a press of the plugin's own (CursorTap) on a button of the game's
         if (IsTouching() && out != nullptr && max > 0)
         {
             const s32 n = (count != nullptr && *count > 0) ? *count : 1;
@@ -97,11 +99,12 @@ namespace OneScreen
             }
             if (count != nullptr && *count < 1)
                 *count = 1;
+            ours = s_tapFrames > 0 && !s_tapFinger;
             s_injected++;
         }
 
         const s32 n = (out != nullptr && count != nullptr) ? (*count < max ? *count : max) : 0;
-        if (n > 0)
+        if (n > 0 && !ours)     // no finger: our own hints mustn't take it for one
         {
             s_realX = out[0].x;
             s_realY = out[0].y;
@@ -112,14 +115,15 @@ namespace OneScreen
         MaskTouchSamples(s_capture, InputCaptureRequest(), out, n);
         LimitTouchSamples(s_limitState, s_limit, out, n);
         // A screen that takes taps itself (CursorHideTouch): the game sees none, and a touch held
-        // when hiding ends stays hidden until it is lifted.
+        // when hiding ends stays hidden until it is lifted. But a press of ours comes
+        // through: X, Y and B on a trade's offers press the game's buttons that way, while that page hides the touch for its hints.
         if (s_hideMask != 0 || s_hideHeld)
         {
             bool touching = false;
             for (s32 i = 0; i < n; i++)
             {
                 touching = touching || out[i].touching;
-                out[i].touching = 0;
+                if (!ours) out[i].touching = 0;
             }
             s_hideHeld = s_hideMask == 0 && touching;
         }
@@ -209,6 +213,13 @@ namespace OneScreen
 
     void CursorTap(u32 frames)
     {
+        s_tapFinger = false;
+        s_tapFrames = frames;
+    }
+
+    void CursorTapAsFinger(u32 frames)
+    {
+        s_tapFinger = true;
         s_tapFrames = frames;
     }
 

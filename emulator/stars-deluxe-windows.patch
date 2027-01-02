@@ -162,7 +162,7 @@ index 95ed958..6521a05 100644
      friend class QtKeyboard;
  };
 diff --git a/src/citra_qt/citra_qt.cpp b/src/citra_qt/citra_qt.cpp
-index cc0bab5..e766570 100644
+index 4683256..a6de800 100644
 --- a/src/citra_qt/citra_qt.cpp
 +++ b/src/citra_qt/citra_qt.cpp
 @@ -47,6 +47,11 @@
@@ -346,7 +346,7 @@ index cc0bab5..e766570 100644
      if (ui->action_Single_Window_Mode->isChecked()) {
          UISettings::values.geometry = saveGeometry();
          ui->menubar->hide();
-@@ -4254,13 +4348,20 @@ void GMainWindow::OnMenuAboutCitra() {
+@@ -4266,13 +4360,20 @@ void GMainWindow::OnMenuAboutCitra() {
  }
  
  bool GMainWindow::ConfirmClose() {
@@ -368,7 +368,7 @@ index cc0bab5..e766570 100644
      return answer != QMessageBox::No;
  }
  
-@@ -4576,6 +4677,19 @@ void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std:
+@@ -4588,6 +4689,19 @@ void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std:
      }
  }
  

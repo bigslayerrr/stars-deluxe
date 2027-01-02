@@ -552,6 +552,28 @@ static void PlazaLayout(const Scene &s, const std::vector<Op> &ops, bool honey)
     }
 }
 
+// Behind an invite of the game's: what the page shows, but for its keys (on the plates and at the foot) and their taps.
+static void HeldLayout(const Scene &s, const std::vector<Op> &all, bool honey)
+{
+    PlazaView held = s.view;
+    held.held = true;
+    const std::vector<Op> ops = DrawP(held, honey);
+    CHECK(s_hits.empty());
+    const float x = 1220.f - UI::Design::PictureLeft() + (honey ? 40.f : 48.f), w = honey ? 564.f : 604.f;
+    size_t i = 0, gone = 0;
+    for (const Op &o : all)
+    {
+        const bool plate = o.b.x0 >= x - 20.f && o.b.y0 >= 120.f && o.b.y1 <= 470.f && o.s.find("dock") == std::string::npos;
+        const bool key = plate && o.b.x0 > x + w - 110.f && o.b.x1 < x + w - 50.f, foot = o.b.x1 < x - 40.f && o.b.y0 > 970.f;
+        if (key || foot) { gone++; continue; }
+        CHECK(i < ops.size() && ops[i].kind == o.kind && ops[i].s == o.s && Same(ops[i].b, o.b, 0.1f));
+        const auto alpha = [](const Op &q) { return q.kind == Op::Text ? (int)(q.colour >> 24) : q.alpha; };
+        if (i < ops.size()) CHECK(plate ? alpha(ops[i]) < alpha(o) : alpha(ops[i]) == alpha(o));
+        i++;
+    }
+    CHECK(i == ops.size() && gone >= 6);
+}
+
 // --- The question ---
 static std::vector<PlazaQuitView> Quits(void)
 {
@@ -654,6 +676,7 @@ static void Shapes(void)
                 const u32 whole = Through(all, draw);
                 CHECK(whole > 60);
                 for (int half = 0; half < 2; half++) CHECK(Through(UI::Rect{ 0, 120 * half, 400, 120 }, draw) == whole);     // UI/SplitLayer.hpp's two
+                HeldLayout(s, DrawP(s.view, honey != 0), honey != 0);
             }
             for (const PlazaQuitView &q : Quits()) { s_where = at + "quit"; QuitLayout(q, DrawQ(q, honey != 0), honey != 0); }
             for (PelagoView v : { PelagoView::Isle, PelagoView::Menu, PelagoView::Ask })

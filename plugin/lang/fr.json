@@ -27,6 +27,10 @@
     "text": "Sauvegarde...",
     "note": "Notice while a quick save runs. Max 20"
   },
+  "notice.settings_unsaved": {
+    "text": "Réglages non sauvegardés. Stockage plein ?",
+    "note": "Notice when a changed setting couldn't be written to the settings file. Max 52"
+  },
   "options.desc.battle_size.extra_small": {
     "text": "L'affichage de combat à 65 %, chaque partie\ndans son coin : petit, et le plus de terrain.",
     "note": "Options description box, two lines split by \\n. Max 46 per line"
@@ -452,7 +456,7 @@
     "note": "Stars menu entry. Max 34"
   },
   "stars.photo.note": {
-    "text": "Fige le jeu et masque les affichages du plugin à la fermeture de ce menu. Sortez avec photo_key, ou B sans combo réglé. photo on|off|status marche aussi.",
+    "text": "Fige le jeu et masque les affichages du plugin à la fermeture de ce menu. Sortez avec photo_key, ou {b} sans combo réglé. photo on|off|status marche aussi.",
     "note": "Stars menu description. Max 200"
   },
   "stars.quick_reset.name": {
@@ -476,7 +480,7 @@
     "note": "Stars menu entry: soft reset now. Max 30"
   },
   "stars.reset_now.note": {
-    "text": "Redémarre directement sur votre sauvegarde (introduction, écran titre et Continuer sont validés pour vous). Maintenez B pour vous arrêter à l’écran titre.",
+    "text": "Redémarre directement sur votre sauvegarde (introduction, écran titre et Continuer sont validés pour vous). Maintenez {b} pour vous arrêter à l’écran titre.",
     "note": "Stars menu description. Max 200"
   },
   "stars.save.name": {
@@ -812,7 +816,7 @@
     "note": "Settings help card (the game's own option). Max 120"
   },
   "settings.help.cutscene_skip": {
-    "text": "Maintenez Y pour passer une scène, appuyez une fois sur Y, ou jamais.",
+    "text": "Maintenez {y} pour passer une scène, appuyez une fois sur {y}, ou jamais.",
     "note": "Settings help card. Y is the button. Max 120"
   },
   "settings.help.edge_blur": {
@@ -951,6 +955,10 @@
     "text": "Réglages relus",
     "note": "Notice after reading the settings file again. Max 30"
   },
+  "settings.quick.file.failed": {
+    "text": "Impossible de lire les réglages",
+    "note": "Notice when the settings file couldn't be read again. Max 34"
+  },
   "settings.quick.file.help": {
     "text": "Relit le fichier de réglages, après l’avoir modifié sur la carte SD ou dans l’appli.",
     "note": "Help card. Max 140"
@@ -976,7 +984,7 @@
     "note": "Quick tile title. Max 18"
   },
   "settings.quick.photo.help": {
-    "text": "Fige le jeu et masque les surcouches à la fermeture de ce menu. Appuyez sur B pour sortir.",
+    "text": "Fige le jeu et masque les surcouches à la fermeture de ce menu. Appuyez sur {b} pour sortir.",
     "note": "Help card. Max 140"
   },
   "settings.quick.photo.sub": {
@@ -1392,15 +1400,15 @@
     "note": "Help card: the screens Battle/UI Style changes. Max 110"
   },
   "options.desc.cutscene_skip.hold": {
-    "text": "Maintenez Y pendant une cinématique pour la\npasser. Choix et combats restent à vous.",
+    "text": "Maintenez {y} pendant une cinématique pour la\npasser. Choix et combats restent à vous.",
     "note": "Options description box, two lines split by \\n. Max 46 per line. Y is the button"
   },
   "options.desc.cutscene_skip.off": {
-    "text": "Les cinématiques sont jouées en entier ;\nY ne fait rien.",
+    "text": "Les cinématiques sont jouées en entier ;\n{y} ne fait rien.",
     "note": "Options description box, two lines split by \\n. Max 46 per line. Y is the button"
   },
   "options.desc.cutscene_skip.press": {
-    "text": "Un appui sur Y passe une cinématique.\nChoix et combats restent à vous.",
+    "text": "Un appui sur {y} passe une cinématique.\nChoix et combats restent à vous.",
     "note": "Options description box, two lines split by \\n. Max 46 per line. Y is the button"
   },
   "options.desc.following.off": {
@@ -3020,7 +3028,7 @@
     "note": "On Rotom's plate, before an up arrow: the 3DS's + Control Pad (a bare arrow read as \"walk up\"). Max 14"
   },
   "rotom.loto_waiting": {
-    "text": "Motismagogo : appuyez sur A pour continuer.",
+    "text": "Motismagogo : appuyez sur {a} pour continuer.",
     "note": "Rotom's box when the Roto Loto waits for a tap the plugin doesn't know. Max 60"
   },
   "rotom.reel_spinning": {
@@ -3132,7 +3140,7 @@
     "note": "Team select: the card for a rental team from a QR Code (the game's own words). Max 20"
   },
   "team.tsel.qrbody": {
-    "text": "Équipe Combat QR : appuyez sur A pour lire son QR Code.",
+    "text": "Équipe Combat QR : appuyez sur {a} pour lire son QR Code.",
     "note": "Team select: card text on the QR Code card, up to 2 lines"
   },
   "team.tsel.register": {
@@ -3208,7 +3216,7 @@
     "note": "Item name, plural (\"2 Link Cables\"). Max 16"
   },
   "settings.quick.reset_now.help": {
-    "text": "Retour à votre sauvegarde. Ce qui a suivi est perdu : appuyez sur A ou touchez deux fois, avec une pause. Maintenez B : écran titre.",
+    "text": "Retour à votre sauvegarde. Ce qui a suivi est perdu : appuyez sur {a} ou touchez deux fois, avec une pause. Maintenez {b} : écran titre.",
     "note": "Help card. Max 140"
   },
   "quicksave.not_now": {

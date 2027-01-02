@@ -385,7 +385,7 @@ int main(int argc, char **argv)
     Check(TeamCountText(6, 3) == "3/3" && TeamCountText(2, 4) == "2/4" && TeamCountText(6, 6) == "6/6" && TeamCountText(0, 6) == "0/6"
           && TeamCountText(4, 0).empty(), "TeamCountText");
 
-    // TeamRingStep: names; a name not in the list is the QR card (the game's placeholder text).
+    // TeamRingStep: names; digits only are the QR card (the game's placeholder text), another unknown name nothing.
     s_case = "ring";
     const std::vector<TeamSlot> ring = { { "", 0, true }, { "Party", 3 }, { "Team 1", 6 }, { "Team 4", 3 } };
     Check(TeamRingStep(ring, -1, "Team 4", false, 0) == 3, "a name finds its team");
@@ -393,6 +393,13 @@ int main(int argc, char **argv)
     Check(TeamRingStep(ring, 1, "12345", false, -1) == 0, "left from the party to the QR card");
     Check(TeamRingStep(ring, 0, "Party", false, 1) == 1, "right from the QR card to the party");
     Check(TeamRingStep(std::vector<TeamSlot>(), 0, "Team 1", false, 1) == -1, "no ring: unknown");
+    // The party in another language: its own place, once the card shows Pokémon; digits are the QR card's.
+    std::vector<TeamSlot> other = ring;
+    other[1].box = PartyTeam;
+    Check(TeamRingStep(other, -1, "Equipo", false, 0, true) == 1, "an unknown name with Pokémon on the card is the party");
+    Check(TeamRingStep(other, -1, "Equipo", false, 0) == -1, "without them unknown, never the QR card");
+    Check(TeamRingStep(other, 1, "12345", false, -1, true) == 0, "digits are the QR card's placeholder");
+    Check(TeamRingStep(other, 1, "Team 4", false, 1, true) == 3, "a known name goes first");
     const std::vector<TeamSlot> noQr = { { "Party", 6 }, { "Team 1", 6 } };
     Check(TeamRingStep(noQr, -1, "Elsewhere", false, 0) == -1, "a name not in a list without a QR card: unknown");
 

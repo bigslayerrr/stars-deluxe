@@ -470,6 +470,8 @@ static std::vector<Scene> Scenes(void)
         { "old-3ds", { T("notice.old3ds", "Turn on New 3DS mode (Settings > System) for touch"), problem }, false, none },
         { "menu-link", { T("notice.menu_link", "The Stars Deluxe menu opens after you leave Festival Plaza"), problem }, false, none },
         { "settings-read", { T("settings.quick.file.done", "Settings read again"), done }, false, none },
+        { "settings-unread", { T("settings.quick.file.failed", "Couldn't read the settings"), problem }, false, none },
+        { "settings-unsaved", { T("notice.settings_unsaved", "Couldn't save your settings. Is the storage full?"), problem }, false, none },
         { "rotom", { T("notice.rotom_not_ready", "Rotom has nothing to say right now"), done }, false, none },
         { "rotom-loto", { T("notice.rotom_loto_soon", "Roto Loto is on its way"), done }, false, none },
         { "widest", { std::string(40, 'W') + " " + std::string(40, 'W'), problem }, false, wide } };

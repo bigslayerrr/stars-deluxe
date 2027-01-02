@@ -111,6 +111,36 @@ int main()
                 CHECK(s_choice == row && s_pressed.back() == KEY_A && s_pressed.size() == 2);
             }
             CHECK(!Row(TapsTab + 1) && !Row(4));                    // the list behind it takes nothing
+            // The game asks and its words can't be read: no question is drawn, and a tap on the list is no answer. A and B by the
+            // finger still are, so nobody is stuck; the keys go to the game by themselves.
+            for (int unread = 0; unread < 2; unread++)
+            {
+                Shop(); Play(90);
+                s_line = unread ? "That will be 1980. OK?" : ""; s_choices = { "Yes", "No" }; Play(60);
+                if (unread) { s_line.clear(); Play(1); }            // read, then not on the frame of the tap
+                s_pressed.clear();
+                for (int row = 0; row < 7; row++) CHECK(!Row(row));
+                for (int tab = 0; tab < 8; tab++) CHECK(!Row(TapsTab + tab));
+                for (float y = 4.f; y < 206.f; y += 10.f) { s_fx = 320.f; s_fy = y; Lift(20); }
+                CHECK(s_pressed.empty() && s_choice == 0);
+                CHECK(Tap(Btn::B) == KEY_B);
+                Play(60);
+                CHECK(Tap(Btn::A) == KEY_A);
+                // Its words are there again: the answers take taps.
+                s_line = "That will be 1980. OK?"; Play(60);
+                s_pressed.clear();
+                CHECK(Row(1)); Lift(60);
+                CHECK(s_choice == 1 && s_pressed == (std::vector<u32>{ KEY_DDOWN, KEY_A }));
+                // Over, and the list is one again.
+                s_line.clear(); s_choices.clear(); Play(60);
+                s_pressed.clear();
+                CHECK(Row(3)); Lift(90);
+                CHECK(s_game.cursor == 3);
+                // The scene goes with such a question up: nothing is pressed any more, and the touch is the game's.
+                s_choices = { "Yes", "No" }; Play(60); s_pressed.clear();
+                for (int i = 0; i < 60; i++) { s_stubMs += 17; KisekaeUpdate("FieldRo"); }
+                CHECK(s_pressed.empty() && !KisekaeTakesTaps() && s_hiddenBy == 0);
+            }
 
             // The fitting room: Y, X, the way out. A tab, then the mirror's own page.
             Fitting(); Play(90);

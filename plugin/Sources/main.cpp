@@ -255,11 +255,14 @@ namespace CTRPluginFramework
 
     // Reads /usum-onescreen.ini (writing the commented default if it is
     // missing) and makes it the settings in use. Problems go to the log; a
-    // file that can't be read leaves the defaults.
-    static void LoadSettings(void)
+    // file that can't be read leaves the defaults at the start, and later the settings in use as they are.
+    // True: the settings in use are the file's.
+    static bool s_settingsInUse = false;    // the start is behind us
+    static bool LoadSettings(void)
     {
         std::string text;
         const OneScreen::SafeFile::Got got = OneScreen::SafeFile::Read(SettingsPath, text);
+        bool fromFile = got == OneScreen::SafeFile::Got::Found;
         if (got == OneScreen::SafeFile::Got::Missing)
         {
             text = OneScreen::DefaultSettingsText();
@@ -278,13 +281,19 @@ namespace CTRPluginFramework
                 if (File::Open(mark, "/stars-light-fps30", File::WRITE | File::CREATE | File::TRUNCATE) == File::SUCCESS)
                     mark.Close();
             }
-            if (OneScreen::SafeFile::Write(SettingsPath, text))
+            fromFile = OneScreen::SafeFile::Write(SettingsPath, text);
+            if (fromFile)
                 WriteLog(Utils::Format("settings: wrote defaults to %s", SettingsPath), false);
             else
                 WriteLog(Utils::Format("settings: can't write %s, using defaults", SettingsPath), false);
         }
         else if (got == OneScreen::SafeFile::Got::Failed)
-            WriteLog(Utils::Format("settings: can't read %s, using defaults", SettingsPath), false);
+        {
+            // Read again (Quick tab, console, menu): what the player has stays, also what they changed since the start.
+            WriteLog(Utils::Format(s_settingsInUse ? "settings: can't read %s, the ones in use stay" : "settings: can't read %s, using defaults",
+                                   SettingsPath), false);
+            if (s_settingsInUse) return false;
+        }
         else
         {
             // A file from beta.4-6 still holding their default Rotom (vector): the game's art,
@@ -328,6 +337,7 @@ namespace CTRPluginFramework
             }
         }
 
+        s_settingsInUse = true;
         std::vector<std::string> warnings;
         OneScreen::Settings settings = OneScreen::ParseSettings(text, warnings);
         // The file is there but can't be read now: no first-time setup for somebody who has been through it.
@@ -366,7 +376,11 @@ namespace CTRPluginFramework
             }
         }
         WriteLog(OneScreen::ApplyFastTextSettings(s_game->offsets.sceneManager), false);
+        return fromFile;
     }
+
+    // A setting that couldn't be written: it works now and is gone at the next start (UnsavedNotice says so).
+    static bool s_unsaved = false;
 
     // Sets `key = value` in [section] of /usum-onescreen.ini (SetIniValue:
     // every other line and comment is kept) and writes the file back. A
@@ -381,20 +395,40 @@ namespace CTRPluginFramework
         if (got == OneScreen::SafeFile::Got::Failed)
         {
             WriteLog(Utils::Format("settings: can't read %s, %s not saved", SettingsPath, what.c_str()), false);
+            s_unsaved = true;
             return false;
         }
         if (got == OneScreen::SafeFile::Got::Missing)
             text = OneScreen::DefaultSettingsText();
 
+        // An old file whose moved defaults couldn't be written at the start (card full, file held): moved here first. Saved under
+        // the old comment, a Medium or Classic picked now would be taken for the old default at the next start.
+        OneScreen::MigrateOldRotomDefault(text);
+        OneScreen::MigrateOldBattleSizeDefault(text);
+        OneScreen::MigrateOldUiStyleDefault(text);
         text = OneScreen::SetIniValue(text, section, key, value);
 
         if (!OneScreen::SafeFile::Write(SettingsPath, text))
         {
             WriteLog(Utils::Format("settings: can't write %s, %s not saved", SettingsPath, what.c_str()), false);
+            s_unsaved = true;
             return false;
         }
         WriteLog("settings: saved " + what, false);
         return true;
+    }
+
+    // Once a frame. The Stars menu and the setup lie over the notices, so it waits until they are gone, and until another
+    // notice ("Saving...") is. However many settings were changed: once, and at most once a minute.
+    static void UnsavedNotice(void)
+    {
+        static u64 s_noticeAt = 0;
+        if (!s_unsaved || OneScreen::StarsMenuShowing() || OneScreen::SetupScreenUp() || OneScreen::NoticeShowing()) return;
+        s_unsaved = false;
+        if (OneScreen::LinkGuard::MenuNoticeDue(osGetTime(), s_noticeAt))
+            OneScreen::ShowNotice(TR("notice.settings_unsaved", "Couldn't save your settings. Is the storage full?",
+                                     "Notice when a changed setting couldn't be written to the settings file. Max 52"),
+                                  OneScreen::NoticeKind::Problem, 240);
     }
 
     // Menu entry and `battlelayout NAME`: shows `layout` now, keeps it in
@@ -683,10 +717,16 @@ namespace CTRPluginFramework
             break;
         case SM::Quick::Bottom: CycleBottomScreen(nullptr); break;
         case SM::Quick::File:
-            LoadSettings();
+        {
+            const bool read = LoadSettings();
             RefreshMenuNames();
-            OneScreen::ShowNotice(TR("settings.quick.file.done", "Settings read again", "Notice after reading the settings file again. Max 30"));
+            if (read)
+                OneScreen::ShowNotice(TR("settings.quick.file.done", "Settings read again", "Notice after reading the settings file again. Max 30"));
+            else
+                OneScreen::ShowNotice(TR("settings.quick.file.failed", "Couldn't read the settings", "Notice when the settings file couldn't be read again. Max 34"),
+                                      OneScreen::NoticeKind::Problem);
             break;
+        }
         default: break;
         }
         for (const std::string &line : log) WriteLog(line, false);
@@ -1940,7 +1980,7 @@ namespace CTRPluginFramework
             WriteLog(Utils::Format("marks: status %x pokerus %02x", a, b), false);
         }
         else if (std::sscanf(line.c_str(), "tap %u", &a) == 1)
-            OneScreen::CursorTap(a);
+            OneScreen::CursorTapAsFinger(a);
         else if (line == "panel cycle")
         {
             // From the host's own key (Mac: F9), like L+R but in every scene (the Poke Finder too).
@@ -2261,6 +2301,7 @@ namespace CTRPluginFramework
         if (!starsLog.empty())
             WriteLog(starsLog, false);
 #endif
+        UnsavedNotice();
 
 
         const std::string followLog = OneScreen::FollowerFrameLog();
@@ -2457,6 +2498,7 @@ namespace CTRPluginFramework
         //   </> tray open: the hand onto the previous / next bean (six shown);
         //       picker up: the previous / next Pokémon
         //   A   tray open: feed the bean under the hand (a drag onto the Pokémon);
+        //       off the tray (on the case, on the Pokémon): only put it on a bean;
         //       picker up: "Switch Pokémon!"
         // Petting stays on ZL held + C-stick (the hand cursor). The game hides the icons a few
         // seconds after the last touch, and a tap then only brings them back: then tap it again
@@ -2473,10 +2515,11 @@ namespace CTRPluginFramework
             static unsigned previousPage = 0, ticket = 0;
             static u32 queued = 0;
             static bool wasTouch = false, retryDue = false, moveDue = false;
+            static bool thenA = false;      // A pressed while a Left / Right still waited for its answer: after it
             const unsigned page = scene == "Kawaigari" ? 1u : scene == "ParurePokeList" ? 2u : 0u;
             if (page != previousPage)
             {
-                previousPage = page; queued = ticket = 0; retryDue = moveDue = wasTouch = false;
+                previousPage = page; queued = ticket = 0; retryDue = moveDue = wasTouch = thenA = false;
                 again = toSlot = pick = slot = 0;
             }
             const u32 keys = held & ~prev;
@@ -2491,7 +2534,7 @@ namespace CTRPluginFramework
             if (touching != wasTouch || dragging)
             {
                 if (ticket) OneScreen::RefreshCancel(ticket);
-                ticket = queued = 0; moveDue = retryDue = false;
+                ticket = queued = 0; moveDue = retryDue = thenA = false;
             }
             wasTouch = touching;
             if (page && !dragging)
@@ -2505,9 +2548,11 @@ namespace CTRPluginFramework
                     // A and the D-pad do nothing without the tray or the picker: they take back neither
                     // a B, X or Y still waiting for its answer nor its second tap (the answer below decides).
                     const u32 hard = keys & relevant & ~soft;
-                    if (hard || !(queued & ~soft))
+                    if ((keys & relevant) == (u32)Key::A && (queued & ((u32)Key::DPadLeft | (u32)Key::DPadRight)))
+                        thenA = true;       // the move first: never the bean (or the Pokémon) the player has just left
+                    else if (hard || !(queued & ~soft))
                     {
-                        queued = keys & relevant; ticket = 0;
+                        queued = keys & relevant; ticket = 0; thenA = false;
                         if (hard) { retryDue = moveDue = false; again = toSlot = 0; }
                     }
                 }
@@ -2518,7 +2563,7 @@ namespace CTRPluginFramework
             }
             unsigned answer = 0;
             const int result = page && !dragging && ticket ? OneScreen::RefreshAnswer(ticket, page, answer) : 0;
-            if (result < 0) { OneScreen::RefreshCancel(ticket); queued = ticket = 0; retryDue = moveDue = false; again = toSlot = 0; }
+            if (result < 0) { OneScreen::RefreshCancel(ticket); queued = ticket = 0; retryDue = moveDue = thenA = false; again = toSlot = 0; }
             if (result > 0)
             {
                 using namespace OneScreen::PerfGate;
@@ -2544,7 +2589,16 @@ namespace CTRPluginFramework
                     if (againIcon == 0) toSlot = 20;
                     again = 0;
                 }
-                if (!queued && moveDue && tray) OneScreen::CursorMoveTo(beanX[slot], 32);
+                // The place nearest to the hand: the C-stick moves it too. Below the beans, on the case or on the
+                // Pokémon (after a feed) it is off the tray, and `slot` is still the last one.
+                u32 handX = 0, handY = 0;
+                OneScreen::CursorGet(handX, handY);
+                const auto away = [&](int place) { return std::abs((s32)handX - (s32)beanX[place]); };
+                int nearest = 0;
+                for (int i = 1; i < 6; i++)
+                    if (away(i) < away(nearest)) nearest = i;
+                const bool onTray = handY <= 52 && away(nearest) <= 24;
+                if (!queued && moveDue && tray && !onTray) OneScreen::CursorMoveTo(beanX[slot], 32);
                 const bool left = edge(Key::DPadLeft), right = edge(Key::DPadRight);
                 if (picker)
                 {
@@ -2571,17 +2625,25 @@ namespace CTRPluginFramework
                     tapIcon(2);
                 else if (tray && (left || right))
                 {
+                    if (onTray)
+                        slot = nearest;
                     slot = left ? (slot + 5) % 6 : (slot + 1) % 6;
                     OneScreen::CursorMoveTo(beanX[slot], 32);
                 }
+                else if (tray && edge(Key::A) && !onTray)
+                {
+                    OneScreen::CursorMoveTo(beanX[slot], 32);
+                    WriteLog(Utils::Format("refresh: hand onto bean %d", slot + 1), false);
+                }
                 else if (tray && edge(Key::A))
                 {
+                    slot = nearest;
                     OneScreen::CursorDrag(beanX[slot], 32, 160, 105, 24);
                     WriteLog(Utils::Format("refresh: feed bean %d", slot + 1), false);
                 }
                 else if (edge(Key::B))
                     tapIcon(tray ? 0 : 1);
-                queued = ticket = 0; retryDue = false;
+                queued = thenA ? (u32)Key::A : 0; ticket = 0; retryDue = thenA = false;
                 if (!nothing) moveDue = false;
             }
             prev = held;
@@ -2847,7 +2909,7 @@ namespace CTRPluginFramework
     // after each change and when the language changes.
     static void RefreshMenuNames(void)
     {
-        const auto note = [](MenuEntry *entry, const char *text) { if (entry != nullptr) entry->Note() = text; };
+        const auto note = [](MenuEntry *entry, const char *text) { if (entry != nullptr) entry->Note() = OneScreen::UI::Theme::KeyText(text); };
         if (s_panelEntry != nullptr)
             s_panelEntry->Name() = TR("stars.panel.name", "Bottom screen on top", "Stars menu entry (always-on switch). Max 30");
         note(s_panelEntry, TR("stars.panel.note", "Shows the bottom screen on the top screen. The panel combo cycles: off, small panel, full view. "
@@ -2882,7 +2944,7 @@ namespace CTRPluginFramework
         if (s_resetNowEntry != nullptr)
             s_resetNowEntry->Name() = TR("stars.reset_now.name", "Quick reset now", "Stars menu entry: soft reset now. Max 30");
         note(s_resetNowEntry, TR("stars.reset_now.note", "Soft reset straight back to your save (the opening, title and Continue are pressed for you). "
-                                                         "Hold B to stop at the title.", "Stars menu description. Max 200"));
+                                                         "Hold {b} to stop at the title.", "Stars menu description; {b} is the button B. Max 200"));
         const auto &settings = OneScreen::GetSettings();
         if (s_textEntry)
             s_textEntry->Name() = Titled(TR("stars.instant_text.name", "Instant text: {value}", "Stars menu entry; {value} is on/off. Max 30"), OnOff(settings.instantText));
@@ -2957,7 +3019,7 @@ namespace CTRPluginFramework
         if (s_photoEntry != nullptr)
             s_photoEntry->Name() = TR("stars.photo.name", "Photo mode (close menu to enter)", "Stars menu entry. Max 34");
         note(s_photoEntry, TR("stars.photo.note", "Freeze the game and hide plugin overlays after closing this menu. "
-                                                  "Exit with photo_key, or B when no combo is configured. photo on|off|status also works.", "Stars menu description. Max 200"));
+                                                  "Exit with photo_key, or {b} when no combo is configured. photo on|off|status also works.", "Stars menu description; {b} is the button B. Max 200"));
         if (s_saveEntry != nullptr)
             s_saveEntry->Name() = TR("stars.save.name", "Quick save", "Stars menu entry. Max 30");
         note(s_saveEntry, TR("stars.save.note", "Save your adventure through the game's save flow after closing this menu. "
@@ -3222,11 +3284,11 @@ namespace CTRPluginFramework
 
     static void ReloadSettings(MenuEntry *entry)
     {
-        LoadSettings();
+        const bool read = LoadSettings();
         RefreshMenuNames();
         const std::string text = OneScreen::DescribeSettings(OneScreen::GetSettings())
                                  + "\nProblems, if any, are in usum-onescreen.log.";
-        MessageBox box("Settings reloaded", text);
+        MessageBox box(read ? "Settings reloaded" : "Settings file not read", text);
         box();
     }
 

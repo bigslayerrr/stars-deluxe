@@ -146,9 +146,10 @@ namespace bag
         void Tab(int to, bool = false) { s_chosen++; if (s_turnGame) GameTab(to); }
         void Open(int, u16) { s_chosen++; s_next = BagMode::Menu; s_in = 8; }
         void Close(void) { s_chosen++; }
-        void Choose(int) { s_chosen++; s_next = BagMode::Pick; s_in = 8; }
-        void Pick(int) { s_chosen++; s_next = BagMode::List; s_in = 8; }
-        void Answer(bool) { s_chosen++; }
+        bool ChoiceChanged(void) const { return false; }
+        void Choose(int, u8 = 0, u16 = 0) { s_chosen++; s_next = BagMode::Pick; s_in = 8; }
+        void Pick(int, u16 = 0) { s_chosen++; s_next = BagMode::List; s_in = 8; }
+        void Answer(bool, u16 = 0) { s_chosen++; }
         void Cancel(bool = false) { s_chosen++; }
         bool Walking(void) { return false; }
         bool Opening(void) { return false; }

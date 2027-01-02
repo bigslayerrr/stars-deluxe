@@ -24,7 +24,7 @@ namespace Screens
     struct PlazaClock { float shown = 99.f; bool reduced = false, still = false; };
     PlazaClock PlazaClockAt(UI::u32 now, UI::u32 shownAt);     // milliseconds, and the settings' motion
 
-    // Also takes its taps (Theme's prompt hits) on a canvas that isn't recording.
+    // Also takes its taps (Theme's prompt hits) on a canvas that isn't recording. view.held: no keys, hints or taps.
     void DrawPlazaStyled(UI::Canvas &canvas, const PlazaView &view, bool honey, const PlazaClock &clock);
     // The same under a card of the online pages (OnlineCallsStyled.hpp), which dims it: no title, flowers, hints or taps.
     void DrawPlazaBehind(UI::Canvas &canvas, const PlazaView &view, bool honey);

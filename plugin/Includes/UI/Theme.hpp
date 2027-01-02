@@ -203,6 +203,9 @@ namespace Theme
     const char *ButtonName(Button button, GlyphFamily family);
     // Converts standalone button names in a known text-only prompt.
     std::string FormatPromptText(const std::string &text);
+    // A sentence that names a button has a place for it, {a} {b} {x} {y}: the sign the button bar shows goes in. Never the
+    // letter itself: with Xbox signs the bar says B where the game says A.
+    std::string KeyText(std::string text);
     // Mixed messages can contain user names; only translate their fixed panel hint.
     std::string FormatPanelHint(const std::string &text);
     // A prompt chip: the button's icon, then the label. Returns its width;

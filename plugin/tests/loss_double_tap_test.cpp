@@ -178,14 +178,15 @@ namespace bag
         void Open(int, u16) { s_told++; Then(BagMode::Menu, s_shop ? YesNo : ItemMenu); }
         void Close(void) { s_told++; }
         // Every entry but Cancel asks (a toss, a Repel that still works, ...).
-        void Choose(int i)
+        bool ChoiceChanged(void) const { return false; }
+        void Choose(int i, int = -1, u16 = 0)
         {
             s_told++;
             if (i >= 0 && i < (int)s_game.commands.size() && s_game.commands[i] == BagCommand::Cancel) Then(BagMode::List, {});
             else Then(BagMode::Menu, YesNo);
         }
-        void Pick(int) { s_told++; }
-        void Answer(bool yes) { s_told++; (yes ? s_yes : s_no)++; Then(BagMode::List, {}); }
+        void Pick(int, u16 = 0) { s_told++; }
+        void Answer(bool yes, u16 = 0) { s_told++; (yes ? s_yes : s_no)++; Then(BagMode::List, {}); }
         void Cancel(bool = false) { s_told++; Then(BagMode::List, {}); }
         bool Walking(void) { return false; }
         bool Opening(void) { return false; }

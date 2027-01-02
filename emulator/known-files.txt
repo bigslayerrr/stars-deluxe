@@ -2,6 +2,7 @@
 0afcd438d56bdb590677e95ae6994087143c682d  lang/de.json
 1d9c0ec7c87c85e0cb86f81d0596c8778521cdf4  lang/de.json
 26b95c66bf9828ebe59e2b876cb2aaafffe1f10b  lang/de.json
+26f19dcbfacfd2497966f8429f13209fed331199  lang/de.json
 311a54549134e41d6834bbda2c9993049a677ebf  lang/de.json
 321573d58f2d39ebab7ffdf7f97b4c5367392940  lang/de.json
 3680a503e6cf0053cb826f2c7b955605b8ac2d4e  lang/de.json
@@ -14,6 +15,7 @@
 58fcf3f8f6e43f1095d6c883666f25fcc0d01534  lang/de.json
 61667fc4591b2e49fbdfc7ed603fc7cf67c665ac  lang/de.json
 63cfdc94d973352928bcd33e8971f638aa20aa81  lang/de.json
+6830cc9992f90e3466b80c9581be113fb44c28b8  lang/de.json
 7e61e1a437cfdd242cafb44f3c602aa5996ec320  lang/de.json
 81d02379b64b1348555f554d06740b7bdf1dde80  lang/de.json
 8300a5aa7be4fd138ae51cc19ef05834d7af57df  lang/de.json
@@ -88,14 +90,17 @@ c8875e17265b880a39edd5211635955e35f3f739  lang/es.json
 ca3c9d056e1f0452fad0fb5cff261e5ba0db8263  lang/es.json
 cd9ca413409af4c0909708b777899f3a75cfec25  lang/es.json
 d22b62d8dd7eef8699927e679de0b3f476469965  lang/es.json
+dbe196279abafa92802cabf8388f6741da207535  lang/es.json
 eb29429bc7129bec10d54698f5d025660a519d60  lang/es.json
 f5ca9a6198f41835a7bb6f60e06edc7fdd21bd69  lang/es.json
 f5d1c3b89e89f9787aeaddd405284798158a5fde  lang/es.json
+f7f0184b6ed76fde6a86d2cf10ae339e815a3bb6  lang/es.json
 fd7265c7ea3a05540c3d4908d93f49e911901c13  lang/es.json
 00312f652cd0a14f068be53b3736ae60945e2482  lang/fr.json
 03c5583f737be6978e12cff3f45e90b76160696f  lang/fr.json
 05fa0831fd905fae6dc908c630a6ed4f6277e540  lang/fr.json
 08b01335a0f3836c4f517f3d470265dae1e02cda  lang/fr.json
+0aaf0f288b29e2123491069d93b410abc21677ba  lang/fr.json
 1b408a99f89a8d2bc059d819d6aa639ecad69da6  lang/fr.json
 1f5b8816eca13b662e388a866bf78e9d715909c3  lang/fr.json
 204abbddc3d1f10956e758f4b8f372b07d4f3ec1  lang/fr.json
@@ -117,6 +122,7 @@ fd7265c7ea3a05540c3d4908d93f49e911901c13  lang/es.json
 797cca99dd3bbc1d62992ae29c8c2530df99138b  lang/fr.json
 7ed6693d431fa596a919619ecfc79ea242565a71  lang/fr.json
 7eeb3cddf6f97a1b4636e4e62df10a7bedd7a196  lang/fr.json
+82cc90499681db858ec4ca43ee091f2f4914835c  lang/fr.json
 8d58300298b9030b49cfaee59fe7e1a6e309cff7  lang/fr.json
 8de173b242cd5e2373519bab62e5ab49d1423653  lang/fr.json
 9cb6165360a11f7732dd3467e941ae83308d94ca  lang/fr.json
@@ -140,6 +146,7 @@ f75a31ba8385fc985ad58cf05ba86f1d59036a4a  lang/fr.json
 17b2deb39ea60e53b171f348603bf30dfa18df3b  lang/it.json
 193d05db876dbe6a9a9b14f76c2177b1830560a9  lang/it.json
 1a1591be07c340a37bf1ecc52b36c3add855c65a  lang/it.json
+2d14e2d98757e595a597bb6080b255bf4d1b3f65  lang/it.json
 30c4ce98c476408f5aed4cdd1f60bbe80cac6040  lang/it.json
 3b1ce710b4f2fa27cd3c65b888eecff6a3ca582c  lang/it.json
 3d6dfd156c3a4f901a443dd7c6afe8303459345e  lang/it.json
@@ -166,6 +173,7 @@ abe3b5cec700b6f299102c0770c976243c17215d  lang/it.json
 b87a0ebcef4b7a95c1aab0754acb78c5b80b7985  lang/it.json
 bd52502af23de81f3af0fe0bc7dae482ccd76afb  lang/it.json
 c128890ad1215e9db13b3ff0e16d2f857a5968e1  lang/it.json
+c32ecdba3418fefdbbe857856bcaa9d427d0de4a  lang/it.json
 c33062f4f1a67a8d36fffc753e250a00107ab17c  lang/it.json
 c5f1178024a4305a692c266049218c7772d91991  lang/it.json
 d2a391be7b453ba8e1300139ceae67ffe17f44a6  lang/it.json
@@ -202,6 +210,7 @@ fd0920b07fdf00924a60e01789fb3d4e95790039  lang/it.json
 67909552fac9f7fd422c5102209bddca196282c2  lang/pt-BR.json
 773f87585b27a70bc871bd54ae62a4702b635df3  lang/pt-BR.json
 7a69635d81be605db78b07bf7e14b289cb86c0ba  lang/pt-BR.json
+7ad01cc011180c633541c382d1f26369f21e29b2  lang/pt-BR.json
 7ed9abf36b226e51fa957ed91c2e7105a3e936e2  lang/pt-BR.json
 859feba81f6f4482dc809d262bcdf0310268f851  lang/pt-BR.json
 90787e8abb2a9afefa435530477f8499f9bb6bfc  lang/pt-BR.json
@@ -212,6 +221,7 @@ bcecab42d1262d55daad437da2032714dd2122a8  lang/pt-BR.json
 c5754e6f53ba0124c18b2965d48f93c748b605fd  lang/pt-BR.json
 ccc5b28979ebc28786d9f343bc8648bf05ad0cec  lang/pt-BR.json
 ceadd91531b6deef52385439aded9b3a3f78309c  lang/pt-BR.json
+d00a0cc2c4df91c7b54afa171e936b236a009607  lang/pt-BR.json
 d0dd3d1cc8a09de015354d7ddd72f0800e5c1ddc  lang/pt-BR.json
 dcc0f35775e694c717e00963b0e390d845a80b8d  lang/pt-BR.json
 e218050ada4efde9f0ea0d94939e8a0259f4b1df  lang/pt-BR.json
@@ -303,6 +313,8 @@ ba96c9ddec614d972670f6d9430e3e137824fe16  usum-onescreen.3gx
 bc7b0be0ec172065237432415151800c3390eb2a  usum-onescreen.3gx
 bd58468032ad41d5197ce10d387cca52439081e6  usum-onescreen.3gx
 c55c388f06b96c6569a197a01bc8dce3226cc1fc  usum-onescreen.3gx
+c576237999e0cf5e66096bb8e3e8f844e1e88750  usum-onescreen.3gx
+c9a6fb44a2b9f4110d1dbf05c213f79b84d58b18  usum-onescreen.3gx
 cb0d1469bf8391994c57fcfbad0a0b8476972401  usum-onescreen.3gx
 d08620cd3fc8ad5ce57dee3cabf7d68b33767ad6  usum-onescreen.3gx
 d2d68ed9479d708abf77f4c59a319a8f87b8b091  usum-onescreen.3gx

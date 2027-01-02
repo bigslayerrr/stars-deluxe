@@ -51,6 +51,7 @@ namespace OneScreen
         std::string connection;              // "Online · Internet"; empty: no pill
         bool offline = false;                // the pill says the link is gone: a grey dot
         std::vector<OnlineGuest> guests;     // empty: the guests section is left out
+        bool held = false;                   // up only behind an invite of the game's: all keys are the game's, so none is named
     };
     // Design-px lists (UI/Design.hpp): the caller starts the list with Design::Begin (a wide
     // SplitLayer does). Nothing is drawn on a canvas that isn't recording; prompt hits still are.

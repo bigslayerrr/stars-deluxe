@@ -345,12 +345,14 @@ namespace OneScreen
         {
             const Option &o = options[i];
             const float y = 132.f + 172.f * i;
-            Slice(c, o.slice, GX, y, a);
-            DrawIcon(c, o.icon, GX + 55.f, y + 45.f, 60.f, Dz::White, 3.f, a);
+            // Behind an invite: pale, no cursor, no key (Y joins there).
+            const float oa = v.held ? a * 0.55f : a;
+            Slice(c, v.held && i == 0 ? "option_battle_604x150" : o.slice, GX, y, oa);
+            DrawIcon(c, o.icon, GX + 55.f, y + 45.f, 60.f, Dz::White, 3.f, oa);
             // 330, not 350: the italic slant and rim reach ~10 px past the fit width, and the key badge starts at +501.
-            Dz::DrawText(c, o.name, GX + 141.f, y + 44.f, Fade(Dz::Title(44.f), a), Top, Left, 330.f);
-            Dz::DrawText(c, o.sub, GX + 143.f, y + 98.f, Fade(sub, a), Top, Left, 350.f);
-            Slice(c, o.key, GX + 524.f - 23.f, y + 75.f - 23.f, a);
+            Dz::DrawText(c, o.name, GX + 141.f, y + 44.f, Fade(Dz::Title(44.f), oa), Top, Left, 330.f);
+            Dz::DrawText(c, o.sub, GX + 143.f, y + 98.f, Fade(sub, oa), Top, Left, 350.f);
+            if (!v.held) Slice(c, o.key, GX + 524.f - 23.f, y + 75.f - 23.f, a);
             if (hits) Hit(GX, y, GW, 150.f, o.button);
         }
         if (v.guests.empty()) return;
@@ -429,7 +431,8 @@ namespace OneScreen
             Dz::Circle(canvas, x + 23.f, y + 23.f, 7.f, dot);
             Dz::DrawText(canvas, v.connection, x + 40.f, y + 23.f, Dz::ChipText(), Mid);
         }
-        PlazaDock(canvas, v, 1.f, true);
+        PlazaDock(canvas, v, 1.f, !v.held);
+        if (v.held) return;
         // Chips at y 986 (u .3). Leave is Select, as today's bar (B is also run, and players
         // running across the Plaza left it).
         const std::string party = TR("online.party", "Party", "Prompt on the Plaza: open the party. Max 12");
@@ -446,6 +449,7 @@ namespace OneScreen
         mix(v.on ? "on" : "off");
         mix(v.connection);
         mix(v.offline ? "offline" : "");
+        if (v.held) mix("held");
         for (const OnlineGuest &g : v.guests) { mix(g.name); mix(g.rank); h ^= (u32)g.state; h *= 16777619u; }
         return h | 1;
     }
@@ -1234,6 +1238,12 @@ namespace OneScreen
     static bool s_inviteLink = false;        // a link started from the accepted invite is on
     static u64 s_inviteBackAt = 0;           // when (ms) the field came back from that link
     static constexpr u64 InviteToLink = 20000, ReplayFor = 30000;
+    // Only the guest who ended the link themself gets that invite back. The partner said to have ended it: whatever comes next is
+    // new. So is the same invite once the one held back has been gone for a while. Both used to stay hidden for those 30 s, and
+    // the inviter read "turned down the request" when the time was up.
+    static bool s_inviteTheyEnded = false;   // in that link the game said that the other side ended it
+    static u64 s_replaySeenAt = 0;           // when (ms) the invite held back was last up (in the field)
+    static constexpr u64 ReplayGone = 2000;
     static volatile bool s_holdPlaza = false;    // the game's invite screen is up with no card of ours: the Plaza card stays
     // The Plaza screen went (PlazaScreenUp) and no card came: logged once after a second (OnlinePlazaTakeLog).
     static u64 s_plazaGoneAt = 0;
@@ -1256,7 +1266,8 @@ namespace OneScreen
         s_guestPage = GuestPage();
         s_inviteShown.clear(); s_inviteAccepted.clear();
         s_inviteShownAt = s_inviteBackAt = 0;
-        s_inviteLink = false;
+        s_inviteLink = s_inviteTheyEnded = false;
+        s_replaySeenAt = 0;
         s_holdPlaza = false;
         s_plazaGoneAt = 0; s_plazaWasUp = false;
     }
@@ -1294,12 +1305,18 @@ namespace OneScreen
     {
         v = InviteView();
         const std::string text = Read(SInvite);
+        if (s_replaySeenAt != 0)
+        {
+            if (s_lastScene != "FieldRo") s_replaySeenAt = osGetTime();     // the Bag over the Plaza: the game shows no invite there
+            else if (osGetTime() - s_replaySeenAt >= ReplayGone) s_replaySeenAt = s_inviteBackAt = 0;
+        }
         if (!ParseInvite(text, v.inviter, v.mode)) { s_inviteTotal = 0; v = InviteView(); return; }
         // The replay of the invite accepted (s_inviteAccepted): no card; the Plaza card stays (s_holdPlaza).
         if (text == s_inviteAccepted && s_inviteBackAt != 0 && osGetTime() - s_inviteBackAt < ReplayFor)
         {
             s_inviteTotal = 0;
             v = InviteView();
+            s_replaySeenAt = osGetTime();
             return;
         }
         s_inviteShown = text;
@@ -1333,6 +1350,16 @@ namespace OneScreen
         if (m.wait == WaitKind::None && m.error == ErrorKind::None)
             m = ClassifyOnlineMessage(extra, "", "", "");
         return m;
+    }
+
+    // The game's words when the other side ends a link: the lobby's "Ending communication..." with "The battle will end" under it,
+    // or "because somebody ended communication", the trade's "... has ended the trade" and "... chose to quit". The player who
+    // ends it gets none of them.
+    static bool PartnerEnded(const OnlineMessage &m)
+    {
+        if (m.wait == WaitKind::PartnerStopped) return true;
+        const std::string l = Lower(Read(SBlock) + "\n" + Read(S1a) + " " + Read(S1b) + "\n" + Read(S1b) + " " + Read(S1a));
+        return Has(l, "somebody ended communication") || Has(l, "has ended the trade") || Has(l, "chose to quit");
     }
 
     static void ReadWait(const OnlineMessage &m, WaitView &v)
@@ -1465,12 +1492,13 @@ namespace OneScreen
                     s_inviteAccepted = s_inviteShown;
                     s_inviteShown.clear();
                     s_inviteLink = true;
-                    s_inviteBackAt = 0;
+                    s_inviteTheyEnded = false;
+                    s_inviteBackAt = s_replaySeenAt = 0;
                 }
                 if (scene == "FieldRo" && s_realScene != "FieldRo" && s_inviteLink)
                 {
                     s_inviteLink = false;
-                    s_inviteBackAt = osGetTime();
+                    s_inviteBackAt = s_inviteTheyEnded ? 0 : osGetTime();
                 }
                 // The trade scenes never lead to the field on their own either (P2PTrade, the
                 // evolution and its Pokedex entry, then the box); main:0064787C is the scene the
@@ -1521,6 +1549,7 @@ namespace OneScreen
             // On the way to the Internet there is no partner and no link: its "Connecting. Please stand by..." read as our
             // "Waiting for your partner" card. OnlineFlow says why it can't work instead.
             const OnlineMessage m = OnlineInternetScene(scene) ? OnlineMessage() : ReadMessage();
+            if (s_inviteLink && PartnerEnded(m)) s_inviteTheyEnded = true;
             ReadError(m, now.error);
             ReadWait(m, now.wait);
             ReadInvite(now.invite);
@@ -1723,7 +1752,8 @@ namespace OneScreen
             s_plazaUp = false;
             return;
         }
-        const PlazaView v = OnlinePlazaSnapshot();
+        PlazaView v = OnlinePlazaSnapshot();
+        v.held = s_holdPlaza && !PlazaScreenUp();
         u32 key = PlazaKey(v);
         s_plazaLayer.wide = true;
         const u32 now = (u32)osGetTime();

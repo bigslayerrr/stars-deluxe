@@ -29,6 +29,81 @@ index ddc6249..36de934 100644
 +    set(SHADER_CACHE_VERSION "45e15dbddf7803548bfc6f938eb94db8")
 +endif()
  configure_file("${CMAKE_SOURCE_DIR}/src/common/scm_rev.cpp.in" "scm_rev.cpp" @ONLY)
+diff --git a/dist/languages/de.ts b/dist/languages/de.ts
+index ed8920a..3e51436 100644
+--- a/dist/languages/de.ts
++++ b/dist/languages/de.ts
+@@ -4950,6 +4950,10 @@ Um eine Anleitung zur Installation von FFmpeg anzuzeigen, klicke auf „Hilfe“
+         <source>Save/load Error</source>
+         <translation>Speichern/Laden Fehler</translation>
+     </message>
++    <message>
++        <source>Not enough free space to save this state (needs %1 MB, %2 MB free). Free up some space and try again.</source>
++        <translation>Nicht genug freier Speicherplatz für diesen Spielstand (benötigt %1 MB, %2 MB frei). Gib etwas Speicherplatz frei und versuche es erneut.</translation>
++    </message>
+     <message>
+         <location filename="../../src/citra_qt/citra_qt.cpp" line="3959"/>
+         <source>Savestate version mismatch</source>
+diff --git a/dist/languages/es.ts b/dist/languages/es.ts
+index 7db8ce9..e7a881b 100644
+--- a/dist/languages/es.ts
++++ b/dist/languages/es.ts
+@@ -4949,6 +4949,10 @@ Para ver una guía sobre cómo instalar FFmpeg, pulsa Ayuda.</translation>
+         <source>Save/load Error</source>
+         <translation>Error de guardado/carga</translation>
+     </message>
++    <message>
++        <source>Not enough free space to save this state (needs %1 MB, %2 MB free). Free up some space and try again.</source>
++        <translation>No hay suficiente espacio libre para guardar este estado (necesita %1 MB, hay %2 MB libres). Libera espacio e inténtalo de nuevo.</translation>
++    </message>
+     <message>
+         <location filename="../../src/citra_qt/citra_qt.cpp" line="3959"/>
+         <source>Savestate version mismatch</source>
+diff --git a/dist/languages/fr.ts b/dist/languages/fr.ts
+index b4574a6..6ed0b8d 100644
+--- a/dist/languages/fr.ts
++++ b/dist/languages/fr.ts
+@@ -4950,6 +4950,10 @@ Pour afficher un guide sur l&apos;installation de FFmpeg, appuyez sur Aide.</tra
+         <source>Save/load Error</source>
+         <translation>Erreur de sauvegarde/chargement</translation>
+     </message>
++    <message>
++        <source>Not enough free space to save this state (needs %1 MB, %2 MB free). Free up some space and try again.</source>
++        <translation>Espace libre insuffisant pour enregistrer cet état (nécessite %1 Mo, %2 Mo libres). Libérez de l&apos;espace et réessayez.</translation>
++    </message>
+     <message>
+         <location filename="../../src/citra_qt/citra_qt.cpp" line="3959"/>
+         <source>Savestate version mismatch</source>
+diff --git a/dist/languages/it.ts b/dist/languages/it.ts
+index ffcebcc..7d98455 100644
+--- a/dist/languages/it.ts
++++ b/dist/languages/it.ts
+@@ -4948,6 +4948,10 @@ Per istruzioni su come installare FFmpeg, clicca su Aiuto.</translation>
+         <source>Save/load Error</source>
+         <translation>Errore di salvataggio/caricamento</translation>
+     </message>
++    <message>
++        <source>Not enough free space to save this state (needs %1 MB, %2 MB free). Free up some space and try again.</source>
++        <translation>Spazio libero insufficiente per salvare questo stato (servono %1 MB, %2 MB liberi). Libera un po&apos; di spazio e riprova.</translation>
++    </message>
+     <message>
+         <location filename="../../src/citra_qt/citra_qt.cpp" line="3959"/>
+         <source>Savestate version mismatch</source>
+diff --git a/dist/languages/pt_BR.ts b/dist/languages/pt_BR.ts
+index b94ed1a..e791546 100644
+--- a/dist/languages/pt_BR.ts
++++ b/dist/languages/pt_BR.ts
+@@ -4949,6 +4949,10 @@ Para ver um guia sobre como instalar o FFmpeg, pressione Ajuda.</translation>
+         <source>Save/load Error</source>
+         <translation>Erro ao salvar/carregar</translation>
+     </message>
++    <message>
++        <source>Not enough free space to save this state (needs %1 MB, %2 MB free). Free up some space and try again.</source>
++        <translation>Não há espaço livre suficiente para salvar este estado (precisa de %1 MB, %2 MB livres). Libere espaço e tente novamente.</translation>
++    </message>
+     <message>
+         <location filename="../../src/citra_qt/citra_qt.cpp" line="3959"/>
+         <source>Savestate version mismatch</source>
 diff --git a/dist/stars-languages/stars_de.ts b/dist/stars-languages/stars_de.ts
 new file mode 100644
 index 0000000..834d0aa
@@ -45211,7 +45286,7 @@ index 327717e..3baf129 100644
          Log.info("Device Model - ${Build.MODEL}")
          if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/NativeLibrary.kt b/src/android/app/src/main/java/org/citra/citra_emu/NativeLibrary.kt
-index b72ed24..862347f 100644
+index b72ed24..7b6b7f0 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/NativeLibrary.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/NativeLibrary.kt
 @@ -9,7 +9,6 @@ import android.app.Dialog
@@ -45222,7 +45297,15 @@ index b72ed24..862347f 100644
  import android.net.Uri
  import android.os.Bundle
  import android.os.Environment
-@@ -98,6 +97,24 @@ object NativeLibrary {
+@@ -36,6 +35,7 @@ import org.citra.citra_emu.utils.GraphicsUtil
+ import org.citra.citra_emu.utils.Log
+ import org.citra.citra_emu.utils.NetPlayManager
+ import org.citra.citra_emu.utils.RemovableStorageHelper
++import org.citra.citra_emu.utils.StarsContinueKeys
+ import org.citra.citra_emu.viewmodel.CompressProgressDialogViewModel
+ 
+ /**
+@@ -98,6 +98,24 @@ object NativeLibrary {
       * @param pressed To identify if the touch held down or released.
       * @return true if the pointer is within the touchscreen
       */
@@ -45247,7 +45330,7 @@ index b72ed24..862347f 100644
      external fun onTouchEvent(xAxis: Float, yAxis: Float, pressed: Boolean): Boolean
  
      /**
-@@ -170,9 +187,10 @@ object NativeLibrary {
+@@ -170,9 +188,10 @@ object NativeLibrary {
      external fun setInsertedCartridge(path: String)
  
      /**
@@ -45260,7 +45343,25 @@ index b72ed24..862347f 100644
  
      // Surface Handling
      external fun surfaceChanged(surf: Surface)
-@@ -328,7 +346,7 @@ object NativeLibrary {
+@@ -303,7 +322,16 @@ object NativeLibrary {
+ 
+             CoreError.ErrorSavestate -> {
+                 title = emulationActivity.getString(R.string.save_load_error)
+-                message = details
++                // Stars Deluxe: savestate.cpp's sentence about the space, in the app's language
++                val space = Regex("""^Not enough free space .*\(needs (\d+) MB, (\d+) MB free\)""")
++                    .find(details)
++                message = space?.let {
++                    emulationActivity.getString(
++                        R.string.stars_state_no_space,
++                        it.groupValues[1],
++                        it.groupValues[2]
++                    )
++                } ?: details
+                 canContinue = true
+             }
+ 
+@@ -328,7 +356,7 @@ object NativeLibrary {
              CoreError.ErrorSavestateBuildMismatch -> {
                  title = emulationActivity.getString(R.string.core_error_savestate_build_mismatch)
                  message =
@@ -45269,7 +45370,7 @@ index b72ed24..862347f 100644
                  canContinue = true
              }
  
-@@ -356,12 +374,12 @@ object NativeLibrary {
+@@ -356,12 +384,12 @@ object NativeLibrary {
          return coreErrorAlertResult
      }
  
@@ -45286,7 +45387,7 @@ index b72ed24..862347f 100644
  
      @Keep
      @JvmStatic
-@@ -487,7 +505,7 @@ object NativeLibrary {
+@@ -487,7 +515,7 @@ object NativeLibrary {
  
                  CoreError.ErrorLoaderErrorEncrypted -> {
                      title = getString(R.string.loader_error_encrypted)
@@ -45295,7 +45396,7 @@ index b72ed24..862347f 100644
                  }
  
                  CoreError.ErrorArticDisconnected -> {
-@@ -662,12 +680,29 @@ object NativeLibrary {
+@@ -662,12 +690,29 @@ object NativeLibrary {
              }
          }
          if (available) {
@@ -45326,7 +45427,7 @@ index b72ed24..862347f 100644
      external fun loadState(slot: Int)
  
      /**
-@@ -675,6 +710,19 @@ object NativeLibrary {
+@@ -675,6 +720,19 @@ object NativeLibrary {
       */
      external fun logDeviceInfo()
  
@@ -45346,7 +45447,7 @@ index b72ed24..862347f 100644
      enum class CompressStatus(val value: Int) {
          SUCCESS(0),
          COMPRESS_UNSUPPORTED(1),
-@@ -791,6 +839,13 @@ object NativeLibrary {
+@@ -791,6 +849,13 @@ object NativeLibrary {
          val pathSegment = uri.lastPathSegment ?: return ""
          val virtualPath = pathSegment.substringAfter(":")
  
@@ -45360,7 +45461,7 @@ index b72ed24..862347f 100644
          if (pathSegment.startsWith("primary:")) { // Path is located in primary storage
              val primaryStoragePath = Environment.getExternalStorageDirectory().absolutePath
              android.util.Log.v(
-@@ -799,7 +854,9 @@ object NativeLibrary {
+@@ -799,7 +864,9 @@ object NativeLibrary {
              )
              return primaryStoragePath + dirSep + virtualPath
          } else if (uriString // Path is likely located in the /Download folder
@@ -45371,6 +45472,21 @@ index b72ed24..862347f 100644
          ) {
              var fileName: String? = null
              context.contentResolver.query(
+@@ -1012,6 +1079,14 @@ object NativeLibrary {
+             alert.show()
+             val alertMessage = alert.findViewById<View>(android.R.id.message) as TextView
+             alertMessage.movementMethod = LinkMovementMethod.getInstance()
++            if (canContinue) {
++                alert.setOnKeyListener(
++                    StarsContinueKeys(
++                        alert.getButton(DialogInterface.BUTTON_POSITIVE),
++                        alert.getButton(DialogInterface.BUTTON_NEGATIVE)
++                    )
++                )
++            }
+             return alert
+         }
+ 
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/activities/EmulationActivity.kt b/src/android/app/src/main/java/org/citra/citra_emu/activities/EmulationActivity.kt
 index 108fd3c..59b97d6 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/activities/EmulationActivity.kt
@@ -46197,6 +46313,34 @@ index 044216e..e8ba952 100644
                      BooleanSetting.INSTANT_DEBUG_LOG.key,
                      BooleanSetting.INSTANT_DEBUG_LOG.defaultValue
                  )
+diff --git a/src/android/app/src/main/java/org/citra/citra_emu/features/settings/utils/SettingsFile.kt b/src/android/app/src/main/java/org/citra/citra_emu/features/settings/utils/SettingsFile.kt
+index ff74cce..e46f391 100644
+--- a/src/android/app/src/main/java/org/citra/citra_emu/features/settings/utils/SettingsFile.kt
++++ b/src/android/app/src/main/java/org/citra/citra_emu/features/settings/utils/SettingsFile.kt
+@@ -125,6 +125,11 @@ object SettingsFile {
+             val context: Context = CitraApplication.appContext
+             val inputStream = context.contentResolver.openInputStream(ini.uri)
+             val writer = Wini(inputStream)
++            // Stars Deluxe: what is written below is what was read here. A file that only came back
++            // empty would lose every other setting.
++            if (writer.isEmpty() && ini.length() > 0L) {
++                throw IOException("it could not be read, so it was not written")
++            }
+             val keySet: Set<String> = sections.keys
+             for (key in keySet) {
+                 val section = sections[key]
+@@ -151,6 +156,11 @@ object SettingsFile {
+             val context: Context = CitraApplication.appContext
+             val inputStream = context.contentResolver.openInputStream(ini.uri)
+             val writer = Wini(inputStream)
++            // Stars Deluxe: what is written below is what was read here. A file that only came back
++            // empty would lose every other setting.
++            if (writer.isEmpty() && ini.length() > 0L) {
++                throw IOException("it could not be read, so it was not written")
++            }
+             writer.put(setting.section, setting.key, setting.valueAsString)
+             inputStream!!.close()
+             val outputStream = context.contentResolver.openOutputStream(ini.uri, "wt")
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/fragments/CitraDirectoryDialogFragment.kt b/src/android/app/src/main/java/org/citra/citra_emu/fragments/CitraDirectoryDialogFragment.kt
 index e1a3bc1..18611a8 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/fragments/CitraDirectoryDialogFragment.kt
@@ -47656,9 +47800,18 @@ index 06c5ff2..0d4b570 100644
              .putFloat(
                  NativeLibrary.ButtonType.STICK_LEFT.toString() + portrait + "-X",
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/overlay/InputOverlayDrawableJoystick.kt b/src/android/app/src/main/java/org/citra/citra_emu/overlay/InputOverlayDrawableJoystick.kt
-index c582413..09aedab 100644
+index c582413..c4ae3f8 100644
 --- a/src/android/app/src/main/java/org/citra/citra_emu/overlay/InputOverlayDrawableJoystick.kt
 +++ b/src/android/app/src/main/java/org/citra/citra_emu/overlay/InputOverlayDrawableJoystick.kt
+@@ -187,7 +187,7 @@ class InputOverlayDrawableJoystick(
+                 overlay.hapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+             }
+ 
+-            return oldXAxis != this.xAxis && oldYAxis != this.yAxis
++            return oldXAxis != this.xAxis || oldYAxis != this.yAxis
+         }
+         return false
+     }
 @@ -272,6 +272,16 @@ class InputOverlayDrawableJoystick(
          controlPositionY = y
      }
@@ -52320,6 +52473,114 @@ index 0000000..51b1aaf
 +    fun <T> checks(games: Flow<T>, setupDone: Flow<Boolean>): Flow<Pair<T, Boolean>> =
 +        combine(games, setupDone.distinctUntilChanged()) { list, done -> list to done }
 +}
+diff --git a/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsContinueKeys.kt b/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsContinueKeys.kt
+new file mode 100644
+index 0000000..fe2a3dd
+--- /dev/null
++++ b/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsContinueKeys.kt
+@@ -0,0 +1,102 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++package org.citra.citra_emu.utils
++
++import android.content.DialogInterface
++import android.os.SystemClock
++import android.view.InputDevice
++import android.view.KeyEvent
++import android.view.View
++import android.widget.Button
++
++/**
++ * Buttons and keys on a message with "Abort" and "Continue". Android alone marks Abort with a
++ * controller's first press and the next one closes the game, with everything since the last save.
++ *
++ * The first press only marks Continue. After that A presses the marked button and B always
++ * continues. Abort needs a move to it and then a press of its own: one that began before the
++ * move, or right after it, does nothing. Touch and Android's own Back stay as they are.
++ */
++class StarsContinueKeys(private val go: Button, private val abort: Button) :
++    DialogInterface.OnKeyListener {
++    private val openedByTouch = go.isInTouchMode
++    private var ready = false // the first press is over
++    private var held = KeyEvent.KEYCODE_UNKNOWN // the key whose press counts when it's let go
++    private var abortSince = 0L
++
++    init {
++        go.isFocusedByDefault = true
++        abort.onFocusChangeListener = View.OnFocusChangeListener { _, marked ->
++            if (marked) {
++                abortSince = SystemClock.uptimeMillis()
++            }
++        }
++    }
++
++    override fun onKey(dialog: DialogInterface?, code: Int, event: KeyEvent): Boolean {
++        val move = code in MOVES
++        val ok = code in OK
++        val back = code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_ESCAPE ||
++            (code == KeyEvent.KEYCODE_BACK && event.isFromSource(InputDevice.SOURCE_GAMEPAD))
++        if (!move && !ok && !back && !KeyEvent.isGamepadButton(code)) {
++            return false
++        }
++
++        if (event.action == KeyEvent.ACTION_UP) {
++            val pressed = held == code
++            if (pressed) {
++                held = KeyEvent.KEYCODE_UNKNOWN
++            }
++            if (!ready) {
++                // Android keeps the press that ends touch mode for itself: only its end arrives.
++                if (openedByTouch && !go.isInTouchMode) {
++                    mark()
++                }
++                return true
++            }
++            if (pressed && back) {
++                go.performClick()
++            } else if (pressed && ok) {
++                (if (abort.isFocused) abort else go).performClick()
++            }
++            return !move
++        }
++
++        if (event.repeatCount > 0) {
++            return true
++        }
++        if (!ready) {
++            mark()
++            return true
++        }
++        if (move) {
++            held = KeyEvent.KEYCODE_UNKNOWN
++            return false
++        }
++        val tooSoon = ok && abort.isFocused &&
++            SystemClock.uptimeMillis() - abortSince < ABORT_REST_MS
++        held = if (tooSoon) KeyEvent.KEYCODE_UNKNOWN else code
++        return true
++    }
++
++    private fun mark() {
++        ready = true
++        if (!go.isFocused) {
++            go.requestFocusFromTouch()
++        }
++    }
++
++    companion object {
++        private const val ABORT_REST_MS = 500L
++        private val MOVES = intArrayOf(
++            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP,
++            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_TAB
++        )
++        private val OK = intArrayOf(
++            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
++            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE
++        )
++    }
++}
 diff --git a/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsCrashReport.kt b/src/android/app/src/main/java/org/citra/citra_emu/utils/StarsCrashReport.kt
 new file mode 100644
 index 0000000..1b8388f
@@ -54057,10 +54318,42 @@ index 0256c3d..c525b39 100644
  
      fun clearCopyInfo() {
 diff --git a/src/android/app/src/main/jni/config.cpp b/src/android/app/src/main/jni/config.cpp
-index f5f80bf..39e8748 100644
+index f5f80bf..c1ad286 100644
 --- a/src/android/app/src/main/jni/config.cpp
 +++ b/src/android/app/src/main/jni/config.cpp
-@@ -102,22 +102,44 @@ void Config::ReadSetting(const std::string& group, Settings::Setting<Type, range
+@@ -39,9 +39,31 @@ Config::Config() {
+ 
+ Config::~Config() = default;
+ 
++// The defaults may only be written where there is no config.ini, or one without a single byte.
++static bool MayWriteDefaults(const std::string& location) {
++    if (!FileUtil::Exists(location)) {
++        return true;
++    }
++    const FileUtil::IOFile file(location, "r");
++    return file.IsOpen() && file.GetSize() == 0;
++}
++
+ bool Config::LoadINI(const std::string& default_contents, bool retry) {
+     const std::string& location = this->android_config_loc;
+     if (android_config == nullptr || android_config->ParseError() < 0) {
++        if (retry && !MayWriteDefaults(location)) {
++            // Its settings are still in there. Maybe the storage wasn't ready yet: look once more,
++            // else go on with the defaults in memory only.
++            std::string ini_buffer;
++            FileUtil::ReadFileToString(true, location, ini_buffer);
++            if (ini_buffer.empty()) {
++                LOG_ERROR(Config, "{} is there but can't be read: using defaults, the file stays",
++                          location);
++                ini_buffer = default_contents;
++            }
++            android_config = std::make_unique<INIReader>(ini_buffer.c_str(), ini_buffer.size());
++            return LoadINI(default_contents, false);
++        }
+         if (retry) {
+             LOG_WARNING(Config, "Failed to load {}. Creating file from defaults...", location);
+             FileUtil::CreateFullPath(location);
+@@ -102,22 +124,44 @@ void Config::ReadSetting(const std::string& group, Settings::Setting<Type, range
      }
  }
  
@@ -54116,7 +54409,7 @@ index f5f80bf..39e8748 100644
      }
  
      Settings::values.current_input_profile.motion_device = android_config->GetString(
-@@ -136,12 +158,22 @@ void Config::ReadValues() {
+@@ -136,12 +180,22 @@ void Config::ReadValues() {
      // Core
      ReadSetting("Core", Settings::values.use_cpu_jit);
      ReadSetting("Core", Settings::values.cpu_clock_percentage);
@@ -54139,7 +54432,7 @@ index f5f80bf..39e8748 100644
      ReadSetting("Renderer", Settings::values.async_presentation);
      ReadSetting("Renderer", Settings::values.async_shader_compilation);
      ReadSetting("Renderer", Settings::values.spirv_shader_gen);
-@@ -149,10 +181,20 @@ void Config::ReadValues() {
+@@ -149,10 +203,20 @@ void Config::ReadValues() {
      ReadSetting("Renderer", Settings::values.use_hw_shader);
      ReadSetting("Renderer", Settings::values.use_shader_jit);
      ReadSetting("Renderer", Settings::values.resolution_factor);
@@ -54160,7 +54453,7 @@ index f5f80bf..39e8748 100644
      ReadSetting("Renderer", Settings::values.texture_sampling);
      ReadSetting("Renderer", Settings::values.turbo_limit);
      // Workaround to map Android setting for enabling the frame limiter to the format Citra expects
-@@ -187,9 +229,9 @@ void Config::ReadValues() {
+@@ -187,9 +251,9 @@ void Config::ReadValues() {
      // Somewhat inelegant solution to ensure layout value is between 0 and 5 on read
      // since older config files may have other values
      int layoutInt = (int)android_config->GetInteger(
@@ -54172,7 +54465,7 @@ index f5f80bf..39e8748 100644
      }
      Settings::values.layout_option = static_cast<Settings::LayoutOption>(layoutInt);
      Settings::values.screen_gap =
-@@ -256,6 +298,9 @@ void Config::ReadValues() {
+@@ -256,6 +320,9 @@ void Config::ReadValues() {
  
      // System
      ReadSetting("System", Settings::values.is_new_3ds);
@@ -54182,7 +54475,7 @@ index f5f80bf..39e8748 100644
      ReadSetting("System", Settings::values.lle_applets);
      ReadSetting("System", Settings::values.enable_required_online_lle_modules);
      ReadSetting("System", Settings::values.region_value);
-@@ -272,6 +317,10 @@ void Config::ReadValues() {
+@@ -272,6 +339,10 @@ void Config::ReadValues() {
      ReadSetting("System", Settings::values.init_ticks_override);
      ReadSetting("System", Settings::values.plugin_loader_enabled);
      ReadSetting("System", Settings::values.allow_plugin_loader);
@@ -66470,10 +66763,10 @@ index 3e90abb..1ccd156 100644
  </adaptive-icon>
 diff --git a/src/android/app/src/main/res/values-b+pt+BR/stars_strings.xml b/src/android/app/src/main/res/values-b+pt+BR/stars_strings.xml
 new file mode 100644
-index 0000000..0eab8a3
+index 0000000..988ffdf
 --- /dev/null
 +++ b/src/android/app/src/main/res/values-b+pt+BR/stars_strings.xml
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,112 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Stars Deluxe strings. Same keys as values/strings.xml and values/stars_strings.xml; no French on purpose. -->
 +<resources>
@@ -66584,13 +66877,14 @@ index 0000000..0eab8a3
 +    <string name="stars_vulkan_closed_switch">Mudar para OpenGL ES</string>
 +    <string name="stars_vulkan_closed_keep">Manter o Vulkan</string>
 +    <string name="stars_crash_switched_gles_only">O Stars Deluxe fechou ao iniciar da última vez, então mudou para OpenGL ES (Configurações &gt; Gráficos &gt; API gráfica).</string>
++    <string name="stars_state_no_space">Não há espaço livre suficiente para salvar este estado (precisa de %1$s MB, %2$s MB livres). Libere espaço e tente novamente.</string>
 +</resources>
 diff --git a/src/android/app/src/main/res/values-de/stars_strings.xml b/src/android/app/src/main/res/values-de/stars_strings.xml
 new file mode 100644
-index 0000000..20e804f
+index 0000000..668d3d6
 --- /dev/null
 +++ b/src/android/app/src/main/res/values-de/stars_strings.xml
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,112 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Stars Deluxe strings. Same keys as values/strings.xml and values/stars_strings.xml; no French on purpose. -->
 +<resources>
@@ -66701,13 +66995,14 @@ index 0000000..20e804f
 +    <string name="stars_vulkan_closed_switch">Zu OpenGL ES wechseln</string>
 +    <string name="stars_vulkan_closed_keep">Vulkan behalten</string>
 +    <string name="stars_crash_switched_gles_only">Stars Deluxe wurde beim letzten Start geschlossen und nutzt deshalb jetzt OpenGL ES (Einstellungen &gt; Grafik &gt; Grafik-API).</string>
++    <string name="stars_state_no_space">Nicht genug freier Speicherplatz für diesen Spielstand (benötigt %1$s MB, %2$s MB frei). Gib etwas Speicherplatz frei und versuche es erneut.</string>
 +</resources>
 diff --git a/src/android/app/src/main/res/values-es/stars_strings.xml b/src/android/app/src/main/res/values-es/stars_strings.xml
 new file mode 100644
-index 0000000..9f6864e
+index 0000000..8d8ee82
 --- /dev/null
 +++ b/src/android/app/src/main/res/values-es/stars_strings.xml
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,112 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Stars Deluxe strings. Same keys as values/strings.xml and values/stars_strings.xml; no French on purpose. -->
 +<resources>
@@ -66818,25 +67113,27 @@ index 0000000..9f6864e
 +    <string name="stars_vulkan_closed_switch">Cambiar a OpenGL ES</string>
 +    <string name="stars_vulkan_closed_keep">Seguir con Vulkan</string>
 +    <string name="stars_crash_switched_gles_only">Stars Deluxe se cerró al iniciarse la última vez, así que ha cambiado a OpenGL ES (Ajustes &gt; Gráficos &gt; API de gráficos).</string>
++    <string name="stars_state_no_space">No hay suficiente espacio libre para guardar este estado (necesita %1$s MB, hay %2$s MB libres). Libera espacio e inténtalo de nuevo.</string>
 +</resources>
 diff --git a/src/android/app/src/main/res/values-fr/strings.xml b/src/android/app/src/main/res/values-fr/strings.xml
-index 676ed0b..5ce93bc 100644
+index 676ed0b..7c37ff8 100644
 --- a/src/android/app/src/main/res/values-fr/strings.xml
 +++ b/src/android/app/src/main/res/values-fr/strings.xml
-@@ -279,6 +279,7 @@
+@@ -279,6 +279,8 @@
      <string name="expand_to_cutout_area">Étendre à la zone de découpe</string>
      <string name="expand_to_cutout_area_description">Agrandit la zone d\'affichage pour inclure la zone découpée (ou encoche).</string>
      <string name="internal_resolution">Résolution interne</string>
 +    <string name="stars_try_1x">Le jeu est lent ? Sur ce téléphone, 1x est souvent plus fluide : Paramètres &gt; Graphismes &gt; Résolution interne.</string>
++    <string name="stars_state_no_space">Espace libre insuffisant pour enregistrer cet état (nécessite %1$s Mo, %2$s Mo libres). Libérez de l\'espace et réessayez.</string>
      <string name="internal_resolution_description">Spécifie la résolution utilisée pour le rendu. Une résolution élevée améliorera considérablement la qualité visuelle, mais est également très coûteuse en termes de performance et peut entraîner des bugs dans certaines applications.</string>
      <string name="internal_resolution_setting_auto">Automatique (taille de l\'écran)</string>
      <string name="internal_resolution_setting_1x">Native (400x240)</string>
 diff --git a/src/android/app/src/main/res/values-it/stars_strings.xml b/src/android/app/src/main/res/values-it/stars_strings.xml
 new file mode 100644
-index 0000000..cc2e50b
+index 0000000..448025d
 --- /dev/null
 +++ b/src/android/app/src/main/res/values-it/stars_strings.xml
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,112 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Stars Deluxe strings. Same keys as values/strings.xml and values/stars_strings.xml; no French on purpose. -->
 +<resources>
@@ -66947,6 +67244,7 @@ index 0000000..cc2e50b
 +    <string name="stars_vulkan_closed_switch">Passa a OpenGL ES</string>
 +    <string name="stars_vulkan_closed_keep">Mantieni Vulkan</string>
 +    <string name="stars_crash_switched_gles_only">Stars Deluxe si è chiuso durante l\'ultimo avvio, quindi è passato a OpenGL ES (Impostazioni &gt; Grafica &gt; API grafica).</string>
++    <string name="stars_state_no_space">Spazio libero insufficiente per salvare questo stato (servono %1$s MB, %2$s MB liberi). Libera un po\' di spazio e riprova.</string>
 +</resources>
 diff --git a/src/android/app/src/main/res/values/arrays.xml b/src/android/app/src/main/res/values/arrays.xml
 index 5e8aff3..ff2e958 100644
@@ -67025,10 +67323,10 @@ index 5843e67..fea9c29 100644
      <integer name="N3DS_BUTTON_A_PORTRAIT_Y">850</integer>
 diff --git a/src/android/app/src/main/res/values/stars_strings.xml b/src/android/app/src/main/res/values/stars_strings.xml
 new file mode 100644
-index 0000000..eacc3d0
+index 0000000..f473cd8
 --- /dev/null
 +++ b/src/android/app/src/main/res/values/stars_strings.xml
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,61 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Stars Deluxe: our wording where Azahar's own text would mislead. Under names of our own: Azahar's
 +     translations (values-xx/strings.xml) still hold the old text for the old names, so a phone in
@@ -67088,6 +67386,7 @@ index 0000000..eacc3d0
 +    <string name="stars_vulkan_closed_switch">Switch to OpenGL ES</string>
 +    <string name="stars_vulkan_closed_keep">Keep Vulkan</string>
 +    <string name="stars_crash_switched_gles_only">Stars Deluxe closed while starting last time, so it switched to OpenGL ES (Settings &gt; Graphics &gt; Graphics API).</string>
++    <string name="stars_state_no_space">Not enough free space to save this state (needs %1$s MB, %2$s MB free). Free up some space and try again.</string>
 +</resources>
 diff --git a/src/android/app/src/main/res/values/stars_styles.xml b/src/android/app/src/main/res/values/stars_styles.xml
 new file mode 100644
@@ -68101,6 +68400,333 @@ index 0000000..a0ae81d
 +        }
 +    }
 +}
+diff --git a/src/audio_core/cubeb_sink.cpp b/src/audio_core/cubeb_sink.cpp
+index 1430ca6..f9d9139 100644
+--- a/src/audio_core/cubeb_sink.cpp
++++ b/src/audio_core/cubeb_sink.cpp
+@@ -17,6 +17,7 @@ struct CubebSink::Impl {
+     cubeb* ctx = nullptr;
+     cubeb_stream* stream = nullptr;
+ 
++    std::mutex cb_mutex;
+     std::function<void(s16*, std::size_t)> cb;
+ 
+     static long DataCallback(cubeb_stream* stream, void* user_data, const void* input_buffer,
+@@ -112,7 +113,8 @@ unsigned int CubebSink::GetNativeSampleRate() const {
+ }
+ 
+ void CubebSink::SetCallback(std::function<void(s16*, std::size_t)> cb) {
+-    impl->cb = cb;
++    std::scoped_lock lock(impl->cb_mutex);
++    impl->cb = std::move(cb);
+ }
+ 
+ long CubebSink::Impl::DataCallback(cubeb_stream* stream, void* user_data, const void* input_buffer,
+@@ -120,8 +122,13 @@ long CubebSink::Impl::DataCallback(cubeb_stream* stream, void* user_data, const
+     auto* impl = static_cast<Impl*>(user_data);
+     auto* buffer = static_cast<s16*>(output_buffer);
+ 
+-    if (!impl || !impl->cb) {
+-        LOG_DEBUG(Audio_Sink, "Missing internal data and/or audio callback, emitting zeroes.");
++    if (!impl) {
++        std::memset(output_buffer, 0, num_frames * 2 * sizeof(s16));
++        return num_frames;
++    }
++
++    std::unique_lock lock(impl->cb_mutex, std::try_to_lock);
++    if (!lock.owns_lock() || !impl->cb) {
+         std::memset(output_buffer, 0, num_frames * 2 * sizeof(s16));
+     } else {
+         impl->cb(buffer, num_frames);
+diff --git a/src/audio_core/openal_sink.cpp b/src/audio_core/openal_sink.cpp
+index 279faba..321469a 100644
+--- a/src/audio_core/openal_sink.cpp
++++ b/src/audio_core/openal_sink.cpp
+@@ -2,6 +2,8 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the license.txt file included.
+ 
++#include <cstring>
++#include <mutex>
+ #include <vector>
+ #include <AL/al.h>
+ #include <AL/alc.h>
+@@ -20,6 +22,7 @@ struct OpenALSink::Impl {
+     ALuint buffer = 0;
+     ALuint source = 0;
+ 
++    std::mutex cb_mutex;
+     std::function<void(s16*, std::size_t)> cb;
+ 
+     static ALsizei Callback(void* impl_, void* buffer, ALsizei buffer_size_in_bytes);
+@@ -140,15 +143,22 @@ unsigned int OpenALSink::GetNativeSampleRate() const {
+ }
+ 
+ void OpenALSink::SetCallback(std::function<void(s16*, std::size_t)> cb) {
+-    impl->cb = cb;
++    std::scoped_lock lock(impl->cb_mutex);
++    impl->cb = std::move(cb);
+ }
+ 
+ ALsizei OpenALSink::Impl::Callback(void* impl_, void* buffer, ALsizei buffer_size_in_bytes) {
+     auto impl = reinterpret_cast<Impl*>(impl_);
+-    if (!impl || !impl->cb) {
++    if (!impl || buffer_size_in_bytes <= 0) {
+         return 0;
+     }
+ 
++    std::unique_lock lock(impl->cb_mutex, std::try_to_lock);
++    if (!lock.owns_lock() || !impl->cb) {
++        std::memset(buffer, 0, static_cast<std::size_t>(buffer_size_in_bytes));
++        return buffer_size_in_bytes;
++    }
++
+     const std::size_t num_frames = buffer_size_in_bytes / (2 * sizeof(s16));
+     impl->cb(reinterpret_cast<s16*>(buffer), num_frames);
+ 
+diff --git a/src/audio_core/sdl2_sink.cpp b/src/audio_core/sdl2_sink.cpp
+index 2aa90c4..694b357 100644
+--- a/src/audio_core/sdl2_sink.cpp
++++ b/src/audio_core/sdl2_sink.cpp
+@@ -2,6 +2,8 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the license.txt file included.
+ 
++#include <cstring>
++#include <mutex>
+ #include <string>
+ #include <vector>
+ #include <SDL.h>
+@@ -17,6 +19,7 @@ struct SDL2Sink::Impl {
+ 
+     SDL_AudioDeviceID audio_device_id = 0;
+ 
++    std::mutex cb_mutex;
+     std::function<void(s16*, std::size_t)> cb;
+ 
+     static void Callback(void* impl_, u8* buffer, int buffer_size_in_bytes);
+@@ -75,13 +78,21 @@ unsigned int SDL2Sink::GetNativeSampleRate() const {
+ }
+ 
+ void SDL2Sink::SetCallback(std::function<void(s16*, std::size_t)> cb) {
+-    impl->cb = cb;
++    std::scoped_lock lock(impl->cb_mutex);
++    impl->cb = std::move(cb);
+ }
+ 
+ void SDL2Sink::Impl::Callback(void* impl_, u8* buffer, int buffer_size_in_bytes) {
+     Impl* impl = reinterpret_cast<Impl*>(impl_);
+-    if (!impl || !impl->cb)
++    if (!impl || buffer_size_in_bytes <= 0) {
+         return;
++    }
++
++    std::unique_lock lock(impl->cb_mutex, std::try_to_lock);
++    if (!lock.owns_lock() || !impl->cb) {
++        std::memset(buffer, 0, static_cast<std::size_t>(buffer_size_in_bytes));
++        return;
++    }
+ 
+     const std::size_t num_frames = buffer_size_in_bytes / (2 * sizeof(s16));
+ 
+diff --git a/src/audio_core/time_stretch.cpp b/src/audio_core/time_stretch.cpp
+index 2cdccdd..e6ab534 100644
+--- a/src/audio_core/time_stretch.cpp
++++ b/src/audio_core/time_stretch.cpp
+@@ -18,11 +18,95 @@
+ 
+ namespace AudioCore {
+ 
++namespace {
++
++template <typename SampleType, typename Enable = void>
++struct SampleProcessor;
++
++template <typename SampleType>
++struct SampleProcessor<SampleType, std::enable_if_t<std::is_floating_point_v<SampleType>>> {
++    static void Reserve(std::vector<float>& in_buf, std::vector<float>& out_buf) {
++        if constexpr (std::is_same_v<SampleType, float>) {
++            // Pre-reserve scratch buffers so the real-time audio callback does not allocate on
++            // steady state.
++            in_buf.reserve(4096);
++            out_buf.reserve(4096);
++        }
++    }
++
++    template <typename SoundTouchT>
++    static std::size_t Process(SoundTouchT& sound_touch, const s16* in,
++                               std::size_t num_in, s16* out, std::size_t num_out,
++                               std::vector<float>& float_in_buf,
++                               std::vector<float>& float_out_buf) {
++        auto run = [&](auto& in_buf, auto& out_buf) -> std::size_t {
++            constexpr double inv_max_s16 = 1.0 / 32768.0;
++            constexpr double max_s16 = static_cast<double>(std::numeric_limits<s16>::max());
++            constexpr double min_s16 = static_cast<double>(std::numeric_limits<s16>::min());
++
++            if (in_buf.size() < 2 * num_in) {
++                in_buf.resize(2 * num_in);
++            }
++            if (out_buf.size() < 2 * num_out) {
++                out_buf.resize(2 * num_out);
++            }
++
++            for (std::size_t i = 0; i < (2 * num_in); i++) {
++                const double temp = static_cast<double>(in[i]) * inv_max_s16;
++                in_buf[i] = static_cast<SampleType>(temp);
++            }
++
++            if (num_in > 0) {
++                sound_touch.putSamples(in_buf.data(), static_cast<u32>(num_in));
++            }
++
++            const std::size_t samples_received =
++                sound_touch.receiveSamples(out_buf.data(), static_cast<u32>(num_out));
++
++            // Clamp before converting back to s16 so SoundTouch overlap-add overshoot
++            // cannot wrap around or trigger undefined behavior / digital crackles.
++            for (std::size_t i = 0; i < (2 * samples_received); i++) {
++                const double clamped = std::clamp(static_cast<double>(out_buf[i]), -1.0, 1.0);
++                const double scaled = std::clamp(std::round(clamped * max_s16), min_s16, max_s16);
++                out[i] = static_cast<s16>(scaled);
++            }
++
++            return samples_received;
++        };
++
++        if constexpr (std::is_same_v<SampleType, float>) {
++            return run(float_in_buf, float_out_buf);
++        } else {
++            std::vector<SampleType> in_buf(2 * num_in);
++            std::vector<SampleType> out_buf(2 * num_out);
++            return run(in_buf, out_buf);
++        }
++    }
++};
++
++template <typename SampleType>
++struct SampleProcessor<SampleType, std::enable_if_t<std::is_same_v<SampleType, s16>>> {
++    static void Reserve(std::vector<float>&, std::vector<float>&) {}
++
++    template <typename SoundTouchT>
++    static std::size_t Process(SoundTouchT& sound_touch, const s16* in,
++                               std::size_t num_in, s16* out, std::size_t num_out,
++                               std::vector<float>&, std::vector<float>&) {
++        if (num_in > 0) {
++            sound_touch.putSamples(in, static_cast<u32>(num_in));
++        }
++        return sound_touch.receiveSamples(out, static_cast<u32>(num_out));
++    }
++};
++
++} // namespace
++
+ TimeStretcher::TimeStretcher() : sound_touch(std::make_unique<soundtouch::SoundTouch>()) {
+     sound_touch->setChannels(2);
+     sound_touch->setSampleRate(native_sample_rate);
+     sound_touch->setPitch(1.0);
+     sound_touch->setTempo(1.0);
++    SampleProcessor<soundtouch::SAMPLETYPE>::Reserve(float_in_buffer, float_out_buffer);
+ }
+ 
+ TimeStretcher::~TimeStretcher() = default;
+@@ -33,6 +117,20 @@ void TimeStretcher::SetOutputSampleRate(unsigned int sample_rate) {
+ 
+ std::size_t TimeStretcher::Process(const s16* in, std::size_t num_in, s16* out,
+                                    std::size_t num_out) {
++    if (num_out == 0) {
++        return 0;
++    }
++
++    // While paused or completely starved with an empty backlog, do not drag stretch_ratio
++    // down to 0.05; reset it to 1.0 so resuming does not groan or warble for 1-2 seconds.
++    if (num_in == 0 && sound_touch->numSamples() == 0) {
++        if (stretch_ratio != 1.0) {
++            stretch_ratio = 1.0;
++            sound_touch->setTempo(1.0);
++        }
++        return 0;
++    }
++
+     const double time_delta = static_cast<double>(num_out) / native_sample_rate; // seconds
+     double current_ratio = static_cast<double>(num_in) / static_cast<double>(num_out);
+ 
+@@ -65,48 +163,17 @@ std::size_t TimeStretcher::Process(const s16* in, std::size_t num_in, s16* out,
+     LOG_TRACE(Audio, "{:5}/{:5} ratio:{:0.6f} backlog:{:0.6f}", num_in, num_out, stretch_ratio,
+               backlog_fullness);
+ 
+-    if constexpr (std::is_floating_point<soundtouch::SAMPLETYPE>()) {
+-        // The SoundTouch library on most systems expects float samples
+-        // use this vector to store input if soundtouch::SAMPLETYPE is a float
+-        std::vector<soundtouch::SAMPLETYPE> float_in(2 * num_in);
+-        std::vector<soundtouch::SAMPLETYPE> float_out(2 * num_out);
+-
+-        for (std::size_t i = 0; i < (2 * num_in); i++) {
+-            // Conventional integer PCM uses a range of -32768 to 32767,
+-            // but float samples use -1 to 1
+-            // As a result we need to scale sample values during conversion
+-            const float temp = static_cast<float>(in[i]) / std::numeric_limits<s16>::max();
+-            float_in[i] = static_cast<soundtouch::SAMPLETYPE>(temp);
+-        }
+-
+-        sound_touch->putSamples(float_in.data(), static_cast<u32>(num_in));
+-
+-        const std::size_t samples_received =
+-            sound_touch->receiveSamples(float_out.data(), static_cast<u32>(num_out));
+-
+-        // Converting output samples back to shorts so we can use them
+-        for (std::size_t i = 0; i < (2 * num_out); i++) {
+-            const s16 temp = static_cast<s16>(float_out[i] * std::numeric_limits<s16>::max());
+-            out[i] = temp;
+-        }
+-
+-        return samples_received;
+-    } else if (std::is_same<soundtouch::SAMPLETYPE, s16>()) {
+-        // Use reinterpret_cast to workaround compile error when SAMPLETYPE is float.
+-        sound_touch->putSamples(reinterpret_cast<const soundtouch::SAMPLETYPE*>(in),
+-                                static_cast<u32>(num_in));
+-        return sound_touch->receiveSamples(reinterpret_cast<soundtouch::SAMPLETYPE*>(out),
+-                                           static_cast<u32>(num_out));
+-    } else {
+-        static_assert(std::is_floating_point<soundtouch::SAMPLETYPE>() ||
+-                      std::is_same<soundtouch::SAMPLETYPE, s16>());
+-        UNREACHABLE_MSG("Invalid SAMPLETYPE {}", typeid(soundtouch::SAMPLETYPE).name());
+-        return 0;
+-    }
++    static_assert(std::is_floating_point_v<soundtouch::SAMPLETYPE> ||
++                      std::is_same_v<soundtouch::SAMPLETYPE, s16>,
++                  "Unsupported soundtouch::SAMPLETYPE");
++    return SampleProcessor<soundtouch::SAMPLETYPE>::Process(
++        *sound_touch, in, num_in, out, num_out, float_in_buffer, float_out_buffer);
+ }
+ 
+ void TimeStretcher::Clear() {
+     sound_touch->clear();
++    stretch_ratio = 1.0;
++    sound_touch->setTempo(1.0);
+ }
+ 
+ void TimeStretcher::Flush() {
+diff --git a/src/audio_core/time_stretch.h b/src/audio_core/time_stretch.h
+index f7a5827..d571b72 100644
+--- a/src/audio_core/time_stretch.h
++++ b/src/audio_core/time_stretch.h
+@@ -7,6 +7,7 @@
+ #include <array>
+ #include <cstddef>
+ #include <memory>
++#include <vector>
+ #include "common/common_types.h"
+ 
+ namespace soundtouch {
+@@ -36,6 +37,8 @@ public:
+ private:
+     std::unique_ptr<soundtouch::SoundTouch> sound_touch;
+     double stretch_ratio = 1.0;
++    std::vector<float> float_in_buffer;
++    std::vector<float> float_out_buffer;
+ };
+ 
+ } // namespace AudioCore
 diff --git a/src/citra_meta/CMakeLists.txt b/src/citra_meta/CMakeLists.txt
 index acfea3b..8e427e9 100644
 --- a/src/citra_meta/CMakeLists.txt
@@ -68378,7 +69004,7 @@ index 9bd922e..384d2f0 100644
  
  protected:
 diff --git a/src/citra_qt/citra_qt.cpp b/src/citra_qt/citra_qt.cpp
-index f75e16f..cc0bab5 100644
+index f75e16f..4683256 100644
 --- a/src/citra_qt/citra_qt.cpp
 +++ b/src/citra_qt/citra_qt.cpp
 @@ -2,12 +2,16 @@
@@ -68920,7 +69546,26 @@ index f75e16f..cc0bab5 100644
  
          if (!details.empty()) {
              message = common_message.arg(QString::fromStdString(details));
-@@ -3962,13 +4198,10 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
+@@ -3951,7 +4187,17 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
+         error_severity_icon = QMessageBox::Icon::Critical;
+     } else if (result == Core::System::ResultStatus::ErrorSavestate) {
+         title = tr("Save/load Error");
+-        message = QString::fromStdString(details);
++        const QString raw_details = QString::fromStdString(details);
++        static const QRegularExpression kDiskFullRe(
++            QStringLiteral("^Not enough free space to save this state \\(needs (\\d+) MB, (\\d+) MB free\\)\\. Free up some space and try again\\.$"));
++        const QRegularExpressionMatch match = kDiskFullRe.match(raw_details);
++        if (match.hasMatch()) {
++            message = tr("Not enough free space to save this state (needs %1 MB, %2 MB free). "
++                         "Free up some space and try again.")
++                          .arg(match.captured(1), match.captured(2));
++        } else {
++            message = raw_details;
++        }
+         error_severity_icon = QMessageBox::Icon::Warning;
+     } else if (result == Core::System::ResultStatus::ErrorArticDisconnected) {
+         title = tr("Artic Server");
+@@ -3962,13 +4208,10 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
          can_continue = false;
      } else if (result == Core::System::ResultStatus::ErrorSavestateBuildMismatch) {
          title = tr("Savestate version mismatch");
@@ -68938,7 +69583,18 @@ index f75e16f..cc0bab5 100644
                        .arg(QString::fromStdString(details));
          error_severity_icon = QMessageBox::Icon::Critical;
      } else {
-@@ -4026,7 +4259,7 @@ bool GMainWindow::ConfirmClose() {
+@@ -3986,7 +4229,9 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
+     message_box.setIcon(error_severity_icon);
+     if (error_severity_icon == QMessageBox::Icon::Critical) {
+         if (can_continue) {
+-            message_box.addButton(tr("Continue"), QMessageBox::RejectRole);
++            // Enter continues: on its own it presses Quit Application, which closes the game.
++            message_box.setDefaultButton(
++                message_box.addButton(tr("Continue"), QMessageBox::RejectRole));
+         }
+         QPushButton* abort_button =
+             message_box.addButton(tr("Quit Application"), QMessageBox::AcceptRole);
+@@ -4026,7 +4271,7 @@ bool GMainWindow::ConfirmClose() {
      }
  
      QMessageBox::StandardButton answer =
@@ -68947,7 +69603,7 @@ index f75e16f..cc0bab5 100644
                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
      return answer != QMessageBox::No;
  }
-@@ -4060,8 +4293,8 @@ static bool IsSingleFileDropEvent(const QMimeData* mime) {
+@@ -4060,8 +4305,8 @@ static bool IsSingleFileDropEvent(const QMimeData* mime) {
      return mime->hasUrls() && mime->urls().length() == 1;
  }
  
@@ -68958,7 +69614,7 @@ index f75e16f..cc0bab5 100644
  
  static bool IsCorrectFileExtension(const QMimeData* mime) {
      const QString& filename = mime->urls().at(0).toLocalFile();
-@@ -4088,9 +4321,13 @@ bool GMainWindow::DropAction(QDropEvent* event) {
+@@ -4088,9 +4333,13 @@ bool GMainWindow::DropAction(QDropEvent* event) {
      const QMimeData* mime_data = event->mimeData();
      const QString& filename = mime_data->urls().at(0).toLocalFile();
  
@@ -68973,7 +69629,7 @@ index f75e16f..cc0bab5 100644
      } else {
          // Game
          if (ConfirmChangeGame()) {
-@@ -4122,7 +4359,7 @@ bool GMainWindow::ConfirmChangeGame() {
+@@ -4122,7 +4371,7 @@ bool GMainWindow::ConfirmChangeGame() {
      }
  
      auto answer = QMessageBox::question(
@@ -68982,7 +69638,7 @@ index f75e16f..cc0bab5 100644
          tr("The application is still running. Would you like to stop emulation?"),
          QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
      return answer != QMessageBox::No;
-@@ -4342,14 +4579,14 @@ void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std:
+@@ -4342,14 +4591,14 @@ void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std:
  void GMainWindow::UpdateWindowTitle() {
      const QString full_name = QString::fromUtf8(Common::g_build_fullname);
  
@@ -76423,13 +77079,14 @@ index 0000000..6b24e58
 +
 +} // namespace StarsStalls
 diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
-index 37eee4f..6faa92c 100644
+index 37eee4f..b501435 100644
 --- a/src/core/CMakeLists.txt
 +++ b/src/core/CMakeLists.txt
-@@ -491,6 +491,10 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
+@@ -491,6 +491,11 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
      precompiled_headers.h
      savestate.cpp
      savestate.h
++    savestate_atomic.h
 +    stars_field_speed.h
 +    stars_save_copies.cpp
 +    stars_save_copies.h
@@ -76895,6 +77552,404 @@ index 842453f..778013e 100644
          }
      }
  
+diff --git a/src/core/savestate.cpp b/src/core/savestate.cpp
+index 16c3db6..40dc35a 100644
+--- a/src/core/savestate.cpp
++++ b/src/core/savestate.cpp
+@@ -2,8 +2,18 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the license.txt file included.
+ 
++#include <algorithm>
++#include <cerrno>
+ #include <chrono>
++#include <filesystem>
++#include <mutex>
+ #include <sstream>
++#ifdef _WIN32
++#include <io.h>
++#include <windows.h>
++#else
++#include <unistd.h>
++#endif
+ #include <cryptopp/hex.h>
+ #include <fmt/ranges.h>
+ #include "common/archives.h"
+@@ -15,7 +25,11 @@
+ #include "core/core.h"
+ #include "core/loader/loader.h"
+ #include "core/movie.h"
++#if defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
++#include "common/android_utils.h"
++#endif
+ #include "core/savestate.h"
++#include "core/savestate_atomic.h"
+ #include "network/network.h"
+ 
+ namespace Core {
+@@ -38,6 +52,70 @@ static_assert(sizeof(CSTHeader) == 256, "CSTHeader should be 256 bytes");
+ 
+ constexpr std::array<u8, 4> header_magic_bytes{{'C', 'S', 'T', 0x1B}};
+ 
++// Serializes mutating save-state operations (SaveState / LoadState).
++// ListSaveStates and GetSaveStateInfo are strictly read-only and never take this lock,
++// so opening the pause menu can never block on an in-progress save-state write.
++static std::mutex s_savestate_io_mutex;
++
++static bool SyncSaveStateFd(int fd) {
++    if (fd < 0) {
++        return true;
++    }
++#ifdef _WIN32
++    const intptr_t os_handle = _get_osfhandle(fd);
++    if (os_handle == -1) {
++        return false;
++    }
++    return FlushFileBuffers(reinterpret_cast<HANDLE>(os_handle)) != 0;
++#else
++    int rc = 0;
++    do {
++        rc = ::fsync(fd);
++    } while (rc == -1 && errno == EINTR);
++    if (rc == 0) {
++        return true;
++    }
++    // Virtual/cloud Android SAF providers or pseudo-filesystems may not support fsync().
++    // Treat unsupported fsync as best-effort; still fail on real I/O or out-of-space errors.
++    if (errno == EINVAL || errno == EROFS || errno == EOPNOTSUPP) {
++        return true;
++    }
++    return false;
++#endif
++}
++
++static SaveStateFileOps MakeSaveStateFileOps() {
++    SaveStateFileOps ops{};
++    ops.write_flush_close = [](const std::string& tmp_path, std::span<const uint8_t> header,
++                               std::span<const uint8_t> payload) {
++        FileUtil::IOFile file(tmp_path, "wb");
++        if (!file) {
++            return SaveStateFileOps::WriteOutcome::OpenFailed;
++        }
++        if (file.WriteBytes(header.data(), header.size()) != header.size() ||
++            file.WriteBytes(payload.data(), payload.size()) != payload.size()) {
++            file.Close();
++            return SaveStateFileOps::WriteOutcome::WriteFailed;
++        }
++        if (!file.Flush() || !SyncSaveStateFd(file.GetFd()) || !file.Close()) {
++            return SaveStateFileOps::WriteOutcome::WriteFailed;
++        }
++        return SaveStateFileOps::WriteOutcome::Ok;
++    };
++    ops.exists = [](const std::string& p) { return FileUtil::Exists(p); };
++    ops.get_size = [](const std::string& p) { return FileUtil::GetSize(p); };
++    ops.rename = [](const std::string& src, const std::string& dst) {
++        return FileUtil::Rename(src, dst);
++    };
++    ops.remove = [](const std::string& p) { return FileUtil::Delete(p); };
++#if defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
++    ops.atomic_replace = AndroidUtils::CanUseRawFS();
++#else
++    ops.atomic_replace = true;
++#endif
++    return ops;
++}
++
+ static std::string GetSaveStatePath(u64 program_id, u64 movie_id, u32 slot) {
+     if (movie_id) {
+         return fmt::format("{}{:016X}.movie{:016X}.{:02d}.cst",
+@@ -84,18 +162,27 @@ static bool ValidateSaveState(const CSTHeader& header, SaveStateInfo& info, u64
+ std::vector<SaveStateInfo> ListSaveStates(u64 program_id, u64 movie_id) {
+     std::vector<SaveStateInfo> result;
+     result.reserve(SaveStateSlotCount);
++    const auto file_ops = MakeSaveStateFileOps();
+     for (u32 slot = 0; slot <= SaveStateSlotCount; ++slot) {
+         const auto path = GetSaveStatePath(program_id, movie_id, slot);
+-        if (!FileUtil::Exists(path)) {
++        std::string read_path = ResolveSaveStateReadPath(path, file_ops);
++        if (read_path.empty()) {
+             continue;
+         }
+ 
+         SaveStateInfo info;
+         info.slot = slot;
+ 
+-        FileUtil::IOFile file(path, "rb");
++        FileUtil::IOFile file(read_path, "rb");
++        if (!file && read_path == path) {
++            const auto prev_path = GetSaveStateBackupPath(path);
++            if (FileUtil::Exists(prev_path)) {
++                read_path = prev_path;
++                file = FileUtil::IOFile(read_path, "rb");
++            }
++        }
+         if (!file) {
+-            LOG_ERROR(Core, "Could not open file {}", path);
++            LOG_ERROR(Core, "Could not open file {}", read_path);
+             continue;
+         }
+         CSTHeader header;
+@@ -121,13 +208,22 @@ SaveStateInfo GetSaveStateInfo(u64 program_id, u64 movie_id, u32 slot) {
+     info.slot = std::numeric_limits<u32>::max();
+ 
+     const auto path = GetSaveStatePath(program_id, movie_id, slot);
+-    if (!FileUtil::Exists(path)) {
++    const auto file_ops = MakeSaveStateFileOps();
++    std::string read_path = ResolveSaveStateReadPath(path, file_ops);
++    if (read_path.empty()) {
+         return info;
+     }
+ 
+-    FileUtil::IOFile file(path, "rb");
++    FileUtil::IOFile file(read_path, "rb");
++    if (!file && read_path == path) {
++        const auto prev_path = GetSaveStateBackupPath(path);
++        if (FileUtil::Exists(prev_path)) {
++            read_path = prev_path;
++            file = FileUtil::IOFile(read_path, "rb");
++        }
++    }
+     if (!file) {
+-        LOG_ERROR(Core, "Could not open file {}", path);
++        LOG_ERROR(Core, "Could not open file {}", read_path);
+         return info;
+     }
+     CSTHeader header;
+@@ -167,11 +263,6 @@ void System::SaveState(u32 slot) const {
+         throw std::runtime_error("Could not create path " + path);
+     }
+ 
+-    FileUtil::IOFile file(path, "wb");
+-    if (!file) {
+-        throw std::runtime_error("Could not open file " + path);
+-    }
+-
+     CSTHeader header{};
+     header.filetype = header_magic_bytes;
+     header.program_id = title_id;
+@@ -187,8 +278,34 @@ void System::SaveState(u32 slot) const {
+     std::memcpy(header.build_name.data(), build_fullname.c_str(),
+                 std::min(build_fullname.length(), sizeof(header.build_name) - 1));
+ 
+-    if (file.WriteBytes(&header, sizeof(header)) != sizeof(header) ||
+-        file.WriteBytes(buffer.data(), buffer.size()) != buffer.size()) {
++    const auto header_bytes =
++        std::span<const uint8_t>{reinterpret_cast<const uint8_t*>(&header), sizeof(header)};
++    const auto payload_bytes = std::span<const uint8_t>{buffer.data(), buffer.size()};
++    SaveStateAtomicResult write_result;
++    int write_errno = 0;
++    {
++        std::scoped_lock lock(s_savestate_io_mutex);
++        errno = 0;
++        write_result =
++            WriteSaveStateAtomic(path, header_bytes, payload_bytes, MakeSaveStateFileOps());
++        write_errno = errno;
++    }
++    if (write_result == SaveStateAtomicResult::OpenFailed) {
++        throw std::runtime_error("Could not open file " + path);
++    }
++    if (write_result != SaveStateAtomicResult::Ok) {
++        const std::uintmax_t needed_bytes = sizeof(header) + buffer.size();
++        std::error_code ec;
++        const auto space_info = std::filesystem::space(std::filesystem::path(path).parent_path(), ec);
++        if (write_errno == ENOSPC || (!ec && space_info.available < needed_bytes)) {
++            constexpr std::uintmax_t kBytesPerMiB = 1024ULL * 1024ULL;
++            const auto needed_mb = std::max<std::uintmax_t>(
++                1, (needed_bytes + kBytesPerMiB - 1) / kBytesPerMiB);
++            const auto free_mb = ec ? 0ULL : static_cast<std::uintmax_t>(space_info.available / kBytesPerMiB);
++            throw std::runtime_error(fmt::format(
++                "Not enough free space to save this state (needs {} MB, {} MB free). Free up some space and try again.",
++                needed_mb, free_mb));
++        }
+         throw std::runtime_error("Could not write to file " + path);
+     }
+ }
+@@ -206,6 +323,10 @@ void System::LoadState(u32 slot) {
+ 
+     const u64 movie_id = movie.GetCurrentMovieID();
+     const auto path = GetSaveStatePath(title_id, movie_id, slot);
++    {
++        std::scoped_lock lock(s_savestate_io_mutex);
++        RecoverSaveStateFile(path, MakeSaveStateFileOps());
++    }
+ 
+     std::vector<u8> decompressed;
+     {
+diff --git a/src/core/savestate_atomic.h b/src/core/savestate_atomic.h
+new file mode 100644
+index 0000000..67ff94b
+--- /dev/null
++++ b/src/core/savestate_atomic.h
+@@ -0,0 +1,169 @@
++// Copyright 2026 Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#pragma once
++
++#include <cstdint>
++#include <functional>
++#include <span>
++#include <string>
++
++namespace Core {
++
++struct SaveStateFileOps {
++    enum class WriteOutcome {
++        Ok,
++        OpenFailed,
++        WriteFailed,
++    };
++
++    std::function<WriteOutcome(const std::string& tmp_path, std::span<const uint8_t> header,
++                               std::span<const uint8_t> payload)>
++        write_flush_close;
++    std::function<bool(const std::string& path)> exists;
++    std::function<uint64_t(const std::string& path)> get_size;
++    std::function<bool(const std::string& src, const std::string& dst)> rename;
++    std::function<bool(const std::string& path)> remove;
++    bool atomic_replace = true;
++};
++
++enum class SaveStateAtomicResult {
++    Ok,
++    OpenFailed,
++    WriteFailed,
++};
++
++inline std::string GetSaveStateTempPath(const std::string& target_path) {
++    return target_path + ".tmp";
++}
++
++inline std::string GetSaveStateBackupPath(const std::string& target_path) {
++    return target_path + ".prev";
++}
++
++// Read-only path resolution for UI slot listing/inspection (ListSaveStates / GetSaveStateInfo).
++// Never deletes or renames any file, so it is safe to run concurrently with System::SaveState
++// without blocking the UI thread. Falls back to ".prev" during the brief Android SAF two-rename
++// window (or after an interrupted SAF rename before LoadState/SaveState runs recovery).
++// Never returns ".tmp".
++inline std::string ResolveSaveStateReadPath(const std::string& target_path,
++                                            const SaveStateFileOps& ops) {
++    if (ops.exists(target_path)) {
++        return target_path;
++    }
++    const std::string prev_path = GetSaveStateBackupPath(target_path);
++    if (ops.exists(prev_path)) {
++        return prev_path;
++    }
++    // A complete replacement can move from backup to target between the
++    // first two probes. Check the target again before reporting an empty slot.
++    // This is not an open handle; a caller opening later still needs to
++    // tolerate a concurrent rename.
++    return ops.exists(target_path) ? target_path : std::string{};
++}
++
++// Mutating crash-recovery helper. Must ONLY be called from System::SaveState and System::LoadState
++// (never from UI-thread ListSaveStates / GetSaveStateInfo).
++inline void RecoverSaveStateFile(const std::string& target_path, const SaveStateFileOps& ops) {
++    const std::string tmp_path = GetSaveStateTempPath(target_path);
++    const std::string prev_path = GetSaveStateBackupPath(target_path);
++
++    if (ops.exists(target_path)) {
++        if (ops.exists(tmp_path)) {
++            ops.remove(tmp_path);
++        }
++        // Only names are looked at here, not what is in the files: a good ".prev" beside a damaged
++        // target goes too. Nothing of ours leaves one there, a target is only ever put in whole.
++        if (ops.exists(prev_path)) {
++            ops.remove(prev_path);
++        }
++        return;
++    }
++
++    if (ops.exists(prev_path)) {
++        ops.rename(prev_path, target_path);
++        if (ops.exists(tmp_path)) {
++            ops.remove(tmp_path);
++        }
++        return;
++    }
++
++    if (ops.exists(tmp_path)) {
++        ops.remove(tmp_path);
++    }
++}
++
++inline SaveStateAtomicResult WriteSaveStateAtomic(const std::string& target_path,
++                                                  std::span<const uint8_t> header,
++                                                  std::span<const uint8_t> payload,
++                                                  const SaveStateFileOps& ops) {
++    RecoverSaveStateFile(target_path, ops);
++
++    const std::string tmp_path = GetSaveStateTempPath(target_path);
++    const std::string prev_path = GetSaveStateBackupPath(target_path);
++
++    // A recovered backup may still be the only committed generation if its
++    // restore failed. Do not start replacement (especially the two-rename path)
++    // or clean that backup until a later recovery succeeds.
++    if (!ops.exists(target_path) && ops.exists(prev_path)) {
++        return SaveStateAtomicResult::WriteFailed;
++    }
++
++    if (ops.exists(tmp_path)) {
++        ops.remove(tmp_path);
++    }
++
++    const auto write_res = ops.write_flush_close(tmp_path, header, payload);
++    if (write_res == SaveStateFileOps::WriteOutcome::OpenFailed) {
++        if (ops.exists(tmp_path)) {
++            ops.remove(tmp_path);
++        }
++        return SaveStateAtomicResult::OpenFailed;
++    }
++    if (write_res != SaveStateFileOps::WriteOutcome::Ok) {
++        if (ops.exists(tmp_path)) {
++            ops.remove(tmp_path);
++        }
++        return SaveStateAtomicResult::WriteFailed;
++    }
++
++    const uint64_t expected_size =
++        static_cast<uint64_t>(header.size()) + static_cast<uint64_t>(payload.size());
++    if (ops.get_size(tmp_path) != expected_size) {
++        ops.remove(tmp_path);
++        return SaveStateAtomicResult::WriteFailed;
++    }
++
++    if (ops.atomic_replace) {
++        if (!ops.rename(tmp_path, target_path)) {
++            ops.remove(tmp_path);
++            return SaveStateAtomicResult::WriteFailed;
++        }
++        return SaveStateAtomicResult::Ok;
++    }
++
++    if (ops.exists(prev_path)) {
++        ops.remove(prev_path);
++    }
++    const bool had_old = ops.exists(target_path);
++    if (had_old) {
++        if (!ops.rename(target_path, prev_path)) {
++            ops.remove(tmp_path);
++            return SaveStateAtomicResult::WriteFailed;
++        }
++    }
++    if (!ops.rename(tmp_path, target_path)) {
++        if (had_old) {
++            ops.rename(prev_path, target_path);
++        }
++        ops.remove(tmp_path);
++        return SaveStateAtomicResult::WriteFailed;
++    }
++    if (had_old) {
++        ops.remove(prev_path);
++    }
++    return SaveStateAtomicResult::Ok;
++}
++
++} // namespace Core
 diff --git a/src/core/stars_field_speed.h b/src/core/stars_field_speed.h
 new file mode 100644
 index 0000000..f703264
@@ -77536,10 +78591,10 @@ index 528072c..48c66ab 100644
          renderer_vulkan/vk_blit_helper.h
          renderer_vulkan/vk_common.cpp
 diff --git a/src/video_core/custom_textures/custom_tex_manager.cpp b/src/video_core/custom_textures/custom_tex_manager.cpp
-index 93a4ecf..0e01abe 100644
+index 93a4ecf..7500ef4 100644
 --- a/src/video_core/custom_textures/custom_tex_manager.cpp
 +++ b/src/video_core/custom_textures/custom_tex_manager.cpp
-@@ -2,8 +2,13 @@
+@@ -2,8 +2,14 @@
  // Licensed under GPLv2 or any later version
  // Refer to the license.txt file included.
  
@@ -77547,13 +78602,14 @@ index 93a4ecf..0e01abe 100644
 +#include <cmath>
 +#include <array>
 +#include <atomic>
++#include <cstdlib>
  #include <json.hpp>
  #include "common/file_util.h"
 +#include "common/hash.h"
  #include "common/literals.h"
  #include "common/memory_detect.h"
  #include "common/microprofile.h"
-@@ -287,6 +292,235 @@ void CustomTexManager::DumpTexture(const SurfaceParams& params, u32 level, std::
+@@ -287,6 +293,235 @@ void CustomTexManager::DumpTexture(const SurfaceParams& params, u32 level, std::
      dumped_textures.insert(data_hash);
  }
  
@@ -77789,6 +78845,72 @@ index 93a4ecf..0e01abe 100644
  Material* CustomTexManager::GetMaterial(u64 data_hash) {
      const auto it = material_map.find(data_hash);
      if (it == material_map.end()) {
+@@ -331,22 +566,41 @@ bool CustomTexManager::ReadConfig(u64 title_id, bool options_only) {
+         return false;
+     }
+ 
+-    nlohmann::json json = nlohmann::json::parse(config, nullptr, false, true);
++    const nlohmann::json json = nlohmann::json::parse(config, nullptr, false, true);
++    if (!json.is_object()) {
++        LOG_ERROR(Render, "The pack.json of the custom textures can't be read, going on without it");
++        return false;
++    }
+ 
+-    const auto& options = json["options"];
+-    skip_mipmap = options["skip_mipmap"].get<bool>();
+-    flip_png_files = options["flip_png_files"].get<bool>();
+-    use_new_hash = options["use_new_hash"].get<bool>();
++    // A pack.json may leave an option out or spell its value wrong: that option is then what it is
++    // without a pack.json. Asking for it unchecked would throw and close the app at the start.
++    const auto options = json.find("options");
++    const auto read_option = [&](const char* name, bool without_pack) {
++        if (options != json.end() && options->is_object()) {
++            const auto value = options->find(name);
++            if (value != options->end() && value->is_boolean()) {
++                return value->get<bool>();
++            }
++        }
++        LOG_WARNING(Render, "pack.json has no usable \"{}\", taking {}", name, without_pack);
++        return without_pack;
++    };
++    skip_mipmap = read_option("skip_mipmap", true);
++    flip_png_files = read_option("flip_png_files", true);
++    use_new_hash = read_option("use_new_hash", false);
+ 
+     if (options_only) {
+         return true;
+     }
+ 
+-    const auto& textures = json["textures"];
+-    for (const auto& material : textures.items()) {
+-        std::size_t idx{};
+-        const u64 hash = std::stoull(material.key(), &idx, 16);
+-        if (!idx) {
++    const auto textures = json.find("textures");
++    if (textures == json.end() || !textures->is_object()) {
++        return true;
++    }
++    for (const auto& material : textures->items()) {
++        char* key_end{};
++        const u64 hash = std::strtoull(material.key().c_str(), &key_end, 16);
++        if (key_end == material.key().c_str()) {
+             LOG_ERROR(Render, "Key {} is invalid, skipping", material.key());
+             continue;
+         }
+@@ -360,9 +614,10 @@ bool CustomTexManager::ReadConfig(u64 title_id, bool options_only) {
+             const auto file = value.get<std::string>();
+             parse(file);
+         } else if (value.is_array()) {
+-            const auto files = value.get<std::vector<std::string>>();
+-            for (const std::string& file : files) {
+-                parse(file);
++            for (const auto& file : value) {
++                if (file.is_string()) {
++                    parse(file.get<std::string>());
++                }
+             }
+         } else {
+             LOG_ERROR(Render, "Material with key {} is invalid", material.key());
 diff --git a/src/video_core/custom_textures/custom_tex_manager.h b/src/video_core/custom_textures/custom_tex_manager.h
 index ba8a6b5..412e41d 100644
 --- a/src/video_core/custom_textures/custom_tex_manager.h

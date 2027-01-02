@@ -634,6 +634,9 @@ namespace Screens
         u16 m_moveId = 0;
         bool m_turnSent = false;       // a move, item or switch went since the last turn played
         bool m_turnSentBefore = false; // m_turnSent before the goal that set it (a Use stopped by B gives it back)
+        u8 m_asked = 0;                // whom the game asks (BattleSnapshot::choosing; 1: the second of a double)
+        u8 m_sentBy = 0;               // ... and who was asked when m_turnSent was set
+        bool m_nextAsked = false;      // the second one is asked and only the first one's choice went: its menu is a new one
         u32 m_hiddenFrames = 0;
         const char *m_queued = nullptr; // chosen before the menu settled
         // fast_input only: arrival of the game's menu on this page, the press kept

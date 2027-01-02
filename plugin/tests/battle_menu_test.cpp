@@ -181,6 +181,80 @@ static void TestPages(void)
         Idle(turn, command, BattleMenu::QuickShowFrames);
         CHECK(turn.Visible());
     }
+    // A double: after the first one's move the second one's menu is a new one, it shows as quickly as at the start of a turn,
+    // also when B comes back to it from its moves. After the second one's move the flash stays out, as ever.
+    {
+        BattleMenu turn;
+        BattleSnapshot moves = MovesSnap(), menu = moves, none = moves;
+        moves.ownInBattle = menu.ownInBattle = none.ownInBattle = 2;
+        menu.menu = GameMenu::Command;
+        none.menu = GameMenu::None;
+        const auto send = [&]() {
+            turn.Update(moves, 0);
+            Idle(turn, moves, BattleMenu::MovesSettleFrames);
+            turn.Update(moves, BattleKeys::A);
+            Idle(turn, moves, BattleMenu::MovesSettleFrames);
+        };
+        const auto quickly = [&]() { turn.Update(menu, 0); Idle(turn, menu, BattleMenu::QuickShowFrames); return turn.Visible(); };
+        send();
+        Idle(turn, none, 10);
+        CHECK(!quickly());                          // still the first one's: the flash
+        menu.choosing = moves.choosing = 1;
+        CHECK(quickly());
+        for (int i = 0; i < 2; i++)                 // Fight, its moves, B: twice
+        {
+            Idle(turn, menu, BattleMenu::CommandSettleFrames);
+            const char *act = turn.Update(menu, BattleKeys::A).action;
+            if (act == nullptr) act = Idle(turn, menu, BattleMenu::CommandSettleFrames);
+            CHECK(act != nullptr);
+            turn.Update(moves, 0);
+            Idle(turn, moves, BattleMenu::MovesSettleFrames);
+            act = turn.Update(moves, BattleKeys::B).action;
+            if (act == nullptr) act = Idle(turn, moves, BattleMenu::MovesSettleFrames);
+            CHECK(act != nullptr);
+            CHECK(quickly());
+        }
+        send();
+        CHECK(!quickly());                          // both have chosen
+    }
+    // The first menu of a battle has nothing to do with the battle before, whoever chose last there: after a double in which
+    // the second one chose last, or only the first, it shows in the very frame it does for a menu that never saw a battle.
+    for (int last = 0; last <= 2; last++)
+        for (int own = 1; own <= 2; own++)
+            for (int stale = 0; stale <= 1; stale++)            // `choosing` still the battle before's until the menu is there
+            {
+                BattleMenu lived, fresh;
+                BattleSnapshot moves = MovesSnap();
+                moves.ownInBattle = 2;
+                for (int i = 0; i < last; i++)
+                {
+                    moves.choosing = (u8)i;
+                    lived.Update(moves, 0);
+                    Idle(lived, moves, BattleMenu::MovesSettleFrames);
+                    lived.Update(moves, BattleKeys::A);
+                    Idle(lived, moves, BattleMenu::MovesSettleFrames);
+                }
+                BattleSnapshot away, none = MovesSnap(), menu;
+                none.ownInBattle = (u8)own;
+                none.menu = GameMenu::None;
+                none.choosing = (u8)stale;
+                menu = none;
+                menu.menu = GameMenu::Command;
+                menu.choosing = 0;
+                Idle(lived, away, 90);
+                Idle(fresh, away, 90);
+                Idle(lived, none, 120);
+                Idle(fresh, none, 120);
+                int at = -1;
+                for (int i = 0; i < 60; i++)
+                {
+                    lived.Update(menu, 0);
+                    fresh.Update(menu, 0);
+                    CHECK(lived.Visible() == fresh.Visible());
+                    if (at < 0 && lived.Visible()) at = i;
+                }
+                CHECK(at >= 0 && at <= (int)BattleMenu::QuickShowFrames);
+            }
     // The game leaves that menu up for two seconds sometimes, and A keeps coming: nothing opens, nothing is drawn, and the
     // next turn's menu is there as ever. With two of ours the second one's menu comes at once.
     for (int own = 1; own <= 2; own++)

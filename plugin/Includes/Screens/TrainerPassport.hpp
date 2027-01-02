@@ -32,9 +32,13 @@ namespace OneScreen
         // empty: English defaults.
         std::string labelName, labelId, labelMoney, labelTime;
         std::string labelPhoto;         // line 19, "Portrait Photo": what A does
-        // Stamp n's name and text (lines 22 + 2n, 23 + 2n); "\n" kept.
+        // Stamp n's name and text (PassportStampLine and the line after it); "\n" kept.
         std::string stampName[PassportPages], stampText[PassportPages];
     };
+
+    // Stamp n's name in the message file, from the game's own table: in order from line 22, but the last two change places
+    // ("Multi Battle Wins" is stamp 13, "Pok\xE9 Finder Pro" stamp 14). Its text is the line after.
+    int PassportStampLine(int stamp);
 
     // The six-digit ID No. the card shows: (TID | SID << 16) mod 1000000.
     std::string FormatTrainerId(u32 raw);

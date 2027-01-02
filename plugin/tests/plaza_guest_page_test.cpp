@@ -82,7 +82,8 @@ namespace OneScreen
     void CursorHideTouch(u32, bool) {}
     void TouchToLayer(u32, u32, float &x, float &y) { x = y = 0.f; }
     void ButtonsPress(u32, u32) {}
-    UI::Surface SurfaceFromScreen(const CTRPluginFramework::Screen &) { return UI::Surface(); }
+    static std::vector<u8> s_pixels(400 * 240 * 3, 0);
+    UI::Surface SurfaceFromScreen(const CTRPluginFramework::Screen &) { return UI::Surface{ s_pixels.data(), 3, 400 * 3, UI::PixelFormat::BGR8, 400, 240 }; }
 }
 
 using namespace OneScreen;
@@ -196,11 +197,32 @@ struct Invited
 {
     Pane holder, all, box;
     std::string invite;
+    // The game's message window in a link: its one block, or two lines.
+    Pane pos, two, line[3];
+    std::string words[3];
+    void Say(void)
+    {
+        static const char *const names[] = { "TextBox_2", "TextBox_1a", "TextBox_1b" };
+        for (int k = 0; k < 3; k++)
+        {
+            if (words[k].empty()) continue;
+            const u32 to = 6400 + 200 * (u32)k;
+            u16 *t = reinterpret_cast<u16 *>(s_texts + to);
+            for (size_t c = 0; c < words[k].size(); c++) t[c] = (u8)words[k][c];
+            t[words[k].size()] = 0;
+            pos.Set("Null_Pos", nullptr, true, 255);
+            two.Set("Null_Text1", &pos, true, 255);
+            line[k].Set(names[k], k == 0 ? &pos : &two, true, 255);
+            std::memcpy(line[k].raw + 0xA4, &to, 4);
+            OnlinePanesVisit(line[k].raw, names[k], k == 0 ? "Null_Pos" : "Null_Text1", k == 0 ? "" : "Null_Pos");
+        }
+    }
     void Frames(const std::string &scene, int n, u32 at = 6000)
     {
         for (int i = 0; i < n; i++)
         {
             s_stubMs += 16;
+            Say();
             s_drawn = scene == "FieldRo" && invite.empty() ? "festival-plaza" : nullptr;
             if (!invite.empty() && scene == "FieldRo")
             {
@@ -313,6 +335,101 @@ static void Invites(void)
         p.Frames("FieldRo", 60 * 20);
         CHECK(p.Now() == Card::Invite);
     }
+    // The same page in the three looks: its keys while the game's Plaza screen is up, none while it stands behind an invite that has
+    // no card of ours (Y joins there), also one that can't be read. Back with the Plaza screen, in that frame.
+    for (UiStyle look : { UiStyle::Current, UiStyle::AlolaEdge, UiStyle::Honeycomb })
+    {
+        UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws | UI::Record::HostSlices;
+        Settings st = GetSettings();
+        st.uiStyle = look; st.menuMotion = 2;
+        SetSettings(st);
+        s_session = true;
+        ResetSession();
+        Invited p;
+        const auto draws = [&](const char *what) {
+            CHECK(p.PlazaDrawn());
+            std::string all;
+            for (const UI::Record::Slot &r : UI::Record::BlockForTest().slot) if (r.used != 0) all.append((const char *)r.data, r.used);
+            return all.find(what) != std::string::npos;
+        };
+        const char *const key = look == UiStyle::Current ? "button_key_46" : "button_Y_32";
+        const auto page = [&](bool keys) {
+            return draws("Festival Plaza") && draws("Link Trade") && draws(key) == keys && draws("button_L_32") == keys
+                && draws("button_select") == keys && draws("Leave the Plaza") == keys;
+        };
+        p.Frames("FieldRo", 40);
+        CHECK(page(true));
+        p.invite = "Kai l\xE4""dt dich zu einem Linktausch ein!";
+        for (int i = 0; i < 90; i++) { p.Frames("FieldRo", 1); CHECK(p.Now() == Card::None && page(false)); }
+        // Its text unread for a frame: nothing changes.
+        s_readableEnd = 16; p.Frames("FieldRo", 1); s_readableEnd = sizeof(s_texts);
+        CHECK(page(false));
+        p.Frames("FieldRo", 1);
+        CHECK(page(false));
+        p.invite.clear();
+        p.Frames("FieldRo", 1);
+        CHECK(page(true));
+        // Another scene comes over it (Y was pressed): no page.
+        p.invite = "Kai l\xE4""dt dich zu einem Linktausch ein!";
+        p.Frames("FieldRo", 30);
+        CHECK(page(false));
+        p.Frames("Bag", 1);
+        CHECK(!p.PlazaDrawn());
+        st.uiStyle = UiStyle::Current;
+        SetSettings(st);
+        UI::Record::BlockForTest().hostFlags = UI::Record::HostDraws;
+    }
+    // A lobby after Kai's invite, and Kai asks again a few seconds after it ended (the same words). Kai had backed out: a new
+    // invite, shown at once, however the game said it. This player had: the replay, held, but only until it has gone.
+    struct Said { const char *block, *a, *b; bool theirs; const char *scene; };
+    static const Said said[] = {
+        { "Ending communication...", "The battle will end", "communication.", true, "NBR" },
+        { "", "The battle will end because", "somebody ended communication.", true, "NBR" },
+        { "The battle will end because somebody ended communication.", "", "", true, "TeamSelect" },
+        { "Your communication partner has ended the trade.", "", "", true, "Box" },
+        { "Kai chose to quit trading.", "", "", true, "Box" },
+        { "Ending communication...", "Which rules do you want?", "", false, "NBR" },
+        { "", "", "", false, "NBR" },
+    };
+    for (const Said &how : said)
+        for (int wait = 1; wait <= 20; wait += 3)       // seconds until Kai asks again
+        {
+            s_session = true;
+            ResetSession();
+            const std::string words = std::string(how.scene) == "Box" ? kai : kaiBattle;
+            Invited p;
+            p.Frames("FieldRo", 40);
+            p.invite = words;
+            p.Frames("FieldRo", 60);
+            CHECK(p.Now() == Card::Invite);
+            p.invite.clear();
+            p.Frames(how.scene, 600);
+            p.words[0] = how.block; p.words[1] = how.a; p.words[2] = how.b;
+            if (std::string(how.scene) == "Box") OnlineFlowNoteBoxNotice();
+            p.Frames(how.scene, 90);
+            for (std::string &w : p.words) w.clear();
+            p.Frames(how.scene, 30);
+            p.Frames("FieldRo", 62 * wait);
+            p.invite = words;
+            p.Frames("FieldRo", 5);
+            CHECK(p.Now() == (how.theirs ? Card::Invite : Card::None));
+            if (how.theirs) continue;
+            p.Frames("FieldRo", 60);
+            CHECK(p.Now() == Card::None && p.PlazaDrawn());
+            // A frame or half a second unread, or the Bag over it, isn't gone.
+            p.invite.clear(); p.Frames("FieldRo", 30); p.Frames("Bag", 200); p.Frames("FieldRo", 30);
+            p.invite = words; p.Frames("FieldRo", 5);
+            CHECK(p.Now() == Card::None);
+            // Gone for longer: the next one is new.
+            p.invite.clear(); p.Frames("FieldRo", 140);
+            p.invite = words; p.Frames("FieldRo", 5);
+            CHECK(p.Now() == Card::Invite);
+            // And the link that comes of it counts for itself.
+            p.invite.clear(); p.Frames(how.scene, 300);
+            p.Frames("FieldRo", 120);
+            p.invite = words; p.Frames("FieldRo", 5);
+            CHECK(p.Now() == Card::None);
+        }
     // An invite worded as the reader doesn't know: no card; the Plaza card stays all the while; one line in the log after a
     // second, saying which texts were there and the scene, no names and no text.
     {

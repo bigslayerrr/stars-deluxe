@@ -741,8 +741,8 @@ namespace OneScreen
                     text = Styled() ? TR("rotom.reel_spinning", "The reel is spinning!", "Rotom's text box while the Roto Loto's reel spins. Max 40")
                                     : "The reel is spinning!";
                 else if (step == RotoLotoStep::Waiting)
-                    text = TR("rotom.loto_waiting", "Roto Loto: press A to go on.",
-                              "Rotom's box when the Roto Loto waits for a tap the plugin doesn't know. Max 60");
+                    text = UI::Theme::KeyText(TR("rotom.loto_waiting", "Roto Loto: press {a} to go on.",
+                              "Rotom's box when the Roto Loto waits for a tap the plugin doesn't know; {a} is the button A. Max 60"));
                 Text(key, RotomMode::Loto, text);
             }
             CopyText(view, s_text);

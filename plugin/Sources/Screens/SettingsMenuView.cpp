@@ -142,7 +142,7 @@ namespace SettingsMenu
         case Row::GameBattleStyle: return TR("settings.help.battle_style", "Switch: you may swap Pok\u00e9mon when a foe faints. Set: you may not.", "Settings help card (the game's own option). Max 120");
         case Row::GameTextSpeed: return TR("settings.help.text_speed", "How fast text appears.", "Settings help card (the game's own option). Max 120");
         case Row::Instant: return TR("settings.help.instant_text", "Text appears at once. The end of each page still waits for a press.", "Settings help card. Max 120");
-        case Row::Skip: return TR("settings.help.cutscene_skip", "Hold Y to skip a scene, press Y once, or never.", "Settings help card. Y is the button. Max 120");
+        case Row::Skip: return Theme::KeyText(TR("settings.help.cutscene_skip", "Hold {y} to skip a scene, press {y} once, or never.", "Settings help card; {y} is the button Y. Max 120"));
         case Row::GameButtonMode: return TR("settings.help.button_mode", "L works as A.", "Settings help card (the game's own option). Max 120");
         case Row::GamePartyBox: return TR("settings.help.party_box", "Where a caught Pok\u00e9mon goes when your party is full.", "Settings help card (the game's own option). Max 120");
         case Row::QuickReset: return TR("settings.help.quick_reset", "L + R + Start goes straight back to your save.", "Settings help card. Max 120");
@@ -634,8 +634,8 @@ namespace SettingsMenu
         {
         case Quick::Save: return TR("settings.quick.save.help", "Saves your adventure through the game\u2019s own save flow when this menu closes. Only in the overworld, when nothing else is going on.", "Help card. Max 140");
         case Quick::Pc: return TR("settings.quick.pc.help", "Opens your PC Boxes when this menu closes, as at a Pok\u00e9mon Center. Only in the overworld, when nothing else is going on.", "Help card. Max 140");
-        case Quick::Photo: return TR("settings.quick.photo.help", "Freezes the game and hides the overlays when this menu closes. Press B to leave.", "Help card. Max 140");
-        case Quick::ResetNow: return TR("settings.quick.reset_now.help", "Back to your save. Anything since then is lost, so press A or tap twice, with a short pause. Hold B to stop at the title.", "Help card. Max 140");
+        case Quick::Photo: return Theme::KeyText(TR("settings.quick.photo.help", "Freezes the game and hides the overlays when this menu closes. Press {b} to leave.", "Help card; {b} is the button B. Max 140"));
+        case Quick::ResetNow: return Theme::KeyText(TR("settings.quick.reset_now.help", "Back to your save. Anything since then is lost, so press {a} or tap twice, with a short pause. Hold {b} to stop at the title.", "Help card; {a} and {b} are the buttons A and B. Max 140"));
         case Quick::Bottom: return TR("settings.quick.bottom.help", "Shows the game\u2019s bottom screen on the top screen: off, a small panel or the full view. For the map, or when the game asks you to tap.", "Help card. Max 140");
         default: return TR("settings.quick.file.help", "Reads the settings file again, after you change it on the SD card or in the app.", "Help card. Max 140");
         }

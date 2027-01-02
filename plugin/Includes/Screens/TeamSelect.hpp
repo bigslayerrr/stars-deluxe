@@ -75,11 +75,13 @@ namespace OneScreen
     // The count chip: "{count}/{need}" with count capped at need ("3/3" for a team of 6 in a
     // single battle, "2/4" for a team of 2 in a double).
     std::string TeamCountText(int count, int need);
-    // The middle team's place after the game shows `name`: the one team of that name; a name not
-    // in the list is the QR card (the game leaves its layout's placeholder there) when the list has
-    // one; for a name several share (unset teams), the one next to `prev` in the direction last
-    // turned (`dir` -1 left / L, +1 right / R, 0 unknown: the nearer, forward on a tie).
-    int TeamRingStep(const std::vector<TeamSlot> &ring, int prev, const std::string &name, bool unset, int dir);
+    // The middle team's place by its name alone, where the game's own number for it can't be read
+    // (BattleTree.cpp, GamePlace): the one team of that name; digits only are the QR card (the
+    // game leaves its layout's placeholder there); any other name not in the list: unknown, -1; for a name several share (unset teams), the one next to `prev` in the direction last
+    // turned (`dir` -1 left / L, +1 right / R, 0 unknown: the nearer, forward on a tie). `partyWord`:
+    // the game's word for the party isn't known yet and the card shows Pokémon, so a name not in the
+    // list is the party, in any language (the QR card shows none, and only digits).
+    int TeamRingStep(const std::vector<TeamSlot> &ring, int prev, const std::string &name, bool unset, int dir, bool partyWord = false);
 
     // Which of the team's Pokémon each pick tile shows (`of`, -1 none): the one at the tile's own
     // place when the names agree, else one with that name no other tile has yet. By name alone two

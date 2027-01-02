@@ -117,6 +117,8 @@ namespace OneScreen
                       + (m_data.timeValid ? FormatPlayTime(m_data.hours, m_data.minutes) : "?"));
     }
 
+    int PassportStampLine(int stamp) { return stamp == 13 ? 50 : stamp == 14 ? 48 : 22 + 2 * stamp; }
+
     static std::string OneLine(std::string text)
     {
         for (char &c : text)
@@ -354,7 +356,7 @@ namespace OneScreen
         name.color = modern ? SunGold : Ink;
         name.align = UI::Align::Center;
         const bool known = !m_turning && m_page >= 0;
-        const std::string title = !known ? "..." : !m_shown.earned ? "Not earned yet." : OneLine(d.stampName[m_page]);
+        const std::string title = !known ? "..." : !m_shown.earned ? Lang::Get("passport.not_earned", "Not earned yet.") : OneLine(d.stampName[m_page]);
         if (known && !m_shown.earned)
             name.color = inkDim;
         DrawText(canvas, title, UI::Inset(plate, 8, 0, 8, 0), name);

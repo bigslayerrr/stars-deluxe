@@ -894,6 +894,40 @@ static void TestDriver(void)
         CHECK(Run(d, f));
         CHECK(f.g.mode == BagMode::List);
     }
+    // The pick, or the Yes / No, is about another item by the time the answer gets there: nothing is tapped, and it says so.
+    for (bool same : { true, false })
+    {
+        FakeBag f;
+        BagDriver d;
+        d.Open(0, 17);
+        CHECK(Run(d, f));
+        d.Choose(0);
+        CHECK(Run(d, f));
+        CHECK(f.g.mode == BagMode::Pick && f.g.item == 17);
+        d.Pick(3, same ? 17 : 18);
+        CHECK(Run(d, f));
+        CHECK(Count(f, BagStep::TapParty) == (same ? 2 : 0) && d.ChoiceChanged() == !same);
+        CHECK(f.g.mode == (same ? BagMode::Message : BagMode::Pick));
+    }
+    for (bool same : { true, false })
+    {
+        FakeBag f;
+        BagDriver d;
+        d.Tab(2);
+        CHECK(Run(d, f));
+        d.Open(1, 78);
+        CHECK(Run(d, f));
+        d.Choose(1);
+        CHECK(Run(d, f));
+        d.Pick(3, 78);
+        CHECK(Run(d, f));
+        d.Advance();
+        CHECK(Run(d, f));
+        CHECK(f.g.YesNo() && f.g.item == 78);
+        d.Answer(true, same ? 78 : 79);
+        CHECK(Run(d, f));
+        CHECK(Count(f, BagStep::TapYes) == (same ? 1 : 0) && d.ChoiceChanged() == !same && (f.held[3] == 78) == same);
+    }
     // Cancel from the item menu taps its last entry (Cancel); Close taps back.
     {
         FakeBag f;

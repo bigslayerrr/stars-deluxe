@@ -601,6 +601,7 @@ namespace Screens
         {
             m_turnSentBefore = m_turnSent;
             m_turnSent = true;
+            m_sentBy = m_asked;
         }
         m_goalArg = arg;
         m_goalItem = item;
@@ -1220,6 +1221,8 @@ namespace Screens
         BattleMenuOutput out;
         m_fast = snap.fastInput;
         m_cmdByteKnown = snap.readyCommand.set;
+        m_asked = snap.choosing;
+        m_nextAsked = snap.ownInBattle > 1 && m_asked > m_sentBy;
         BattlePage page = PageFor(snap, m_moveTarget);
         if (!snap.inBattle) { m_spread = false; m_zMode = false; m_moveTarget = TargetUnknown; m_moveType = 0xFF; m_moveId = 0; }
         if (page == BattlePage::Command)
@@ -1270,6 +1273,8 @@ namespace Screens
         m_oldFrames = !m_moveSent ? 0 : old ? m_oldFrames + 1 : m_oldFrames;
         if (old)
             page = BattlePage::Hidden;
+        if (m_nextAsked && page == BattlePage::Command)
+            m_sentHold = 0;                     // the second one's menu: no old one to wait out
         if (m_sentHold > 0)
         {
             if ((page == BattlePage::Command || page == BattlePage::Moves) && snap.inBattle && !snap.afterCatch)
@@ -1834,10 +1839,14 @@ namespace Screens
                 // wait for, the snapshot's chooser follows. It takes the first one's item back.
                 m_queued = nullptr;
                 m_usedItem = 0;
+                m_turnSent = false;      // the first one's choice is taken back
                 return out;
             }
             if (m_page == BattlePage::Moves)
+            {
                 m_moveSent = m_queued != MoveBack;
+                if (m_moveSent) m_sentBy = m_asked;     // not at the second one's Fight: m_moveSent is still the first one's
+            }
             if (m_moveSent)
                 m_turnSent = true;
             if (m_queued == CommandActions[(int)BattleCommand::Pokemon])
@@ -1872,7 +1881,7 @@ namespace Screens
         if (m_fast && m_page == BattlePage::Command && m_awaitReady)
             return m_arrival.ready || (!m_cmdByteKnown && m_stable >= FastInput::ReshowFrames);
         return m_page != BattlePage::Hidden
-               && (m_page != BattlePage::Command || m_stable >= (m_turnSent ? ShowFrames : QuickShowFrames));
+               && (m_page != BattlePage::Command || m_stable >= (m_turnSent && !m_nextAsked ? ShowFrames : QuickShowFrames));
     }
 
     bool BattleMenu::Prompt(void) const

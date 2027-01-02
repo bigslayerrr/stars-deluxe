@@ -9,6 +9,12 @@ CXXFLAGS := -std=c++17 -Wall -Wextra -Werror -I ../Includes
 ifeq ($(OS),Windows_NT)
 CXXFLAGS += -D_CRT_SECURE_NO_WARNINGS
 endif
+# Leaves out what a test doesn't use: Apple's linker has its own word for it.
+ifeq ($(shell uname -s 2>/dev/null),Darwin)
+UNUSED_OUT := -Wl,-dead_strip
+else
+UNUSED_OUT := -Wl,--gc-sections
+endif
 OUT      := build
 PYTHON   ?= python3
 CODE_BIN ?=
@@ -108,6 +114,9 @@ $(OUT)/answer_tap_test: answer_tap_test.cpp ../Includes/Screens/AnswerTap.hpp
 $(OUT)/cutscene_rules_test: cutscene_rules_test.cpp ../Includes/CutsceneRules.hpp
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) cutscene_rules_test.cpp -o $@
+run: cutscene_rules_run
+cutscene_rules_run: $(OUT)/cutscene_rules_test
+	./$(OUT)/cutscene_rules_test
 
 $(OUT)/follower_rules_test: follower_rules_test.cpp ../Includes/FollowerRules.hpp
 	@mkdir -p $(OUT)
@@ -212,11 +221,12 @@ TESTS += $(OUT)/settings_safe_test
 run: settings_safe_run
 settings_safe_run: $(OUT)/settings_safe_test
 	./$(OUT)/settings_safe_test
-$(OUT)/settings_safe.inc: ../Sources/main.cpp
+$(OUT)/settings_safe.inc: ../Sources/main.cpp cut.py
 	@mkdir -p $(OUT)
 	grep '^#include "SafeFile.hpp"' $< > $(OUT)/settings_safe_head.inc || true
-	awk '/^    static void LoadSettings/ { a = 1 } a && /^        std::vector<std::string> warnings;/ { print "        s_loaded = text;"; print "    }"; exit } a { print }' $< > $@
-	awk '/^    static bool SaveSetting/ { a = 1 } a { print } a && /^    }/ { exit }' $< >> $@
+	awk '/^    static bool s_settingsInUse/ { a = 1 } a && /^        std::vector<std::string> warnings;/ { print "        s_loaded = text;"; print "        return fromFile;"; print "    }"; exit } a { print }' $< > $@
+	$(PYTHON) -I cut.py $< "^    static bool s_unsaved" "^    // Menu entry and .battlelayout NAME" >> $@
+	$(PYTHON) -I cut.py $< "^        case SM::Quick::File" "^        default: break;" > $(OUT)/settings_safe_tile.inc
 $(OUT)/settings_safe_test: settings_safe_test.cpp $(OUT)/settings_safe.inc $(wildcard ../Includes/SafeFile.hpp) $(SETTINGS_SRCS) $(SETTINGS_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -I safe_stub settings_safe_test.cpp $(SETTINGS_SRCS) -o $@
@@ -651,6 +661,23 @@ $(OUT)/quick_reset_tile_test: quick_reset_tile_test.cpp $(OUT)/quick_reset_tile.
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) quick_reset_tile_test.cpp ../Sources/ActionQueue.cpp ../Sources/InputCapture.cpp $(SETTINGS_SRCS) -o $@
 
+# Pokemon Refresh's keys (main.cpp's block) with the cursor they move (Cursor.cpp).
+TESTS += $(OUT)/refresh_beans_test
+run: refresh_beans_run
+refresh_beans_run: $(OUT)/refresh_beans_test
+	./$(OUT)/refresh_beans_test
+$(OUT)/refresh_beans.inc: cut.py ../Sources/main.cpp ../Sources/Cursor.cpp ../Sources/Actions.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Cursor.cpp "^    static volatile s32 s_x = " "^    // What the game.s reader last returned" > $(OUT)/refresh_cursor.inc
+	$(PYTHON) -I cut.py ../Sources/Cursor.cpp "^    static const TouchArea .volatile s_limit" "^" >> $(OUT)/refresh_cursor.inc
+	$(PYTHON) -I cut.py ../Sources/Cursor.cpp "^    static bool IsTouching" "^    // Replaces the reader" >> $(OUT)/refresh_cursor.inc
+	$(PYTHON) -I cut.py ../Sources/Cursor.cpp "^    static s32 Clamp" "^    void CursorSetTouching" >> $(OUT)/refresh_cursor.inc
+	$(PYTHON) -I cut.py ../Sources/Cursor.cpp "^    void CursorTap" "^    // The owners that held the touch" >> $(OUT)/refresh_cursor.inc
+	$(PYTHON) -I cut.py ../Sources/Actions.cpp "^    static Mutex s_refreshLock" "^    static void SampleRefresh" > $(OUT)/refresh_ticket.inc
+	$(PYTHON) -I cut.py ../Sources/main.cpp "^        // Stars Deluxe: Pok.*mon Refresh is touch only" "^        for .const std::string &line : battleLog" > $@.tmp && mv $@.tmp $@
+$(OUT)/refresh_beans_test: refresh_beans_test.cpp $(OUT)/refresh_beans.inc ../Includes/InputCapture.hpp ../Includes/RefreshPace.hpp ../Includes/PerfGate.hpp $(SETTINGS_SRCS) $(SETTINGS_HDRS)
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) refresh_beans_test.cpp $(SETTINGS_SRCS) -o $@
 # main.cpp's OnMenuOpening (Select), its closing brace added.
 $(OUT)/menu_opening.inc: cut.py ../Sources/main.cpp
 	@mkdir -p $(OUT)
@@ -682,18 +709,26 @@ $(OUT)/battle_pressed.inc: cut.py ../Sources/Screens/BattleScreen.cpp
 $(OUT)/battle_layers.inc: cut.py ../Sources/Screens/BattleScreen.cpp
 	@mkdir -p $(OUT)
 	$(PYTHON) -I cut.py ../Sources/Screens/BattleScreen.cpp "^        PresentPlates\(SurfaceFromScreen" "^        if \(fresh" > $@.tmp && mv $@.tmp $@
+TESTS += $(OUT)/layer_slots_test
 $(OUT)/layer_slots_test: layer_slots_test.cpp $(OUT)/battle_layers.inc $(UI_SRCS) $(UI_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) layer_slots_test.cpp $(UI_SRCS) -o $@
+run: layer_slots_run
+layer_slots_run: $(OUT)/layer_slots_test
+	./$(OUT)/layer_slots_test
 
 # The D / E plates' marks. A fix on the host side: run it once that is in.
 $(OUT)/battle_wire.inc: cut.py ../Sources/Screens/BattleScreen.cpp
 	@mkdir -p $(OUT)
 	$(PYTHON) -I cut.py ../Sources/Screens/BattleScreen.cpp "^    struct Plate$$" "^    // Stars Deluxe: the player.s party under" > $(OUT)/battle_plate.inc
 	$(PYTHON) -I cut.py ../Sources/Screens/BattleScreen.cpp "^                const Plate &p = shown\[i\];" "^            }" > $@.tmp && mv $@.tmp $@
+TESTS += $(OUT)/plate_marks_test
 $(OUT)/plate_marks_test: plate_marks_test.cpp $(OUT)/battle_wire.inc $(BATTLE_SRCS) ../Includes/Screens/BattleHud.hpp ../Includes/Screens/BattleWire.hpp $(UI_SRCS) $(UI_HDRS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) plate_marks_test.cpp $(BATTLE_SRCS) $(UI_SRCS) -o $@
+run: plate_marks_run
+plate_marks_run: $(OUT)/plate_marks_test
+	./$(OUT)/plate_marks_test
 
 # One key capture, two online screens.
 TESTS += $(OUT)/capture_owner_test
@@ -720,10 +755,10 @@ $(OUT)/keyboard_input.inc: cut.py ../Sources/Screens/Keyboard.cpp
 	$(PYTHON) -I cut.py ../Sources/Screens/Keyboard.cpp "^        // Input: ours while the keyboard shows" "^        if .shown.$$" 2 > $@.tmp && mv $@.tmp $@
 $(OUT)/tree_team.inc: cut.py ../Sources/Screens/BattleTree.cpp
 	@mkdir -p $(OUT)
-	$(PYTHON) -I cut.py ../Sources/Screens/BattleTree.cpp "^    static int ReadTeam" "^    // The pick screen: which" > $@.tmp && mv $@.tmp $@
+	$(PYTHON) -I cut.py ../Sources/Screens/BattleTree.cpp "^    static std::string BoxTeamName" "^    // The pick screen: which" > $@.tmp && mv $@.tmp $@
 $(OUT)/tree_ring.inc: cut.py ../Sources/Screens/BattleTree.cpp
 	@mkdir -p $(OUT)
-	$(PYTHON) -I cut.py ../Sources/Screens/BattleTree.cpp "^    static std::vector<TeamSlot> ReadRing" "^    static std::vector<TeamSlot> s_ring" > $@.tmp && mv $@.tmp $@
+	$(PYTHON) -I cut.py ../Sources/Screens/BattleTree.cpp "^    static std::vector<TeamSlot> ReadRing" "^    // The game.s own number of the card" > $@.tmp && mv $@.tmp $@
 $(OUT)/tree_read.inc: cut.py ../Sources/Screens/BattleTree.cpp
 	@mkdir -p $(OUT)
 	$(PYTHON) -I cut.py ../Sources/Screens/BattleTree.cpp "^            now.qr = index >= 0" "^            now.count = s_count" | sed '1s/^/#if 1\n/' > $@.tmp && mv $@.tmp $@
@@ -1237,6 +1272,64 @@ $(OUT)/team_select_old_test: $(TSEL_DEPS)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) -DSD_TEAM_CAROUSEL=0 -I stubs team_select_test.cpp $(TSEL_SRCS) -o $@
 
+# "Choose a Pokémon": the player's A never gets to the game by itself, and the pick arrives with every size of party.
+TESTS += $(OUT)/party_pick_test
+run: party_pick_run
+party_pick_run: $(OUT)/party_pick_test
+	./$(OUT)/party_pick_test
+$(OUT)/party_pick.inc: cut.py ../Sources/Screens/PartyScreen.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Screens/PartyScreen.cpp "^    static const char .const ScenePick" "^    // --- Views ---" > $@.tmp && mv $@.tmp $@
+$(OUT)/party_pick_test: party_pick_test.cpp $(OUT)/party_pick.inc ../Includes/Screens/PromptTaps.hpp
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) party_pick_test.cpp -o $@
+
+# Battle Tree, team select: accents, and the party's name in other languages, against the QR card.
+TESTS += $(OUT)/tree_team_names_test
+run: tree_team_names_run
+tree_team_names_run: $(OUT)/tree_team_names_test
+	./$(OUT)/tree_team_names_test
+$(OUT)/tree_team_names.inc: cut.py ../Sources/Screens/BattleTree.cpp ../Sources/Screens/TeamSelect.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Screens/TeamSelect.cpp "^    int TeamRingStep" "^$$" > $(OUT)/tree_team_find.inc
+	$(PYTHON) -I cut.py ../Sources/Screens/BattleTree.cpp "^    static std::vector<TeamSlot> ReadRing" "^    // The slide" > $(OUT)/tree_team_ring.inc
+	$(PYTHON) -I cut.py ../Sources/Screens/BattleTree.cpp "^            if .!s_ringRead" "^            if .index >= 0 && s_ringIndex" > $(OUT)/tree_team_step.inc
+	$(PYTHON) -I cut.py ../Sources/Screens/BattleTree.cpp "^    // A Battle Box team's name|^    // The six of the team" "^    // The chosen team's six" > $@.tmp && mv $@.tmp $@
+$(OUT)/tree_team_names_test: tree_team_names_test.cpp $(OUT)/tree_team_names.inc ../Sources/PartyData.cpp ../Includes/Screens/TeamSelect.hpp
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) -I stubs tree_team_names_test.cpp ../Sources/PartyData.cpp -o $@
+
+# The look's pictures: their loading task can't start (UI/Assets.cpp).
+TESTS += $(OUT)/assets_start_test
+run: assets_start_run
+assets_start_run: $(OUT)/assets_start_test
+	./$(OUT)/assets_start_test
+$(OUT)/assets_start.inc: cut.py ../Sources/UI/Assets.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/UI/Assets.cpp "^    void RequestAssets" "^    std::string AssetsSummary" > $@.tmp && mv $@.tmp $@
+$(OUT)/assets_start_test: assets_start_test.cpp $(OUT)/assets_start.inc
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) assets_start_test.cpp -o $@
+
+
+
+# No text names a button by its letter: the bar under it may show another sign.
+run: button_words_run
+button_words_run: button_words_test.py
+	$(PYTHON) -I button_words_test.py
+
+# The battle Bag: a lift counts only for the item the finger was put down on.
+TESTS += $(OUT)/battle_bag_lift_test
+run: battle_bag_lift_run
+battle_bag_lift_run: $(OUT)/battle_bag_lift_test
+	./$(OUT)/battle_bag_lift_test
+$(OUT)/battle_bag_lift.inc: cut.py ../Sources/Screens/BattleScreen.cpp
+	@mkdir -p $(OUT)
+	$(PYTHON) -I cut.py ../Sources/Screens/BattleScreen.cpp "^        // Same count/cursor/pocket" "^        // On the Bag's list by" > $@.tmp && mv $@.tmp $@
+$(OUT)/battle_bag_lift_test: battle_bag_lift_test.cpp $(OUT)/battle_bag_lift.inc
+	@mkdir -p $(OUT)
+	$(CXX) $(CXXFLAGS) battle_bag_lift_test.cpp -o $@
+
 # The X menu in Alola Edge and Honeycomb (Screens/XMenuStyled.cpp), 21 Dec.
 TESTS += $(OUT)/xmenu_styled_test
 run: $(OUT)/xmenu_styled_test
@@ -1397,3 +1490,13 @@ $(OUT)/battle_top.inc: cut.py ../Sources/Battle.cpp
 	$(PYTHON) -I cut.py ../Sources/Battle.cpp "^        // The open menu on the scene stack" "^        const u32 vtable = top" > $@.tmp && mv $@.tmp $@
 $(OUT)/scene_stack_test: scene_stack_test.cpp $(OUT)/battle_top.inc $(OUT)/keyboard_scan.inc $(OUT)/learn_read.inc $(OUT)/teach_read.inc $(OUT)/save_report.inc ../Includes/SceneStack.hpp ../Includes/KeyboardOpen.hpp
 	$(CXX) $(CXXFLAGS) scene_stack_test.cpp -o $@
+
+# The suite's own recipe is on "run: $(TESTS)" alone: a second "run:" with a recipe replaces it (make keeps the last one),
+# and most tests then never run, without an error. Every other test runs by a target of its own.
+run: makefile_recipes_run
+makefile_recipes_run:
+	@test -n "$(SUITE_CHECK)" || awk '/^run:/ { r = ($$0 == "run: $$(TESTS)") ? 0 : NR; next } r && NR == r + 1 && /^\t/ { print "Makefile:" r ": a run line with a recipe of its own replaces the suite recipe"; bad = 1 } { r = 0 } END { exit bad }' Makefile
+# And whatever the cause: make's own dry run of "run" has to start every program in TESTS (suite_check.py).
+run: suite_check_run
+suite_check_run:
+	@test -n "$(SUITE_CHECK)" || $(MAKE) -n -s --no-print-directory run SUITE_CHECK=1 | $(PYTHON) -I suite_check.py Makefile

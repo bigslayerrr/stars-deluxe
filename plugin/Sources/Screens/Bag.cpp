@@ -1154,7 +1154,7 @@ namespace OneScreen
         }
         log.push_back(Utils::Format("bag: choose %s (%s, %s)", BagCommandLabel(command), NameOr(s_game.item).c_str(),
                                     BagItemKindName(BagItemKindOf(s_game.item))));
-        s_driver.Choose(s_menuCursor);
+        s_driver.Choose(s_menuCursor, command, s_game.item);
     }
 
     // A or B pressed while a follow step ran (the action layer has the keys then, so HandleInput
@@ -1452,7 +1452,7 @@ namespace OneScreen
                 if (s_game.YesNo())
                 {
                     log.push_back(std::string("bag: answer ") + (s_menuCursor == 0 ? "yes" : "no"));
-                    s_driver.Answer(s_menuCursor == 0);
+                    s_driver.Answer(s_menuCursor == 0, s_game.item);
                 }
                 else
                     ChooseEntry(sceneManager, log);
@@ -1462,7 +1462,7 @@ namespace OneScreen
                 if (s_game.YesNo())
                 {
                     log.push_back("bag: answer no");
-                    s_driver.Answer(false);
+                    s_driver.Answer(false, s_game.item);
                 }
                 else
                 {
@@ -1490,7 +1490,7 @@ namespace OneScreen
                 log.push_back(Utils::Format("bag: pick slot %d %s", s_pickCursor + 1, mon.c_str()));
                 s_flow.slot = s_pickCursor;
                 s_pickBefore = ReadParty(sceneManager);
-                s_driver.Pick(s_pickCursor);
+                s_driver.Pick(s_pickCursor, s_game.item);
             }
             else if (pressed & Key::B)
             {
@@ -1621,6 +1621,8 @@ namespace OneScreen
                 if (s_tabByKey) SwitchTab(s_turnDir, log);
                 if (s_driver.Busy()) return;
             }
+            else if (s_driver.ChoiceChanged())
+                s_flow.active = false; // The pending action was not sent; the changed menu is the player's.
             else if (!s_driver.Failure().empty())
             {
                 SetStatus("Didn't work (" + s_driver.Failure() + "): use the bottom screen (L+R)", BagFailedSay(), false);

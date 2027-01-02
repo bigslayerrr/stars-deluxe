@@ -230,9 +230,10 @@ namespace OneScreen
         void Tab(int tab, bool loading = false);
         static const u32 EmptyTabFrames = 45, ReturnFrames = 12;
         void Open(int index, u16 id);
-        void Choose(int entry);
-        void Pick(int slot);
-        void Answer(bool yes);
+        void Choose(int entry, int command = -1, u16 item = 0);
+        bool ChoiceChanged(void) const { return m_choiceChanged; }
+        void Pick(int slot, u16 item = 0);      // item: what the question is about, 0 not known
+        void Answer(bool yes, u16 item = 0);
         void Advance(void);
         // Back to the list. `once`: one press of the game's B and nothing after it, whatever came of it (Bag.cpp: a B the
         // player pressed while the item menu was opening, sent once the menu is read).
@@ -280,11 +281,15 @@ namespace OneScreen
         void Begin(BagGoal goal);
         void Done(std::vector<std::string> &log);
         void Fail(const std::string &why, std::vector<std::string> &log);
+        bool AsksOther(const BagGame &g);
         BagCmd Send(BagStep step, int arg = 0);
         BagCmd Walk(const BagGame &g);
 
         BagGoal m_goal = BagGoal::None;
         int m_arg = 0;              // tab, index, entry, slot, yes
+        int m_wantedCommand = -1;   // Choose: identity of the action the player actually picked
+        bool m_choiceChanged = false;
+        u16 m_askedItem = 0;        // Pick, Answer: the item the question was about as the player answered
         u16 m_id = 0;               // Open: the item
         u32 m_frames = 0;           // frames on this goal
         u32 m_stable = 0;           // frames the game has looked the same

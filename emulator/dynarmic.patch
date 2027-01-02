@@ -142,10 +142,18 @@ index 6b38c41..6a5e1c8 100644
      impl->InvalidateCacheRange(start_address, length);
  }
 diff --git a/src/dynarmic/backend/arm64/address_space.cpp b/src/dynarmic/backend/arm64/address_space.cpp
-index 2c7ae77..4c244c5 100644
+index 2c7ae77..1ddc675 100644
 --- a/src/dynarmic/backend/arm64/address_space.cpp
 +++ b/src/dynarmic/backend/arm64/address_space.cpp
-@@ -64,6 +64,9 @@ CodePtr AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include <cstdio>
++#include <vector>
+ 
+ #include <mcl/bit_cast.hpp>
+ 
+@@ -64,6 +65,9 @@ CodePtr AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
      if (CodePtr block_entry = Get(descriptor)) {
          return block_entry;
      }
@@ -155,10 +163,54 @@ index 2c7ae77..4c244c5 100644
  
      IR::Block ir_block = GenerateIR(descriptor);
      const EmittedBlockInfo block_info = Emit(std::move(ir_block));
-@@ -89,7 +92,68 @@ void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescri
+@@ -73,6 +77,8 @@ CodePtr AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
+ void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescriptor>& descriptors) {
+     UnprotectCodeMemory();
+ 
++    std::vector<CodePtr> gone;
++
+     for (const auto& descriptor : descriptors) {
+         const auto iter = block_entries.find(descriptor);
+         if (iter == block_entries.end()) {
+@@ -83,13 +89,106 @@ void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescri
+         // and the currently executing block may have references to itself which need to be unlinked.
+         RelinkForDescriptor(descriptor, nullptr);
+ 
++        gone.push_back(iter->second);
+         block_entries.erase(iter);
+     }
+ 
++    // Only now: a block of this set that jumps to another one of it has been unlinked above.
++    for (const CodePtr entry_point : gone) {
++        DropReferences(entry_point);
++    }
++
      ProtectCodeMemory();
  }
  
++void AddressSpace::DropReferences(CodePtr entry_point) {
++    const auto info = block_infos.find(entry_point);
++    if (info == block_infos.end()) {
++        return;
++    }
++    for (const auto& [target_descriptor, list] : info->second.block_relocations) {
++        const auto references = block_references.find(target_descriptor);
++        if (references == block_references.end()) {
++            continue;
++        }
++        references.value().erase(entry_point);
++        if (references->second.empty()) {
++            block_references.erase(references);
++        }
++    }
++}
++
++void AddressSpace::Forget(CodePtr entry_point) {
++    DropReferences(entry_point);
++    reverse_block_entries.erase(entry_point);
++    block_infos.erase(entry_point);
++}
++
 +void AddressSpace::MakeDormant(const tsl::robin_set<IR::LocationDescriptor>& descriptors) {
 +    for (const auto& descriptor : descriptors) {
 +        const auto iter = block_entries.find(descriptor);
@@ -178,11 +230,14 @@ index 2c7ae77..4c244c5 100644
 +
 +    const auto span_iter = guest_spans.find(descriptor);
 +    if (span_iter == guest_spans.end()) {
++        Forget(entry_point);
 +        return nullptr;
 +    }
 +    const GuestSpan span = span_iter->second;
 +    const auto hash = HashGuestSpan(span.start, span.size);
 +    if (!hash || *hash != span.hash) {
++        // Other code stands there now and is compiled next: this block can't come back.
++        Forget(entry_point);
 +        return nullptr;
 +    }
 +    auto info_iter = block_infos.find(entry_point);
@@ -224,7 +279,7 @@ index 2c7ae77..4c244c5 100644
      block_entries.clear();
      reverse_block_entries.clear();
      block_infos.clear();
-@@ -116,6 +180,7 @@ EmittedBlockInfo AddressSpace::Emit(IR::Block block) {
+@@ -116,6 +215,7 @@ EmittedBlockInfo AddressSpace::Emit(IR::Block block) {
  
      EmittedBlockInfo block_info = EmitArm64(code, std::move(block), GetEmitConfig(), fastmem_manager);
  
@@ -233,7 +288,7 @@ index 2c7ae77..4c244c5 100644
      ASSERT(reverse_block_entries.insert({block_info.entry_point, block.Location()}).second);
      ASSERT(block_infos.insert({block_info.entry_point, block_info}).second);
 diff --git a/src/dynarmic/backend/arm64/address_space.h b/src/dynarmic/backend/arm64/address_space.h
-index 835566b..f3b4079 100644
+index 835566b..91859f5 100644
 --- a/src/dynarmic/backend/arm64/address_space.h
 +++ b/src/dynarmic/backend/arm64/address_space.h
 @@ -39,10 +39,23 @@ public:
@@ -260,7 +315,7 @@ index 835566b..f3b4079 100644
      void DumpDisassembly() const;
  
  protected:
-@@ -61,6 +74,11 @@ protected:
+@@ -61,6 +74,17 @@ protected:
  #endif
      }
  
@@ -268,11 +323,17 @@ index 835566b..f3b4079 100644
 +    virtual void ReregisterBlock(IR::LocationDescriptor, const GuestSpan&) {}
 +    void MakeDormant(const tsl::robin_set<IR::LocationDescriptor>& descriptors);
 +    CodePtr TryRevive(IR::LocationDescriptor descriptor);
++    // A block that is no longer in use needn't be told where its jumps go: TryRevive links it anew.
++    // Kept, block_references grew with every module the game loads over another one (each menu does),
++    // and with it the time to link and unlink a block.
++    void DropReferences(CodePtr entry_point);
++    // One that can't come back is forgotten altogether. Its code stays where it is.
++    void Forget(CodePtr entry_point);
 +
      size_t GetRemainingSize();
      EmittedBlockInfo Emit(IR::Block ir_block);
      void Link(EmittedBlockInfo& block);
-@@ -79,6 +97,8 @@ protected:
+@@ -79,6 +103,8 @@ protected:
      std::map<CodePtr, IR::LocationDescriptor> reverse_block_entries;
      tsl::robin_map<CodePtr, EmittedBlockInfo> block_infos;
      tsl::robin_map<IR::LocationDescriptor, tsl::robin_set<CodePtr>> block_references;

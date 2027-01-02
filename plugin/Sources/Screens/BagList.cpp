@@ -883,6 +883,7 @@ namespace OneScreen
         m_wrapFrom = -1;
         m_noWrap = false;
         m_startSignature = 0;
+        m_choiceChanged = false;
         m_failure.clear();
         m_noTab = false;
         m_loading = false;
@@ -891,9 +892,12 @@ namespace OneScreen
     void BagDriver::Tab(int tab, bool loading) { Begin(BagGoal::Tab); m_arg = tab; m_loading = loading; }
     void BagDriver::Open(int index, u16 id) { Begin(BagGoal::Open); m_arg = index; m_id = id; }
     void BagDriver::Follow(int index, u16 id) { Begin(BagGoal::Follow); m_arg = index; m_id = id; }
-    void BagDriver::Choose(int entry)     { Begin(BagGoal::Choose); m_arg = entry; }
-    void BagDriver::Pick(int slot)        { Begin(BagGoal::Pick); m_arg = slot; }
-    void BagDriver::Answer(bool yes)      { Begin(BagGoal::Answer); m_arg = yes ? 1 : 0; }
+    void BagDriver::Choose(int entry, int command, u16 item)
+    {
+        Begin(BagGoal::Choose); m_arg = entry; m_wantedCommand = command; m_id = item;
+    }
+    void BagDriver::Pick(int slot, u16 item) { Begin(BagGoal::Pick); m_arg = slot; m_askedItem = item; }
+    void BagDriver::Answer(bool yes, u16 item) { Begin(BagGoal::Answer); m_arg = yes ? 1 : 0; m_askedItem = item; }
     void BagDriver::Advance(void)         { Begin(BagGoal::Advance); }
     void BagDriver::Cancel(bool once)     { Begin(BagGoal::Cancel); m_arg = once ? 1 : 0; }
     void BagDriver::Close(void)           { Begin(BagGoal::Close); }
@@ -938,6 +942,15 @@ namespace OneScreen
     {
         if (m_goal != BagGoal::None)
             Fail("action refused: " + why, log);
+    }
+
+    // The question is about another item now than when the player answered: as for Choose, their answer isn't for this one.
+    bool BagDriver::AsksOther(const BagGame &g)
+    {
+        if (m_askedItem == 0 || g.item == m_askedItem)
+            return false;
+        m_choiceChanged = m_commands == 0;
+        return true;
     }
 
     BagCmd BagDriver::Send(BagStep step, int arg)
@@ -1095,6 +1108,16 @@ namespace OneScreen
         case BagGoal::Choose:
             if (m_commands == 0)
             {
+                // ChooseEntry observed this specific action on this item, before the settling frames.
+                // The same numeric row may now be a different action. Cancel, never substitute.
+                if (m_wantedCommand >= 0 && g.mode == BagMode::Menu
+                    && (g.item != m_id || m_arg < 0 || m_arg >= (int)g.commands.size()
+                        || (int)g.commands[(size_t)m_arg] != m_wantedCommand))
+                {
+                    m_choiceChanged = true;
+                    Done(log);
+                    return BagCmd();
+                }
                 if (g.mode != BagMode::Menu || m_arg < 0 || m_arg >= (int)g.commands.size())
                     break;
                 m_startSignature = sig;
@@ -1125,6 +1148,11 @@ namespace OneScreen
                 Fail("the party slot doesn't take the tap", log);
                 return BagCmd();
             }
+            if (AsksOther(g))
+            {
+                Done(log);
+                return BagCmd();
+            }
             // The first tap on a slot moves the cursor there, a tap on the
             // slot under the cursor chooses it.
             return Send(BagStep::TapParty, m_arg);
@@ -1140,6 +1168,11 @@ namespace OneScreen
             if (m_commands >= 3)
             {
                 Fail("Yes / No doesn't take the tap", log);
+                return BagCmd();
+            }
+            if (AsksOther(g))
+            {
+                Done(log);
                 return BagCmd();
             }
             return Send(m_arg ? BagStep::TapYes : BagStep::TapNo);

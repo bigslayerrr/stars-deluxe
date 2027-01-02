@@ -250,8 +250,8 @@ namespace OneScreen
             d.labelPhoto = MsgLine(msg, 19);
             for (int i = 0; i < PassportPages; i++)
             {
-                d.stampName[i] = MsgLine(msg, 22 + 2 * i, female);
-                d.stampText[i] = MsgLine(msg, 23 + 2 * i, female);
+                d.stampName[i] = MsgLine(msg, (u32)PassportStampLine(i), female);
+                d.stampText[i] = MsgLine(msg, (u32)PassportStampLine(i) + 1, female);
             }
         }
         return d;

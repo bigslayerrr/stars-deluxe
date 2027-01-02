@@ -6,6 +6,29 @@ All notable changes to Stars Deluxe, one section per release
 
 ## [Unreleased]
 
+## [0.2.6]
+
+Fixes for Android, Mac and Windows. Install over the old version: your saves and settings stay.
+
+### Fixed
+
+- Battle Team page: if your game isn't in English, your party's card is found again. In 0.2.5 the page could keep showing the QR
+  card (Battle Royal, Battle Tree).
+- Double battles: the buttons and HP plates no longer disappear for a moment after your first Pokémon's move.
+- Android, on-screen stick: a quick pull straight to the side or straight up or down always counts.
+- Android, long sessions: menus no longer get a little slower the longer you play.
+- Save states: if the app closes while it's saving, a complete save state is always left, and it still loads. States made with 0.2.4
+  and 0.2.5 still load.
+- Android, error messages: with a controller, the message after a failed save no longer closes the game by accident.
+- Texture packs: a pack with a broken `pack.json` no longer closes the game at start.
+- Boxes: a stick that doesn't rest exactly in the middle no longer moves the cursor, and B always closes the box list.
+- Bag, Party and Move Learn: an action stops if what you chose changed in the meantime, instead of going to something else.
+- Clothes shops: a tap on the list while the shop's question is still coming up no longer answers that question.
+- Trainer Passport: the last two stamps have their own names, and "Not earned yet." is in the menu's language.
+- Texts: "1er", "2e", hearts and notes that the game writes with its own signs show in the new looks. Texts that name a button use
+  the same sign as the bar below.
+- Trades: X, Y and B on the offers page also work with the lower screen switched off.
+
 ## [0.2.5]
 
 Fixes for Android, Mac and Windows. Install over the old version: your saves and settings stay.

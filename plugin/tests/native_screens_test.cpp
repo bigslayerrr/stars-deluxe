@@ -284,6 +284,9 @@ static void TestPassportFormat(void)
 {
     CHECK(FormatTrainerId(0x2C422D1C) == "534428");     // this save's card
     CHECK(FormatTrainerId(5) == "000005");
+    u32 stampLines = 0;     // each pair of lines used once, the last two change places
+    for (int i = 0; i < PassportPages; i++) stampLines |= 1u << (PassportStampLine(i) - 22) / 2;
+    CHECK(stampLines == 0x7FFF && PassportStampLine(0) == 22 && PassportStampLine(12) == 46 && PassportStampLine(13) == 50 && PassportStampLine(14) == 48);
     CHECK(FormatMoney(27068) == "$27,068");
     CHECK(FormatMoney(0) == "$0");
     CHECK(FormatMoney(999) == "$999");

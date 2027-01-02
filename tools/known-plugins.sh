@@ -6,7 +6,8 @@
 #
 # Reads the release packages (APK, Mac and Windows zips, loose .3gx) below the DIRs, by default the
 # dist folders on this Mac, and adds what is new. Nothing is ever taken off the list, so old
-# packages may be deleted. Paths with "draft" in them never went out and are skipped.
+# packages may be deleted. Paths with "draft" in them never went out and are skipped, except a release
+# folder with a file PUBLIC in it: public versions are made in a folder of that name.
 # --check changes nothing and fails when a release is missing from the list.
 #
 # Where it is called (the Windows workflow has no old packages, so the list is committed):
@@ -21,12 +22,12 @@ set -e
 R="${STARS_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 LIST="${KNOWN_LIST:-$R/emulator/known-files.txt}"
 CHECK=0; [ "$1" = --check ] && { CHECK=1; shift; }
-[ $# -gt 0 ] || set -- "$R"/dist(N) "$R"/.local/retired-apps(N)
+[ $# -gt 0 ] || set -- "$R"/dist(N) "$R"/.local/retired-apps(N) "$R"/../stars-launch-draft/*/dist/release-*/PUBLIC(N:h)
 exec python3 -I - "$LIST" "$CHECK" "$@" <<'EOF'
 import hashlib, os, re, sys, zipfile
 path, check, tops = sys.argv[1], sys.argv[2] == "1", sys.argv[3:]
 WANT = re.compile(r"(?:^|/)(?:usum-onescreen[^/]*\.3gx|lang/([A-Za-z-]+\.json))$")
-VERSION = re.compile(r"\d+\.\d+\.\d+-(?:alpha|beta|test)\.\d+(?:\.\d+)*(?:\.test\d+|-mali\.\d+)?")
+VERSION = re.compile(r"\d+\.\d+\.\d+(?:-(?:alpha|beta|test)\.\d+(?:\.\d+)*(?:\.test\d+|-mali\.\d+)?)?")
 found, releases = {}, {}                      # (sum, name) -> where; version -> sums of its plugin
 
 def add(data, name, where):
@@ -40,10 +41,11 @@ def add(data, name, where):
         releases.setdefault(v.group(0), {}).setdefault(entry[0], where)
 
 for top in tops:
+    public = os.path.exists(os.path.join(top, "PUBLIC"))
     for folder, _, files in os.walk(top):
         for n in sorted(files):
             p = os.path.join(folder, n)
-            if "draft" in p:
+            if "draft" in p and not public:
                 continue
             if n.endswith((".apk", ".zip")):
                 with zipfile.ZipFile(p) as z:

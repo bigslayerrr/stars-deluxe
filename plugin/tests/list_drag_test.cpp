@@ -495,9 +495,10 @@ namespace bag
         void Tab(int, bool = false) { s_chosen++; }
         void Open(int, u16) { s_chosen++; }
         void Close(void) { s_chosen++; }
-        void Choose(int) { s_chosen++; }
-        void Pick(int) { s_chosen++; }
-        void Answer(bool) { s_chosen++; }
+        void Choose(int, u8 = 0, u16 = 0) { s_chosen++; }
+        bool ChoiceChanged(void) const { return false; }
+        void Pick(int, u16 = 0) { s_chosen++; }
+        void Answer(bool, u16 = 0) { s_chosen++; }
         void Cancel(bool = false) { s_chosen++; }
         bool Walking(void) { return false; }
         bool Opening(void) { return false; }

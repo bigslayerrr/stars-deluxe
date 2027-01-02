@@ -8,7 +8,9 @@
 #include <vector>
 
 #include "Settings.hpp"
+#include "LinkGuard.hpp"
 #include "SettingsFile.hpp"
+#include "SettingsMenu.hpp"
 
 struct PowerOff {};
 static std::map<std::string, std::string> s_card;
@@ -69,7 +71,33 @@ using namespace CTRPluginFramework;
 static constexpr const char *SettingsPath = "/usum-onescreen.ini";
 static std::string s_loaded;
 static void WriteLog(const std::string &, bool) {}
+#ifndef TR
+#define TR(key, english, note) (english)
+#endif
+using u64 = uint64_t;
+static u64 s_ms = 100000;
+static u64 osGetTime(void) { return s_ms; }
+static bool s_starsMenu = false, s_setup = false, s_noticeUp = false;
+static std::vector<std::string> s_notices;
+namespace OneScreen
+{
+    enum class NoticeKind { Busy, Done, Problem };
+    static void ShowNotice(const std::string &text, NoticeKind = NoticeKind::Done, unsigned = 120) { s_notices.push_back(text); }
+    static bool StarsMenuShowing(void) { return s_starsMenu; }
+    static bool SetupScreenUp(void) { return s_setup; }
+    static bool NoticeShowing(void) { return s_noticeUp; }
+}
+static void RefreshMenuNames(void) {}
 #include "build/settings_safe.inc"
+static void FileTile(void)
+{
+    namespace SM = OneScreen::SettingsMenu;
+    switch (SM::Quick::File)
+    {
+#include "build/settings_safe_tile.inc"
+    default: break;
+    }
+}
 
 using namespace OneScreen;
 static int s_failures = 0, s_checks = 0;
@@ -79,6 +107,7 @@ static std::string s_where;
 static Settings Start(void)
 {
     s_steps = -1;
+    s_settingsInUse = false;
     LoadSettings();
     std::vector<std::string> warnings;
     const Settings s = ParseSettings(s_loaded, warnings);
@@ -129,6 +158,7 @@ int main()
                 {
                     s_card = left;
                     s_steps = again;
+                    s_settingsInUse = false;
                     try { LoadSettings(); } catch (const PowerOff &) {}
                     CHECK(Theirs(Start()));
                 }
@@ -165,6 +195,75 @@ int main()
     s_card = { { Ini, "" } };
     Start();
     CHECK(s_card[Ini].size() > 1000);
+
+    // What the player reads. A setting that couldn't be written is said once, however often it is changed; written ones say nothing.
+    static const char *const unsaved = "Couldn't save your settings. Is the storage full?";
+    using Notices = std::vector<std::string>;
+    const auto frames = [](int n) { for (int i = 0; i < n; i++) { s_ms += 17; UnsavedNotice(); } };
+    s_where = "notices";
+    s_card = card;
+    s_unsaved = false;          // the checks above left it set
+    frames(100);
+    for (int i = 0; i < 6; i++) { CHECK(SaveSetting("speed", "instant_text", i % 2 ? "on" : "off", text)); frames(5); }
+    CHECK(s_notices.empty());
+    for (int fault = 0; fault < 2; fault++)
+    {
+        s_where = fault ? "notices, can't be read" : "notices, full";
+        (fault ? s_unread : s_full) = true;
+        s_notices.clear(); s_ms += 60000;
+        for (int i = 0; i < 40; i++) { CHECK(!SaveSetting("speed", "instant_text", i % 2 ? "on" : "off", text)); frames(20); }
+        CHECK(s_notices == Notices{ unsaved });
+        s_ms += 60000; frames(100);
+        CHECK(s_notices.size() == 1);                                       // nothing by itself later
+        CHECK(!SaveSetting("speed", "instant_text", "off", text)); frames(100);
+        CHECK(s_notices == (Notices{ unsaved, unsaved }));                  // changed again a minute later
+        // Under the Stars menu, the setup or "Saving..." nobody would see it: after them.
+        for (bool *over : { &s_starsMenu, &s_setup, &s_noticeUp })
+        {
+            s_notices.clear(); s_ms += 60000;
+            *over = true;
+            for (int i = 0; i < 3; i++) { CHECK(!SaveSetting("speed", "instant_text", "off", text)); frames(300); }
+            CHECK(s_notices.empty());
+            *over = false; frames(300);
+            CHECK(s_notices == Notices{ unsaved });
+        }
+        s_full = s_unread = false;
+        s_notices.clear(); s_ms += 60000;
+        CHECK(SaveSetting("speed", "instant_text", "on", text)); frames(100);
+        CHECK(s_notices.empty());
+    }
+    // The Quick tab's tile: "read again" only when the settings in use are the file's.
+    s_where = "read again";
+    s_notices.clear(); FileTile();
+    CHECK(s_notices == Notices{ "Settings read again" });
+    s_notices.clear(); s_unread = true; FileTile(); s_unread = false;
+    CHECK(s_notices == Notices{ "Couldn't read the settings" });
+    s_notices.clear(); FileTile();                                          // unread once only
+    CHECK(s_notices == Notices{ "Settings read again" });
+    s_notices.clear(); s_card.clear(); FileTile();                          // no file: a new one
+    CHECK(s_notices == Notices{ "Settings read again" } && s_card[Ini].size() > 1000);
+    s_notices.clear(); s_card.clear(); s_full = true; FileTile(); s_full = false;
+    CHECK(s_notices == Notices{ "Couldn't read the settings" });
+
+    // Read again while the file can't be read: nothing the player has goes away. The defaults only at a start.
+    s_where = "kept";
+    s_card = card;
+    CHECK(Theirs(Start()));
+    const std::string mine = s_loaded;
+    for (int i = 0; i < 3; i++)
+    {
+        s_loaded = "in use";
+        s_unread = true; FileTile();
+        CHECK(s_loaded == "in use" && !LoadSettings() && s_loaded == "in use" && s_card[Ini] == card.at(Ini));
+        s_unread = false; FileTile();                                       // and read once it can be
+        CHECK(s_loaded == mine);
+    }
+    s_unread = true; s_settingsInUse = false; s_loaded = "x";
+    CHECK(!LoadSettings() && s_loaded.empty());                             // a start: the defaults, as before
+    s_loaded = "changed since";
+    CHECK(!LoadSettings() && s_loaded == "changed since");                  // and what is changed after that stays too
+    s_unread = false;
+    CHECK(LoadSettings() && s_loaded == mine);
 
     std::printf("settings_safe_test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures ? 1 : 0;

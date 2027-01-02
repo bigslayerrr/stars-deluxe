@@ -660,6 +660,31 @@ namespace OneScreen
         const ListDrag::Touch t = s_bagDrag.Step(list && !InputModalBlocks(), touching, tapX, tapY,
                                                  (u32)snap.bagPocket | (snap.bagPick ? 256u : 0u) | (u32)snap.bagItemCount << 9,
                                                  (u32)menu.BagCursor() | (u32)menu.BagTop() << 8);
+        // Same count/cursor/pocket does not mean the same items. Remember exact
+        // ordered IDs until lift; returning to a previous order does not re-arm it.
+        static u16 bagDownIds[64] = {};
+        static unsigned bagDownCount = 0, bagUpFrames = 0;
+        static bool trackingBag = false, sameBag = false;
+        if (t.began)
+        {
+            trackingBag = list && !snap.bagPick;
+            sameBag = trackingBag && snap.bagItemCount <= 64;
+            bagDownCount = snap.bagItemCount;
+            if (sameBag)
+                for (unsigned i = 0; i < bagDownCount; ++i) bagDownIds[i] = snap.bagItems[i].id;
+        }
+        if (trackingBag && sameBag)
+        {
+            sameBag = list && !snap.bagPick && snap.bagItemCount == bagDownCount;
+            for (unsigned i = 0; sameBag && i < bagDownCount; ++i)
+                sameBag = snap.bagItems[i].id == bagDownIds[i];
+        }
+        const bool allowBagLift = !trackingBag || sameBag;
+        if (trackingBag)
+        {
+            bagUpFrames = touching ? 0u : bagUpFrames + 1u;
+            if (!list || bagUpFrames >= ListDrag::LiftFrames) trackingBag = false;
+        }
         // On the Bag's list by the drag's own reading of the finger: a touch lost for a frame is still the same one there.
         if (list ? t.began : began) s_late = page == Screens::BattlePage::Command || page == Screens::BattlePage::Moves ? gone : !settled;
         if (list)
@@ -674,7 +699,7 @@ namespace OneScreen
                 if (!onPrompt) s_bagDrag.Rows(menu.DragPitch((s32)ox, (s32)oy, snap) * (panel ? 1.f : BattleScale()));
             }
             if (t.rows != 0 && !menu.DragBag(t.rows, snap)) s_bagDrag.AtEnd();
-            tapped = t.tap && t.sure;
+            tapped = t.tap && t.sure && allowBagLift;
             tapX = t.x; tapY = t.y;
         }
         // styled too: with a battle layout other than bar its taps were taken from the game but

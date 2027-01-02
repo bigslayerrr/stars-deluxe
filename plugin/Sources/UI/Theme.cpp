@@ -863,21 +863,34 @@ namespace Theme
     void DropPromptHits(void) { if (s_promptSink != nullptr) s_promptSink->clear(); }
     bool HitPrompt(const std::vector<PromptHit> &hits, s32 x, s32 y, Button &out)
     {
-        // Inside a prompt first (they sit 2 px apart: the slack let a tap on B pick Y), then the
-        // nearest one within a few pixels.
+        // Real ink wins over another prompt's touch padding, on both axes.
+        // Keep draw order as the tie-break for a genuine overlap.
         for (const PromptHit &h : hits)
-            if (x >= h.r.x && x < h.r.Right() && y >= h.r.y - 5 && y < h.r.Bottom() + 5)
+            if (!h.r.Empty() && x >= h.r.x && x < h.r.Right() && y >= h.r.y && y < h.r.Bottom())
             {
                 out = h.button;
                 return true;
             }
+        // Only the existing slack (4 horizontal, 5 vertical). Measure distance
+        // to the nearest pixel *in* each rectangle, not its centre: prompts of
+        // different widths must not steal one another's adjacent margin.
+        s32 best = 42; // maximum permitted squared distance is 4*4+5*5=41.
+        bool found = false;
         for (const PromptHit &h : hits)
-            if (x >= h.r.x - 4 && x < h.r.Right() + 4 && y >= h.r.y - 5 && y < h.r.Bottom() + 5)
+        {
+            if (h.r.Empty() || x < h.r.x - 4 || x >= h.r.Right() + 4 ||
+                y < h.r.y - 5 || y >= h.r.Bottom() + 5) continue;
+            const s32 dx = x < h.r.x ? h.r.x - x : x >= h.r.Right() ? x - h.r.Right() + 1 : 0;
+            const s32 dy = y < h.r.y ? h.r.y - y : y >= h.r.Bottom() ? y - h.r.Bottom() + 1 : 0;
+            const s32 distance = dx * dx + dy * dy;
+            if (distance < best)
             {
+                best = distance;
                 out = h.button;
-                return true;
+                found = true;
             }
-        return false;
+        }
+        return found;
     }
 
     static std::vector<RowHit> *s_rowSink = nullptr;

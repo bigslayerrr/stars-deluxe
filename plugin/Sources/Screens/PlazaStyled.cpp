@@ -50,7 +50,7 @@ namespace Screens
     }
     static const Font StateFont = { 19.f, 1000, false, 0.f, 0.f, 0.5f };
 
-    static void Plate(const Pen &pen, const Tone &k, int i)
+    static void Plate(const Pen &pen, const Tone &k, int i, bool key = true)
     {
         const float x = InX(k.honey), y = PlateY + PlateStep * (float)i, w = InW(k.honey), room = w - 141.f - 124.f;
         pen.Slice(k.honey ? (i ? "hc_pz_trade" : "hc_pz_battle") : i ? "pz_trade" : "pz_battle", x, y);
@@ -60,7 +60,7 @@ namespace Screens
         Lines(pen, i ? TR("online.link_trade.sub", "Swap Pokémon with a guest", "Under Link Trade on the Plaza card. Max 32")
                      : TR("online.link_battle.sub", "Single or Double, with a guest", "Under Link Battle on the Plaza card. Max 32"),
               x + 143.f, y + 108.f, Font{ 22.f, 800, false, 2.2f, 2.f, 0.f }, room + 8.f, 17.f, 18.f, k.ink);
-        KeyCap(pen, k, i ? Button::Y : Button::X, x + w - 80.f, y + 75.f);
+        if (key) KeyCap(pen, k, i ? Button::Y : Button::X, x + w - 80.f, y + 75.f);
     }
 
     // --- The guests ---
@@ -169,10 +169,13 @@ namespace Screens
         const std::string party = PartyWord(), leave = LeaveWord();
         const float partyW = HintWidth(Button::L, party);
         const float selectX = 48.f + partyW + 14.f;
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 2 && !v.held; i++)
             UI::Theme::AddPromptHit(DZ::SpotRect(right + x, PlateY + PlateStep * (float)i, w, PlateH), i ? Button::Y : Button::X);
-        UI::Theme::AddPromptHit(DZ::SpotRect(left + 48.f, FootY, partyW, 46.f), Button::L);
-        UI::Theme::AddPromptHit(DZ::SpotRect(left + selectX, FootY, HintWidth(Button::Select, leave), 46.f), Button::Select);
+        if (!v.held)
+        {
+            UI::Theme::AddPromptHit(DZ::SpotRect(left + 48.f, FootY, partyW, 46.f), Button::L);
+            UI::Theme::AddPromptHit(DZ::SpotRect(left + selectX, FootY, HintWidth(Button::Select, leave), 46.f), Button::Select);
+        }
 
         if (!UI::Slices::On(canvas)) return;
         DZ::Begin(canvas);
@@ -187,7 +190,8 @@ namespace Screens
         const Pen dock = fromRight(0.f);
         Dock(dock, k);
         Flower(dock, k, "corner", honey ? PanelX + 564.f : PanelX - 86.f, honey ? -14.f : -10.f);
-        for (int i = 0; i < 2; i++) Plate(fromRight(0.05f + 0.05f * (float)i), k, i);
+        // Behind an invite of the game's: pale, no key on them (Y joins there), no hints at the foot.
+        for (int i = 0; i < 2; i++) Plate(fromRight(0.05f + 0.05f * (float)i).Faded(v.held ? 0.6f : 1.f), k, i, !v.held);
         const float cx = x + w / 2.f;
         if (v.guests.empty()) Flower(in(atRight, 0.2f, 0.f, 0.f), k, "spray", cx - 220.f, 590.f);
         else
@@ -198,6 +202,7 @@ namespace Screens
 
         Title(in(atLeft, 0.f, 0.f, -60.f), k, TR("online.festival_plaza", "Festival Plaza", "Header tab over the Plaza. Max 20"), "hc_t_ticket_36");
         Connection(in(atLeft, 0.05f, 0.f, -60.f), k, v.connection, v.offline);
+        if (v.held) return;
         const Pen foot = in(atLeft, 0.3f, 0.f, 60.f);
         Hint(foot, 48.f, FootY, Button::L, party);
         Hint(foot, selectX, FootY, Button::Select, leave);

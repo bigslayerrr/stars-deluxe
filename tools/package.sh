@@ -48,12 +48,12 @@ sed -e "s#docs/PLAYING.md#PLAYING.md#g" \
     -e 's#`plugin/THIRD-PARTY.md`#`licenses/THIRD-PARTY.md`#' \
     -e 's#`emulator/stars-deluxe.patch`#`source/stars-deluxe.patch`#' README.md > "$OUT/README.md"
 
-# The app's corresponding source: Azahar at its tag plus our patch (GPLv2 or later).
+# The app's corresponding source: Azahar at its tag plus our patch (GPLv3 or later as a whole).
 cp emulator/stars-deluxe.patch emulator/dynarmic.patch emulator/README.md "$OUT/source/"
 cat > "$OUT/source/SOURCE.txt" <<EOF
 Stars Deluxe $V
 
-The app is Azahar (https://github.com/azahar-emu/azahar, GPLv2 or later), tag 2126.2, with
+The app is Azahar (https://github.com/azahar-emu/azahar; GPLv3 or later as a whole, most files GPLv2 or later), tag 2126.2, with
 stars-deluxe.patch applied (and dynarmic.patch in externals/dynarmic); build steps in README.md here. The plugin's source is
 plugin-source.tar.gz (commit $(git rev-parse --short HEAD)).
 EOF

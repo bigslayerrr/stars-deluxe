@@ -4,6 +4,7 @@
 #include "Panel.hpp"
 #include "Screens/PromptTaps.hpp"
 
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -13,6 +14,7 @@
 #include "Box.hpp"
 #include "Lang.hpp"
 #include "Party.hpp"
+#include "SceneStack.hpp"
 #include "SpeciesData.hpp"
 #include "LinkGuard.hpp"
 #include "Screens/OnlineBattle.hpp"
@@ -158,6 +160,21 @@ namespace OneScreen
         return out.empty() ? SpeciesName(mon.species) : out;
     }
 
+    // A Battle Box team's name as the game's card shows it (UTF-8, as TeamSelectRead).
+    static std::string BoxTeamName(u32 data, int team)
+    {
+        u16 units[12] = {};
+        for (int i = 0; i < 11; i++)
+        {
+            u16 c = 0;
+            Process::Read16(data + 0x440 + team * 0x16 + i * 2, c);
+            units[i] = c;
+        }
+        char text[12 * 12];
+        Utf16ToUtf8(units, 11, text, sizeof(text));
+        return text;
+    }
+
     // The six of the team named `team`: the party, or a Battle Box team (Savedata::BOX data:
     // names at 0x440, 0x16 bytes each; slots at 0x4C4, 6 x u16 per team, box << 8 | slot).
     // `box`: the Battle Box team (0..5) when the list's place says which, PartyTeam for the party,
@@ -178,17 +195,7 @@ namespace OneScreen
         for (int t = 0; t < 6; t++)
         {
             if (box != AnyTeam && t != box) continue;
-            u16 units[12] = {};
-            for (int i = 0; i < 11; i++)
-            {
-                u16 c = 0;
-                Process::Read16(data + 0x440 + t * 0x16 + i * 2, c);
-                units[i] = c;
-            }
-            std::string name;
-            for (int i = 0; i < 11 && units[i] != 0; i++)
-                name += units[i] < 0x80 ? (char)units[i] : '?';
-            if (box == AnyTeam && name != team) continue;
+            if (box == AnyTeam && BoxTeamName(data, t) != team) continue;
             for (int k = 0; k < 6; k++)
             {
                 u16 v = 0xFFFF;
@@ -310,7 +317,7 @@ namespace OneScreen
         qr.qr = true;
         ring.push_back(qr);
         TeamSlot party;
-        party.name = "Party";
+        party.name = TR("pc.party", "Party", "PC: heading over the party's column. Max 10");   // until the game's own word was seen
         party.box = PartyTeam;
         Pk7 mons[6];
         party.count = ReadTeam("Party", PartyTeam, sceneManager, mons);
@@ -322,13 +329,7 @@ namespace OneScreen
         {
             TeamSlot slot;
             slot.box = t;
-            for (int i = 0; i < 11; i++)
-            {
-                u16 c = 0;
-                Process::Read16(data + 0x440 + t * 0x16 + i * 2, c);
-                if (c == 0) break;
-                slot.name += c < 0x80 ? (char)c : '?';
-            }
+            slot.name = BoxTeamName(data, t);
             for (int k = 0; k < 6; k++)
             {
                 u16 v = 0xFFFF;
@@ -339,8 +340,31 @@ namespace OneScreen
         }
         return ring;
     }
+    // The game's own number of the card in the middle, in any language: 0 the QR card, 1 the party, then the teams. Its page
+    // list (an object of the main code) has the number of cards and the place, a float that runs while the list turns.
+    // Names can't say it: two teams share one, a team is called "Party", and on the QR card the last team's name can
+    // still be read. -1: no such list, or one of another length than ours.
+    static int GamePlace(u32 sceneManager, int cards)
+    {
+        static const u32 VtPageList = 0x00647920, ListCards = 0x98, ListPlace = 0xA0;
+        u32 manager = 0;
+        if (!Process::Read32(sceneManager, manager) || manager == 0) return -1;
+        for (u32 i = 0; i < SceneStackSlots; i++)
+        {
+            u32 object = 0, vt = 0, count = 0, bits = 0;
+            if (!Process::Read32(manager + 4 * i, object) || object == 0) break;
+            if (!Process::Read32(object, vt) || vt != VtPageList) continue;
+            if (!Process::Read32(object + ListCards, count) || !Process::Read32(object + ListPlace, bits)) continue;
+            float place = -1.f;
+            std::memcpy(&place, &bits, 4);
+            if ((int)count != cards || !(place > -0.5f && place < cards - 0.5f)) continue;
+            return (int)(place + 0.5f);
+        }
+        return -1;
+    }
     static std::vector<TeamSlot> s_ring;
     static bool s_ringRead = false;
+    static bool s_partyNamed = false;           // the party's card was seen: s_ring has the game's own word for it
     static int s_ringIndex = -1, s_turnDir = 0;
     static u32 s_turnKeys = 0;
     static std::string s_ruleText;              // the format picked last on RegulationSelect
@@ -456,8 +480,28 @@ namespace OneScreen
             {
                 s_ring = ReadRing(sceneManager);
                 s_ringRead = true;
+                s_partyNamed = false;
             }
-            const int index = TeamRingStep(s_ring, s_ringIndex, now.team, now.unset, s_turnDir);
+            bool mons = false;
+            for (const std::string &level : levels) mons = mons || !level.empty();
+            const int place = GamePlace(sceneManager, (int)s_ring.size());
+            const int index = place >= 0 ? place : TeamRingStep(s_ring, s_ringIndex, now.team, now.unset, s_turnDir, mons && !s_partyNamed);
+            if (index >= 0 && s_ring[index].box == PartyTeam)
+            {
+                // The name just read can still be the card's before: another team's, or the placeholder.
+                bool own = place < 0 || (!s_partyNamed && mons && !now.unset && now.team.find_first_not_of("0123456789") != std::string::npos);
+                for (const TeamSlot &slot : s_ring) own = own && (place < 0 || slot.box == PartyTeam || slot.name != now.team);
+                if (own)
+                {
+                    s_ring[index].name = now.team;
+                    s_partyNamed = true;
+                }
+            }
+            if (place >= 0 && !s_ring[place].name.empty())
+            {
+                now.team = s_ring[place].name;
+                now.unset = false;
+            }
             if (index >= 0 && s_ringIndex >= 0 && index != s_ringIndex)
             {
                 const int n = (int)s_ring.size(), fwd = ((index - s_ringIndex) % n + n) % n;

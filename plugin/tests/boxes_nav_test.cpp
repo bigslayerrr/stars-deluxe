@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "BoxData.hpp"
+#include "MenuInputPolicy.hpp"
 
 using namespace OneScreen;
 typedef int32_t s32;
@@ -42,7 +43,8 @@ static bool Styled(const View &) { return s_styled; }
 static bool ActionRunning(void) { return false; }
 static void ButtonsActionSet(u32 keys) { s_keys = keys; }
 static void InputCaptureBegin(u32, bool, bool) {}
-static void CaptureRealStick(s32 &x, s32 &y) { x = y = 0; }
+static s32 s_stickX = 0, s_stickY = 0;
+static void CaptureRealStick(s32 &x, s32 &y) { x = s_stickX; y = s_stickY; }
 static int s_opened = 0;
 static bool s_details = false;
 static void OpenPicker(std::vector<std::string> &) { s_opened++; }
@@ -156,6 +158,20 @@ int main()
     Keys(Key::Y, 3);
     CHECK(!s_details && s_ran.size() == 1);
     s_keys = 0; s_navPressFrames = 0;
+    // A stick that rests beside the middle holds no direction; a real push does, until it is let go. One pushed over since the
+    // page before counts only once it has been back.
+    {
+        NavHeldDirs(0, true);
+        for (s32 v : { -47, -30, 0, 30, 47 }) { s_stickX = v; s_stickY = -v; CHECK(NavHeldDirs(0) == 0); }
+        s_stickX = 150; s_stickY = 20; CHECK(NavHeldDirs(0) == BoxNavRight);
+        s_stickX = 45; CHECK(NavHeldDirs(0) == BoxNavRight);
+        s_stickX = 30; CHECK(NavHeldDirs(0) == 0);
+        s_stickX = 0; s_stickY = 150; CHECK(NavHeldDirs(0, true) == 0 && NavHeldDirs(0) == 0);
+        s_stickY = 0; CHECK(NavHeldDirs(0) == 0);
+        s_stickY = 150; CHECK(NavHeldDirs(0) == BoxNavUp);
+        CHECK(NavHeldDirs(Key::DPadLeft) == BoxNavLeft);
+        s_stickY = 0; CHECK(NavHeldDirs(Key::DPadLeft | Key::DPadRight) == 0 && NavHeldDirs(0) == 0);
+    }
     std::printf("boxes_nav_test: %d checks, %d failed\n", s_checks, s_fail);
     return s_fail != 0;
 }

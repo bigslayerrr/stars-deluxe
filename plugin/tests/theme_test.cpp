@@ -771,6 +771,10 @@ static void TestGlyphPrompts(const char *previewDir)
             CHECK(Theme::FormatPromptText("Back Berry XL") == "Back Berry XL");
             CHECK(Theme::FormatPromptText("Start+Select") == (f == 0 ? std::string("Start+Select") :
                 std::string(expected[f][6]) + "+" + expected[f][7]));
+            // A sentence with places for its keys: the bar's signs go in, nothing else is touched.
+            CHECK(Theme::KeyText("A tap, or {a}. Hold {b}: B-side, {x}{y}") ==
+                std::string("A tap, or ") + expected[f][0] + ". Hold " + expected[f][1] + ": B-side, " + expected[f][2] + expected[f][3]);
+            CHECK(Theme::KeyText("{count} {a") == "{count} {a");
             CHECK(Theme::FormatPanelHint("A holds X (L+R shows it)") ==
                 std::string("A holds X (") + expected[f][4] + "+" + expected[f][5] + " shows it)");
             auto draw = [&](Canvas &target) {

@@ -29,6 +29,7 @@ namespace UI
     static u32 s_keptBytes = 0;                 // computed from the parts
     static s32 s_heapDelta = 0;                 // heap in use after - before
 
+    static bool s_taskStartFailed = false;       // plugin thread only
     static bool s_logged = false;               // plugin thread
 
     static u32 KeptBytes(const GameAssets &a)
@@ -347,7 +348,11 @@ namespace UI
             return;
         }
         s_state.store((int)AssetsState::Loading, std::memory_order_release);
-        s_task->Start();
+        if (s_task->Start() != 0)
+        {
+            s_taskStartFailed = true;    // no allocation when a task cannot start
+            s_state.store((int)AssetsState::Failed, std::memory_order_release);
+        }
     }
 
     void AssetsUpdate(const std::string &scene, std::vector<std::string> &log)
@@ -371,6 +376,8 @@ namespace UI
         if (s_logged || (state != AssetsState::Ready && state != AssetsState::Failed))
             return;
         s_logged = true;
+        if (s_taskStartFailed)
+            log.push_back("assets: load task could not start, fallback look");
         log.insert(log.end(), s_taskLog.begin(), s_taskLog.end());
         s_taskLog.clear();
         s_taskLog.shrink_to_fit();

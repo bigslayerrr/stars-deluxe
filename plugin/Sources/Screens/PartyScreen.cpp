@@ -1535,7 +1535,9 @@ namespace OneScreen
         if (game != want && s_pickSteps < 24 && !(realHeld & ((u32)Key::DPadUp | (u32)Key::DPadDown | (u32)Key::DPadLeft | (u32)Key::DPadRight | (u32)Key::CPad)))
         {
             // The game's grid: two columns, screen position = row * 2 + column.
-            const u32 key = (game % 2) != (want % 2) ? (want % 2 > game % 2 ? (u32)Key::DPadRight : (u32)Key::DPadLeft)
+            // Beside the last of 3 or 5 there is no place, and the game's cursor stays: a row up first.
+            const u32 key = (game % 2) != (want % 2) && (game ^ 1) >= count ? (u32)Key::DPadUp
+                            : (game % 2) != (want % 2) ? (want % 2 > game % 2 ? (u32)Key::DPadRight : (u32)Key::DPadLeft)
                             : (want > game ? (u32)Key::DPadDown : (u32)Key::DPadUp);
             PickPress(key, keys, 11);
             s_pickSteps++;

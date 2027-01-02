@@ -202,7 +202,13 @@ namespace OneScreen
     // LearnerUnclear when more than one learns it now (two of a kind levelling up together): the pointers may name either, or a third,
     // and the row picked on one's moves is the row forgotten on the other's. Then our page stays away and the game asks itself.
     static bool s_unclear = false;
-    static std::map<u32, std::vector<LevelMove>> s_learnsets;     // species | form << 16
+    static std::map<u32, std::vector<LevelMove>> s_learnsets;     // species | form << 16, as they are in the game's file
+
+    static std::vector<LevelMove> Taught(u16 species, u8 form, std::vector<LevelMove> moves)
+    {
+        (void)species; (void)form;
+        return moves;
+    }
 
     static int PickFromLearnsets(u32 sceneManager, u16 move, std::vector<std::string> &log)
     {
@@ -251,7 +257,7 @@ namespace OneScreen
             c.id = mon.partyIndex;
             c.level = mon.level;
             for (int i = 0; i < 4; i++) c.moves[i] = mon.moves[i];
-            c.learnLevel = it != s_learnsets.end() ? LearnLevel(it->second, move, mon.level) : 0;
+            c.learnLevel = it != s_learnsets.end() ? LearnLevel(Taught(mon.species, form, it->second), move, mon.level) : 0;
             party.push_back(c);
             line += Utils::Format(" %u:%u L%u@%u", c.id, mon.species, c.level, c.learnLevel);
         }

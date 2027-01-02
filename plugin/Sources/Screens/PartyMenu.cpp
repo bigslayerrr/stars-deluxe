@@ -231,6 +231,13 @@ namespace OneScreen
         const bool dragged = m_dragged;     // a drag moved the pick: the first A only confirms it, as a tap on its row does
         m_dragged = false;
         const int count = in.count;
+        // The party may shrink while choosing a destination. Never restore a missing
+        // cursor or swap a different Pokémon into its place.
+        if (m_page == PartyPage::Swap && (m_swapFrom < 0 || m_swapFrom >= count))
+        {
+            Reset(count);
+            return cmd;
+        }
         if (count <= 0)
             return cmd;
         if (m_cursor >= count)

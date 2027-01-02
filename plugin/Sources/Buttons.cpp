@@ -4,6 +4,7 @@
 
 #include "Fps60.hpp"
 #include "InputCapture.hpp"
+#include "MenuPadFresh.hpp"
 #include "PcAnywhereRules.hpp"
 
 namespace OneScreen
@@ -38,6 +39,8 @@ namespace OneScreen
     // The latest read before masking (real input plus injected), for plugin menus.
     static volatile u32 s_realHeld = 0, s_realPrevHeld = 0, s_realPressed = 0;
     static volatile s16 s_realStickX = 0, s_realStickY = 0;
+    static volatile bool s_menuPadSeen = false;
+    static volatile u32 s_menuPadFrame = 0;
 
     // Keys from the action layer, added after capture, with their own edges.
     static volatile u32 s_actionKeys = 0;
@@ -192,6 +195,8 @@ namespace OneScreen
             s_realHeld = held;
             s_realStickX = out[0].stickX;
             s_realStickY = out[0].stickY;
+            s_menuPadFrame = s_frameNo;
+            s_menuPadSeen = true;
         }
         // Evaluate all against the same unmasked input. If combos overlap,
         // photo takes priority, then save, then PC.
@@ -430,17 +435,17 @@ namespace OneScreen
 
     u32 CaptureRealHeld(void)
     {
-        return InputModalBlocks() ? 0 : s_realHeld;
+        return InputModalBlocks() || !MenuPadFresh(s_menuPadSeen, s_frameNo, s_menuPadFrame) ? 0 : s_realHeld;
     }
 
     u32 CaptureRealPressed(void)
     {
-        return InputModalBlocks() ? 0 : s_realPressed;
+        return InputModalBlocks() || !MenuPadFresh(s_menuPadSeen, s_frameNo, s_menuPadFrame) ? 0 : s_realPressed;
     }
 
     void CaptureRealStick(s32 &x, s32 &y)
     {
-        if (InputModalBlocks()) { x = y = 0; return; }
+        if (InputModalBlocks() || !MenuPadFresh(s_menuPadSeen, s_frameNo, s_menuPadFrame)) { x = y = 0; return; }
         x = s_realStickX;
         y = s_realStickY;
     }

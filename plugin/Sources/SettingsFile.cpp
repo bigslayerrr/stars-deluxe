@@ -306,64 +306,62 @@ namespace OneScreen
         return true;
     }
 
+    // Migrate only the one canonical, marked setting. Finding a value in another
+    // section and then writing the first matching key in this section can undo a
+    // player's deliberate choice. In ambiguous or future files, prefer no write.
+    static bool MigrateMarkedDefault(std::string &text, const char *section,
+                                     const char *key, const char *oldComment, const char *newComment,
+                                     const char *oldValue, const char *alias, const char *newValue)
+    {
+        auto lines = SplitLines(text);
+        size_t marker = lines.size(), target = lines.size(), occurrences = 0;
+        std::string here;
+        bool after = false;
+        for (size_t i = 0; i < lines.size(); ++i)
+        {
+            const std::string content = Content(lines[i].body, i == 0);
+            std::string name;
+            if (IsHeader(content, name)) { here = name; after = false; continue; }
+            if (lines[i].body == oldComment && here == section)
+            {
+                if (marker != lines.size()) return false;
+                marker = i; after = true; continue;
+            }
+            if (content.empty()) continue;
+            if (IsKey(content, key))
+            {
+                ++occurrences;
+                if (after && here == section) target = i;
+            }
+            after = false;
+        }
+        if (marker == lines.size() || target == lines.size() || occurrences != 1)
+            return false;
+        lines[marker].body = newComment;
+        const std::string &raw = lines[target].body;
+        const std::string value = Lower(Trim(raw.substr(raw.find('=') + 1)));
+        // Inline annotations are an explicit edit in an otherwise stock template.
+        if (value == oldValue || (alias && value == alias))
+            lines[target].body = ReplaceValue(raw, false, newValue);
+        std::string result;
+        for (const auto &l : lines) result += l.body + l.eol;
+        text.swap(result);
+        return true;
+    }
+
     bool MigrateOldUiStyleDefault(std::string &text)
     {
-        static const char *const Old = "; Look of the redesigned screens: current, d (Alola Edge) or e (Hau'oli Honeycomb).";
-        static const char *const New = "; Look of the redesigned screens: d (Alola Edge, default), e (Hau'oli Honeycomb) or current.";
-        const size_t at = text.find(Old);
-        if (at == std::string::npos || (at > 0 && text[at - 1] != '\n'))
-            return false;
-        const size_t end = at + std::strlen(Old);
-        if (end < text.size() && text[end] != '\n' && text[end] != '\r')
-            return false;
-        text = text.substr(0, at) + New + text.substr(end);
-        // Under the old comment, current was the default nobody picked (the menu that sets it was
-        // never in a build): it becomes d. d or e stay.
-        bool current = false;
-        for (size_t pos = 0; pos < text.size();)
-        {
-            const size_t nl = text.find('\n', pos);
-            const size_t stop = nl == std::string::npos ? text.size() : nl;
-            std::string line;
-            for (size_t i = pos; i < stop; i++)
-                if (text[i] != ' ' && text[i] != '\t' && text[i] != '\r')
-                    line += (char)std::tolower((unsigned char)text[i]);
-            if (line.compare(0, 9, "ui_style=") == 0)
-                current = line == "ui_style=current" || line == "ui_style=classic";
-            pos = stop + 1;
-        }
-        if (current)
-            text = SetIniValue(text, "display", "ui_style", "d");
-        return true;
+        return MigrateMarkedDefault(text, "display", "ui_style",
+            "; Look of the redesigned screens: current, d (Alola Edge) or e (Hau'oli Honeycomb).",
+            "; Look of the redesigned screens: d (Alola Edge, default), e (Hau'oli Honeycomb) or current.",
+            "current", "classic", "d");
     }
 
     bool MigrateOldBattleSizeDefault(std::string &text)
     {
-        static const char *const Old = "; Battle display size: medium (default), small (80 %, each part toward its corner),";
-        static const char *const New = "; Battle display size: small (default: 80 %, each part toward its corner), medium,";
-        const size_t at = text.find(Old);
-        if (at == std::string::npos || (at > 0 && text[at - 1] != '\n'))
-            return false;
-        const size_t end = at + std::strlen(Old);
-        if (end < text.size() && text[end] != '\n' && text[end] != '\r')
-            return false;
-        text = text.substr(0, at) + New + text.substr(end);
-        // The value as it is now, whatever its spacing or case: every `battle_size =` line.
-        bool medium = false;
-        for (size_t pos = 0; pos < text.size();)
-        {
-            const size_t nl = text.find('\n', pos);
-            const size_t stop = nl == std::string::npos ? text.size() : nl;
-            std::string line;
-            for (size_t i = pos; i < stop; i++)
-                if (text[i] != ' ' && text[i] != '\t' && text[i] != '\r')
-                    line += (char)std::tolower((unsigned char)text[i]);
-            if (line.compare(0, 12, "battle_size=") == 0)
-                medium = line == "battle_size=medium";
-            pos = stop + 1;
-        }
-        if (medium)
-            text = SetIniValue(text, "battle", "battle_size", "small");
-        return true;
+        return MigrateMarkedDefault(text, "battle", "battle_size",
+            "; Battle display size: medium (default), small (80 %, each part toward its corner),",
+            "; Battle display size: small (default: 80 %, each part toward its corner), medium,",
+            "medium", nullptr, "small");
     }
 }

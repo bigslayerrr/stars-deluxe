@@ -61,6 +61,8 @@ namespace OneScreen
                 u16 Advance(u32 cp, u16 weight)
                 {
                     // Drawn as these: Record::Text2.
+                    if (cp == 0xE08A) return (u16)(Advance('e', weight) + Advance('r', weight));
+                    cp = cp == 0xE0A6 ? 'e' : cp == 0xE092 ? 0x2665 : cp == 0xE09A ? 0x266A : cp;
                     cp = cp == 0xE08E ? 0x2642 : cp == 0xE08F ? 0x2640 : cp == 0xE08D ? 0x2026 : cp == 0xE07F || cp == 0x202F ? 0xA0 : cp;
                     const u16 *table = weight >= 950 ? kNunitoAdvance1000 : weight >= 850 ? kNunitoAdvance900 : kNunitoAdvance800;
                     const u16 *end = kNunitoCodes + sizeof(kNunitoCodes) / sizeof(kNunitoCodes[0]);
@@ -231,7 +233,10 @@ namespace OneScreen
                     float w = 0.f;
                     for (size_t i = 0; i < text.size();)
                     {
-                        const u32 cp = NextCode(text, i);
+                        u32 cp = NextCode(text, i);
+                        // The small "er" and "e" of French go out as plain letters (Record::Text2).
+                        if (cp == 0xE08A) { w += TextWidth("er", style); continue; }
+                        if (cp == 0xE0A6) cp = 'e';
                         const int g = GameGlyph(*f, cp);
                         if (g >= 0)
                         {

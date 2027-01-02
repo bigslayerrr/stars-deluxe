@@ -743,6 +743,19 @@ static void Data(void)
             raw = raw || o.s.find("\xEE\x82") != std::string::npos;
         }
         CHECK(sign && !raw);
+        // French "1er", "2e", an Italian heart and note: as letters and signs, as wide as they are drawn.
+        {
+            UI::Plate::Font f;
+            CHECK(UI::Plate::TextWidth("1\xEE\x82\x8A", f) == UI::Plate::TextWidth("1er", f) && UI::Plate::TextWidth("2\xEE\x82\xA6", f) == UI::Plate::TextWidth("2e", f));
+        }
+        v.mon.name = "1\xEE\x82\x8A 2\xEE\x82\xA6 \xEE\x82\x92\xEE\x82\x9A";
+        sign = raw = false;
+        for (const Op &o : Draw(v))
+        {
+            sign = sign || o.s == "1er 2e \xE2\x99\xA5\xE2\x99\xAA";
+            raw = raw || o.s.find("\xEE\x82") != std::string::npos;
+        }
+        CHECK(sign && !raw);
     }
     // Natures: Hardy none; Lonely +Atk -Def; Adamant +Atk -SpA; Timid +Spe -Atk; Bashful none; Quirky none; Careful +SpD -SpA.
     int up = -1, down = -1;

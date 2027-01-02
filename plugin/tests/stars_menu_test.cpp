@@ -37,6 +37,10 @@ namespace OneScreen
 #define s_realPressed s_pressed
 #define s_realTouching s_touch
     u16 s_realX = 0, s_realY = 0;
+    // The pad's reading here is always this frame's.
+    static const bool s_menuPadSeen = true;
+    static const u32 s_menuPadFrame = 0, s_frameNo = 0;
+    static bool MenuPadFresh(bool seen, u32 now, u32 sample) { return seen && now == sample; }
 #include "build/capture_real.inc"
     u32 CaptureRealHeld(void) { return s_padHeld; }
 #undef s_realPressed
